@@ -7,7 +7,7 @@ var hud: DriveHud
 var chase: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
-var car_index := 3
+var car_index := 4
 var view := 0
 var time_of_day := 16.3
 var stats:Label

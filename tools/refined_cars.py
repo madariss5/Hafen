@@ -85,6 +85,14 @@ def spectral():
 def classic():
     reset();bpy.ops.import_scene.fbx(filepath=str(src/'body.fbx'))
     body=next(o for o in bpy.context.scene.objects if o.type=='MESH')
+    # The source contains a fully modeled engine compartment below the closed hood.
+    # It intersects the hood after decimation. This game currently has a fixed hood.
+    import bmesh
+    bm=bmesh.new();bm.from_mesh(body.data)
+    hidden={i for i,m in enumerate(body.data.materials) if m and m.name in ('engine_room','engine')}
+    bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.material_index in hidden],context='FACES')
+    bm.to_mesh(body.data);bm.free()
+    body.data.update()
     def palette(n):
         low=n.lower()
         if 'paint_w_stripes' in low or low=='paint':return ('Paint 1 Classic',(.19,.035,.012),.43,.25,1)
