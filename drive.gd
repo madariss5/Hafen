@@ -228,7 +228,6 @@ func _ready():
  env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
  env.ambient_light_color=Color("c2d6fa")
  env.ambient_light_energy=0.55
- env.reflected_light_source=Environment.REFLECTED_SOURCE_SKY
  env.fog_enabled=true
  env.fog_density=0.0007
  env.fog_light_color=Color("b9c9d8")
