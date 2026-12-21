@@ -98,6 +98,10 @@ func _setup_camera() -> void:
 func _setup_hud() -> void:
 	hud = DriveHud.new()
 	add_child(hud)
+	hud.shift.connect(func():
+		if car.linear_velocity.length()<1.0:
+			car.reverse=not car.reverse
+	)
 	hud.reset_pressed.connect(_reset_car)
 	hud.camera_pressed.connect(func(): view = (view + 1) % 3)
 	hud.lights_pressed.connect(func(): car.lights_on = not car.lights_on)
@@ -105,12 +109,7 @@ func _setup_hud() -> void:
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
 func _spawn_traffic() -> void:
-	var paths := [
-		"res://assets/vehicles/kenney/sedan.glb",
-		"res://assets/vehicles/kenney/taxi.glb",
-		"res://assets/vehicles/kenney/van.glb",
-		"res://assets/vehicles/kenney/suv.glb",
-	]
+	var paths := ["res://assets/district/black-sedan-car.glb","res://assets/district/blue-rally-hatchback.glb","res://assets/district/silver-luxury-suv.glb","res://assets/district/red-sports-car.glb","res://assets/district/black-city-taxi.glb","res://assets/district/blue-pickup-truck.glb","res://assets/district/1990s-tuner-coupe.glb","res://assets/district/1990s-supercar.glb"]
 	for i in range(10):
 		var path: String = paths[i % paths.size()]
 		if not ResourceLoader.exists(path):
@@ -126,7 +125,7 @@ func _spawn_traffic() -> void:
 		if extent>0.01:
 			node.scale=Vector3.ONE*(4.4/extent)
 		node.set_meta("lane", i)
-		node.set_meta("t", float(i) * 18.0)
+		node.set_meta("t", float(i) * 105.0)
 		traffic.append(node)
 
 func _physics_process(dt: float) -> void:
@@ -151,7 +150,7 @@ func _process(dt: float) -> void:
 		var spot: Vector3 = world.park_spots[park_index]
 		var dist := car.global_position.distance_to(spot)
 		hud.signal_dir=car.signal_dir
-		hud.set_readout(kmh, "%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)], "R" if car.linear_velocity.dot(car.global_transform.basis.z)<-0.3 else "D")
+		hud.set_readout(kmh, "%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)], "R" if car.reverse else "D")
 	if Input.is_key_pressed(KEY_Z):
 		pass
 
@@ -206,6 +205,7 @@ func _parking(dt: float) -> void:
 
 func _reset_car() -> void:
 	car.global_position = Vector3(-3.2,0.65,-72.0)
+	car.reverse=false
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 	car.rotation = Vector3.ZERO

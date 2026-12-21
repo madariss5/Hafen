@@ -7,6 +7,7 @@ var steer_in := 0.0
 var throttle_in := 0.0
 var brake_in := 0.0
 var handbrake := false
+var reverse := false
 var signal_dir := 0
 var lights_on := false
 var model: Node3D
@@ -15,7 +16,9 @@ var blink_l: MeshInstance3D
 var blink_r: MeshInstance3D
 var head_l: SpotLight3D
 var head_r: SpotLight3D
-var motor: AudioStreamPlayer3D
+var motor: AudioStreamPlayer
+var road_sound: AudioStreamPlayer
+var rev := 1.0
 var wheel_nodes: Array[VehicleWheel3D] = []
 var wheel_visuals: Array[Node3D] = []
 var premium := false
@@ -55,9 +58,9 @@ func apply_tune() -> void:
 func drive(dt: float) -> void:
 	var power := float(get_meta("power", spec.power))
 	var spd := linear_velocity.length()
-	steering = move_toward(steering, steer_in * 0.48 / (1.0 + spd * 0.035), dt * 3.2)
-	if brake_in > 0.05 and linear_velocity.dot(global_transform.basis.z) < 0.4 and throttle_in < 0.05:
-		engine_force = -brake_in * power * 0.45
+	steering = move_toward(steering, steer_in * 0.56 / (1.0 + spd * spd * 0.0048), dt * (2.9 if absf(steer_in)<0.02 else 1.85))
+	if reverse and throttle_in>0.0 and brake_in<0.05:
+		engine_force = -throttle_in * power * 0.45
 		brake = 0.0
 	else:
 		engine_force = throttle_in * power * clampf(1.0 - spd / 75.0, 0.0, 1.0)
@@ -161,7 +164,7 @@ func _build_wheels() -> void:
 			var center := Vector3(side*hx,radius,z)
 			var wheel := _new_wheel(center,radius,z==front)
 			var path := "res://assets/vehicles/kenney/wheel-default.glb"
-			if ResourceLoader.exists(path):
+			if not spec.get("district",false) and ResourceLoader.exists(path):
 				var vis := (load(path) as PackedScene).instantiate() as Node3D
 				wheel.add_child(vis)
 				var b := _node_bounds(vis)
@@ -217,6 +220,12 @@ func _lamp(pos: Vector3, color: Color) -> MeshInstance3D:
 	return mesh
 
 func _build_interior() -> void:
+	if spec.get("district",false):
+		cockpit=Camera3D.new()
+		cockpit.position=Vector3(0,body_bounds.size.y+0.12,0.3)
+		cockpit.rotation.y=PI
+		add_child(cockpit)
+		return
 	if premium:
 		cockpit = Camera3D.new()
 		cockpit.position = Vector3(0.39,1.07,0.13)
@@ -269,13 +278,15 @@ func _build_interior() -> void:
 	add_child(cockpit)
 
 func _build_audio() -> void:
-	motor = AudioStreamPlayer3D.new()
+	motor = AudioStreamPlayer.new()
 	motor.stream = AudioBank.stream(str(spec.sound))
-	motor.max_distance = 80.0
-	motor.unit_size = 8.0
 	add_child(motor)
-	if motor.stream:
-		motor.play()
+	motor.play()
+	road_sound=AudioStreamPlayer.new()
+	road_sound.stream=AudioBank.stream("road")
+	road_sound.volume_db=-65
+	add_child(road_sound)
+	road_sound.play()
 
 func _ensure_colormap(node: Node, path: String) -> void:
 	if not ResourceLoader.exists(path):
@@ -394,8 +405,17 @@ func _update_audio() -> void:
 	if motor == null:
 		return
 	var spd := linear_velocity.length()
-	motor.pitch_scale = clampf(0.7 + spd * 0.035 + throttle_in * 0.25, 0.6, 2.2)
-	motor.volume_db = -8.0 + throttle_in * 4.0
+	var gear := clampi(int(spd/12.0),0,5)
+	var rpm := 0.79+0.19*throttle_in+spd*0.105/(1.0+gear*0.65)
+	rev=lerpf(rev,clampf(rpm,0.72,2.52),0.11)
+	motor.pitch_scale=rev
+	motor.volume_db=-5.0+throttle_in*4.5
+	if not motor.playing:
+		motor.play()
+	road_sound.pitch_scale=clampf(0.7+spd*0.024,0.7,1.8)
+	road_sound.volume_db=lerpf(-60,-11,clampf(spd/20,0,1))
+	if not road_sound.playing:
+		road_sound.play()
 
 func _aabb(node: Node) -> AABB:
 	var boxes: Array[AABB] = []

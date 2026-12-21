@@ -150,8 +150,8 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
-			_box(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
-			var is_park := downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
+			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
+			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
 			if is_park:
 				_lot(c)
 			else:
@@ -160,7 +160,7 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 				var w := rng.randf_range(24,30)
 				var d := rng.randf_range(22,29)
 				_building(c,w,d,stories,profile)
-			for offset in [Vector3(-19,0,-13),Vector3(19,0,13)]:
+			for offset in [Vector3(-16,0,-13),Vector3(16,0,13)]:
 				_lamp(c+offset)
 			for offset in [Vector3(-14,0,15),Vector3(14,0,-15)]:
 				if not is_park:
@@ -190,7 +190,37 @@ func _connector(a: float,b: float) -> void:
 		_lamp(c+Vector3(0,0,8.5))
 		_lamp(c+Vector3(0,0,-8.5))
 
+const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
+func _street_model(c:Vector3,w:float,d:float)->bool:
+	var index:=absi(int(c.x/24)*7+int(c.z/24)*13+int(c.x*c.z/576))%BLOCKS.size()
+	var packed:=load("res://assets/district/"+str(BLOCKS[index])+".glb") as PackedScene
+	if not packed:
+		return false
+	var node:=packed.instantiate() as Node3D
+	add_child(node)
+	var b:=_bounds(node)
+	if minf(b.size.x,b.size.z)<0.01:
+		node.free()
+		return false
+	var factor:=minf(minf(w/b.size.x,d/b.size.z),58.0/maxf(b.size.y,0.1))
+	node.scale*=factor
+	node.position=c-Vector3(b.get_center().x,b.position.y,b.get_center().z)*factor+Vector3.UP*0.18
+	var size:=b.size*factor
+	var body:=StaticBody3D.new()
+	var shape:=CollisionShape3D.new()
+	var block:=BoxShape3D.new()
+	block.size=size*Vector3(0.9,1,0.9)
+	shape.shape=block
+	body.add_child(shape)
+	body.position=c+Vector3.UP*(size.y*0.5+0.18)
+	add_child(body)
+	for mesh in node.find_children("*","MeshInstance3D",true,false):
+		(mesh as MeshInstance3D).visibility_range_end=420.0
+	return true
+
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
+	if profile!=4 and _street_model(c,w,d):
+		return
 	var h := float(stories)*3.3+1.1
 	var wall: Material = brick if profile == 0 or profile == 3 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
 	_solid(c+Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),wall)
@@ -226,7 +256,7 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 	_box(c+Vector3(0,3.15,-d*0.5-0.75),Vector3(4.6,0.17,1.5),metal)
 
 func _lot(c: Vector3) -> void:
-	_box(c+Vector3.UP*0.155, Vector3(32,0.05,32),asphalt)
+	_box(c+Vector3.UP*0.16, Vector3(32,0.05,32),asphalt)
 	for row in [-1,1]:
 		for i in range(-4,5):
 			_box(c+Vector3(float(i)*3.1,0.195,float(row)*11),Vector3(0.12,0.01,5.6),paint)
@@ -297,7 +327,7 @@ func _container(p: Vector3, m: Material) -> void:
 		_box(p+Vector3(i*0.5,0,3.06),Vector3(0.07,2.45,0.08),metal)
 
 func _parking() -> void:
-	park_spots = [Vector3(24,0.19,24),Vector3(72,0.19,24),Vector3(-72,0.19,72),Vector3(480,0.07,0)]
+	park_spots = [Vector3(24,0.19,24),Vector3(72,0.19,24),Vector3(-72,0.19,72),Vector3(504,0.19,24)]
 	var line := _mat("69d7ba",0.55)
 	for p in park_spots:
 		for side in [-1,1]:

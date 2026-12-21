@@ -17,3 +17,5 @@ Motorsounds `assets/audio/*.wav` sind im Projekt erzeugt, eine Schleife je Motor
 - Hafenkurve: originale Stadtgeometrie, Hafen, Fahrbahnmarkierungen, Wasser-Shader, UI und Konfiguration.
 
 Die Assets werden während des Builds in `assets/vehicles/premium` und `assets/sky` abgelegt; kein Download im Spielbetrieb.
+
+Mint Originals, CC0 1.0, AI-generated static vehicle and architecture meshes, scaled and placed by Hafenkurve. https://github.com/mintdotgg/free-3d-models/tree/a028d38f220534dfbc9f1ec486f6d2a4f0470c64 (tools/city_pack.py lists each slug).

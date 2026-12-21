@@ -13,7 +13,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Vendor reviewed art assets and prepare mobile texture imports
-        run: python3 tools/high_quality_assets.py
+        run: |
+          python3 tools/high_quality_assets.py
+          python3 tools/city_pack.py
       - name: Install Android SDK directly
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

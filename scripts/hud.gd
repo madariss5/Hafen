@@ -6,6 +6,8 @@ signal camera_pressed
 signal lights_pressed
 signal garage_pressed
 signal blink(dir: int)
+signal shift
+var buttons := true
 var gas := 0.0
 var brake := 0.0
 var steer := 0.0
@@ -45,7 +47,8 @@ func _areas() -> Array[Rect2]:
 		Rect2(s.x-196,24,80,54),
 		Rect2(s.x-106,24,80,54),
 		Rect2(30,s.y-177,80,56),
-		Rect2(124,s.y-177,80,56)
+		Rect2(124,s.y-177,80,56),
+		Rect2(215,s.y-177,85,56),Rect2(s.x-208,s.y-287,76,62)
 	]
 
 func _input(e: InputEvent) -> void:
@@ -79,6 +82,10 @@ func _press(id: int,p: Vector2) -> void:
 		if i<3:
 			touches[id]=i
 			positions[id]=p
+		elif i==9:
+			buttons=not buttons
+		elif i==10:
+			shift.emit()
 		elif i==3:
 			lights_pressed.emit()
 		elif i==4:
@@ -109,6 +116,8 @@ func _process(dt: float) -> void:
 			var r: Rect2=areas[role]
 			if role==0:
 				st=clampf((p.x-r.get_center().x)/(r.size.x*0.43),-1,1)
+				if buttons:
+					st=signf(st) if absf(st)>0.08 else 0.0
 			elif role==1:
 				b=maxf(b,clampf((r.end.y-p.y)/r.size.y+0.12,0.12,1))
 			elif role==2:
@@ -158,7 +167,12 @@ func _draw_hud() -> void:
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
 		_panel(a,Color("284f50ed") if active else background)
-		if i==0:
+		if i==0 and buttons:
+			for side in [-1,1]:
+				var key:=Rect2(a.get_center()+Vector2(side*67-61,-32),Vector2(122,64))
+				_panel(key,Color("236d65") if steer*side>0.1 else Color("27343f"))
+				_center(key,"‹" if side<0 else "›",48)
+		elif i==0:
 			root.draw_line(a.position+Vector2(24,a.size.y*0.5),a.end-Vector2(24,a.size.y*0.5),Color("84979e"),3,true)
 			root.draw_circle(a.get_center()+Vector2(steer*(a.size.x*0.41),0),25,accent)
 			_center(Rect2(a.position,Vector2(42,a.size.y)),"‹",30)
@@ -168,6 +182,14 @@ func _draw_hud() -> void:
 			var bar:=Rect2(a.position+Vector2(10,12),Vector2(6,a.size.y-25))
 			root.draw_rect(bar,Color("74828a"))
 			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),accent)
-			_center(a,"GAS" if i==2 else "B/R",19)
+			_center(a,"GAS" if i==2 else "STOP",19)
 		else:
-			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶"][i-3],17 if i<7 else 27)
+			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Slider" if buttons else "Tasten",gear][i-3],15 if i<7 or i==9 else 27)
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		touches.clear()
+		positions.clear()
+		gas=0
+		brake=0
+		steer=0
