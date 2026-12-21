@@ -18,7 +18,7 @@ jobs:
           python3 tools/city_pack.py
           python3 tools/engine_samples.py
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
           python3 tools/refined_sources.py /tmp/hafen-car-src
           blender -b --python-exit-code 1 --python tools/refined_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/premium"
           test -s assets/vehicles/premium/classic_v8.glb
