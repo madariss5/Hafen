@@ -35,6 +35,14 @@ func build() -> void:
 	asphalt.normal_scale=0.48
 	paint = _mat("ded8c4", 0.79)
 	dark = _mat("30363b", 0.86)
+	bulbs=_mat("e5dfc6",0.22)
+	bulbs.emission_enabled=true
+	bulbs.emission=Color("ffdc9e")
+	bulbs.emission_energy_multiplier=0.05
+	lit_glass=_mat("344857",0.21,0.46)
+	lit_glass.emission_enabled=true
+	lit_glass.emission=Color("ffcd88")
+	lit_glass.emission_energy_multiplier=0.035
 	_terrain()
 	_water()
 	_district(Vector3.ZERO, 4, true)
@@ -166,6 +174,8 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 				_box(drain,Vector3(0.44,0.01,0.81),dark)
 				for k in range(-4,5):
 					_box(drain+Vector3(0,0.009,k*0.085),Vector3(0.42,0.01,0.033),metal)
+			if downtown and (absf(c.x)<78 or absf(c.z)<30):
+				_furniture(c)
 			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
 			if is_park:
 				_lot(c)
@@ -281,7 +291,7 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 	for floor in range(stories):
 		var y := 2.0+float(floor)*3.3
 		var win_height := 2.1 if floor==0 else 1.65
-		var pane:=_mat("3d4d55",0.28,0.53) if floor%3==1 else glass
+		var pane:=lit_glass if floor%3==1 else glass
 		for side in [-1,1]:
 			for k in range(1, int(w/3.2)):
 				var x := -w*0.5+float(k)*3.2
@@ -308,6 +318,14 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 		for side in [-1,1]:
 			for offset in [-1,1]:
 				var start:=c+Vector3(side*(w*0.5+0.14),3.29,offset*d*0.25)
+				var shop:String=["KAFFEE   07","NORD   RAD","STUDIO   K","BÄCKEREI","WERFT   9","MARKTHALLE"][posmod(roundi(c.z+offset*7+side*2+c.x/48),6)]
+				_box(start+Vector3(0,0.56,0),Vector3(0.28,0.84,5.55),dark)
+				_sign(start+Vector3(side*0.15,0.56,0),PI*side/2,shop,0.49)
+				for k in range(-2,3):
+					var frame:=start+Vector3(-side*0.07,-1.47,k*1.04)
+					_box(frame,Vector3(0.22,2.74,1.05),dark)
+					_box(frame+Vector3(side*0.127,0,0),Vector3(0.05,2.57,0.97),lit_glass)
+					_box(frame+Vector3(side*0.17,0.78,0),Vector3(0.065,0.055,1.05),metal)
 				for step in range(5):
 					_box(start+Vector3(side*step*0.25,-step*0.08,0),Vector3(0.27,0.10,d*0.32),cloth)
 				_box(start+Vector3(side*1.1,-0.43,0),Vector3(0.1,0.28,d*0.32),cloth)
@@ -342,10 +360,73 @@ func _lot(c: Vector3) -> void:
 			_box(c+Vector3(float(i)*3.1,0.195,float(row)*11),Vector3(0.12,0.01,5.6),paint)
 		_box(c+Vector3(0,0.195,float(row)*13.8),Vector3(27.5,0.01,0.12),paint)
 
+var lamp_points:Array[Vector3]=[]
+var light_pool:Array[OmniLight3D]=[]
+var bulbs:StandardMaterial3D
+var lit_glass:StandardMaterial3D
+var last_anchor:=Vector3(9999,9999,9999)
+var night_active:=false
+func lights(anchor:Vector3,night:bool)->void:
+	if night==night_active and (not night or last_anchor.distance_to(anchor)<7):
+		return
+	last_anchor=anchor
+	night_active=night
+	bulbs.emission_energy_multiplier=3.0 if night else 0.05
+	lit_glass.emission_energy_multiplier=0.82 if night else 0.035
+	for lamp in light_pool:
+		lamp.visible=false
+	if not night:
+		return
+	var near:Array[Vector3]=[]
+	for p in lamp_points:
+		if p.distance_squared_to(anchor)<2400:
+			near.append(p)
+	near.sort_custom(func(a:Vector3,b:Vector3):return a.distance_squared_to(anchor)<b.distance_squared_to(anchor))
+	for i in range(mini(near.size(),5)):
+		if i>=light_pool.size():
+			var lamp:=OmniLight3D.new()
+			lamp.light_color=Color("ffcd92")
+			lamp.light_energy=3.4
+			lamp.omni_range=13.0
+			lamp.shadow_enabled=false
+			add_child(lamp)
+			light_pool.append(lamp)
+		light_pool[i].position=near[i]
+		light_pool[i].visible=true
+
+func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
+	var label:=Label3D.new()
+	label.position=p
+	label.rotation.y=yaw
+	label.text=word
+	label.pixel_size=font_height/60.0
+	label.font_size=60
+	label.outline_size=0
+	label.visibility_range_end=85.0
+	label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(label)
+
+func _furniture(c:Vector3)->void:
+	var timber:=_mat("9e7046",0.76)
+	for side in [-1,1]:
+		var place:=c+Vector3(16*side,0.18,6*side)
+		for dz in [-0.73,0.73]:
+			_box(place+Vector3(0,0.23,dz),Vector3(0.44,0.46,0.065),dark)
+			_box(place+Vector3(-0.2*side,0.64,dz),Vector3(0.06,0.59,0.06),dark)
+		for k in range(4):
+			_box(place+Vector3(k*0.13-0.18,0.47,0),Vector3(0.108,0.045,1.98),timber)
+			_box(place+Vector3(-0.16*side,0.6+0.096*k,0),Vector3(0.045,0.074,1.98),timber)
+		var post:=c+Vector3(side*16.72,0.18,-side*15.3)
+		_box(post+Vector3.UP*1.54,Vector3(0.065,3.08,0.065),metal)
+		_box(post+Vector3.UP*2.85,Vector3(2.42,0.46,0.087),_mat("16446b",0.6))
+		var street:String=["Fischmarkt","Am Speicher","Werftstraße","Am Kai","Hafenallee","Seetor","Fleetweg","Elbtor","Nordstraße"][posmod(roundi((post.z-8*side)/48),9)]
+		_sign(post+Vector3(0,2.85,-side*0.05),PI if side>0 else 0.0,street,0.277)
+
 func _lamp(p: Vector3) -> void:
+	lamp_points.append(p+Vector3(0,5.04,1.0))
 	_box(p+Vector3.UP*2.7,Vector3(0.13,5.4,0.13),metal)
 	_box(p+Vector3(0,5.35,0.55),Vector3(0.16,0.15,1.2),metal)
-	_box(p+Vector3(0,5.25,1.0),Vector3(0.34,0.10,0.58),_mat("e5dfc6",0.22))
+	_box(p+Vector3(0,5.25,1.0),Vector3(0.34,0.10,0.58),bulbs)
 
 var canopies:Dictionary={}
 var foliage_groups:Dictionary={}

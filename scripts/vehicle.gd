@@ -41,6 +41,7 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	_build_lights()
 	_build_interior()
 	_build_audio()
+	_build_shadow()
 	apply_tune()
 	if tune.has("painted") and bool(tune.painted):
 		_paint_model()
@@ -63,6 +64,47 @@ var load_level:=0.0
 var tails:Array[MeshInstance3D]=[]
 var skid:AudioStreamPlayer
 const RATIOS:=[3.56,2.24,1.56,1.19,0.94,0.76]
+
+var shadow_patch:MeshInstance3D
+func _build_shadow()->void:
+	var gradient:=Gradient.new()
+	gradient.offsets=PackedFloat32Array([0.0,0.42,0.78,1.0])
+	gradient.colors=PackedColorArray([Color(0.01,0.013,0.02,0.83),Color(0.012,0.014,0.021,0.71),Color(0.012,0.014,0.021,0.26),Color(0,0,0,0)])
+	var tex:=GradientTexture2D.new()
+	tex.gradient=gradient
+	tex.fill=GradientTexture2D.FILL_RADIAL
+	tex.fill_from=Vector2(0.5,0.5)
+	tex.fill_to=Vector2(1.0,0.5)
+	var shade:=StandardMaterial3D.new()
+	shade.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.albedo_texture=tex
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(body_bounds.size.x*1.52,body_bounds.size.z*1.33)
+	plane.material=shade
+	shadow_patch=MeshInstance3D.new()
+	shadow_patch.mesh=plane
+	shadow_patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow_patch)
+	shadow_patch.top_level=true
+
+func _ground_shadow()->void:
+	var ground:=0.0
+	var count:=0
+	var normal:=Vector3.ZERO
+	for wheel in wheel_nodes:
+		if wheel.is_in_contact():
+			count+=1
+			ground+=wheel.get_contact_point().y
+			normal+=wheel.get_contact_normal()
+	shadow_patch.visible=count>=3
+	if count>=3:
+		var up:=normal.normalized()
+		var right:=up.cross(global_basis.z).normalized()
+		if right.length_squared()<0.8:
+			return
+		var point:=Vector3(position.x,ground/count+0.009,position.z)
+		shadow_patch.global_transform=Transform3D(Basis(right,up,right.cross(up)),point)
 
 func drive(dt: float) -> void:
 	var spd:=linear_velocity.length()
@@ -97,6 +139,7 @@ func drive(dt: float) -> void:
 		apply_central_force(-linear_velocity.normalized()*(mass*0.13+0.42*spd*spd+mass*0.37*(1-load_level)))
 	if global_basis.y.y>0.6:
 		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
+	_ground_shadow()
 	_update_lights()
 	_update_audio()
 
@@ -178,12 +221,29 @@ func _build_wheels() -> void:
 			if node != null:
 				found.append(node)
 		if found.size() == 4:
+			# The GT ships with turned and rotated wheel groups. A transformed
+			# bounding box includes empty corners and overstates tyre radius.
+			if spec.id=="harbor_gt":
+				var pivot:=to_local(found[0].global_position)
+				var radius_y:=0.0
+				for part in found[0].find_children("*","MeshInstance3D",true,false):
+					var mi:=part as MeshInstance3D
+					if not mi.mesh:
+						continue
+					var xf:=global_transform.affine_inverse()*mi.global_transform
+					for i in range(mi.mesh.get_surface_count()):
+						var points:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+						for p in points:
+							radius_y=maxf(radius_y,absf((xf*p).y-pivot.y))
+				if radius_y>0.20 and radius_y<0.7:
+					model.position.y+=radius_y-pivot.y
+				print("GT wheel radius=",radius_y," original pivot=",pivot.y)
 			for i in range(4):
 				var visual := found[i]
 				var relative := global_transform.affine_inverse() * visual.global_transform
 				var center := relative.origin
 				# Documented wheel centers are already proper pivots in the source.
-				var radius := clampf(center.y,0.26,0.53)
+				var radius := clampf(center.y,0.24,0.7)
 				var wheel := _new_wheel(center,radius,i<2)
 				var correction := atan2(relative.basis.x.z,relative.basis.x.x)
 				visual.reparent(wheel,false)

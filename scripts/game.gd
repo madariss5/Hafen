@@ -228,6 +228,7 @@ func _apply_day() -> void:
 	sun.light_energy = 0.15 + day * 1.33
 	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe6cd")
 	env.ambient_light_energy = 0.28 + day * 0.58
+	world.lights(car.position,day<0.39)
 	var is_day:=day>0.30
 	if is_day!=last_day:
 		env.sky=day_sky if is_day else night_sky

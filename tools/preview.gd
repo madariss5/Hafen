@@ -8,7 +8,7 @@ func _capture()->void:
 	root.msaa_3d=Viewport.MSAA_2X
 	game.chase.far=210.0
 	game.sun.directional_shadow_max_distance=45.0
-	for mode in ["menu","road","coupe","estate","tuner"]:
+	for mode in ["menu","road","coupe","estate","tuner","night"]:
 		if mode=="road":
 			game._start(false)
 		elif mode=="coupe":
@@ -20,6 +20,9 @@ func _capture()->void:
 			game._start(false)
 		elif mode=="tuner":
 			game._select_car(15)
+		elif mode=="night":
+			game.time_of_day=21.5
+			game.car.lights_on=true
 		for i in range(3):
 			await process_frame
 		await RenderingServer.frame_post_draw
