@@ -232,7 +232,7 @@ func _setup_garage() -> void:
 	title.text = "Garage  ·  alle Wagen frei  ·  Geld unbegrenzt"
 	box.add_child(title)
 	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(480, 180)
+	list.custom_minimum_size = Vector2(480, 135)
 	for spec in Catalog.CARS:
 		list.add_item(spec.name)
 	list.item_selected.connect(func(i):
@@ -281,6 +281,15 @@ func _setup_garage() -> void:
 	credit.text = "Harbor GT: Eric Chadwick / DGG (2024), CC BY 4.0, modifiziert.\nQuelle: KhronosGroup/glTF-Sample-Assets · CarConcept"
 	credit.add_theme_font_size_override("font_size",12)
 	box.add_child(credit)
+	if not world.street_choices().is_empty():
+		var options:=HBoxContainer.new()
+		box.add_child(options)
+		for pair in [["Straße 4K","road"],["Beton 4K","walk"],["Wand 4K","wall"]]:
+			var button:=Button.new()
+			button.text=pair[0]
+			button.custom_minimum_size=Vector2(145,38)
+			button.pressed.connect(world.change_surface.bind(pair[1],button))
+			options.add_child(button)
 
 func _load_save() -> void:
 	if not FileAccess.file_exists("user://hafen_tune.json"):

@@ -33,6 +33,10 @@ func _run() -> void:
 		game.car.handbrake=true
 		game.car.brake_in=1
 		game.car.drive(1.0/60)
+	if not game.car.motor.playing or game.car.motor.stream.loop_end < 24000 or game.car.motor.stream.data.size()<48000:
+		_fail("audio loop invalid")
+		return
+	print("ENGINE LOOP OK ",game.car.motor.stream.loop_end)
 	var initial: Vector3=game.car.global_position
 	if initial.y < -0.5 or initial.y>2.0:
 		_fail("vehicle not supported by terrain: "+str(initial))

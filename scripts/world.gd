@@ -219,7 +219,7 @@ func _street_model(c:Vector3,w:float,d:float)->bool:
 	return true
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
-	if profile!=4 and _street_model(c,w,d):
+	if profile!=0 and _street_model(c,w,d):
 		return
 	var h := float(stories)*3.3+1.1
 	var wall: Material = brick if profile == 0 or profile == 3 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
@@ -333,3 +333,54 @@ func _parking() -> void:
 		for side in [-1,1]:
 			_box(p+Vector3(side*1.5,0.013,0),Vector3(0.11,0.025,5.7),line)
 			_box(p+Vector3(0,0.013,side*2.8),Vector3(3.1,0.025,0.11),line)
+
+var surface_sets: Array=[]
+var surface_index: Dictionary={}
+var pending:=false
+func street_choices() -> Array:
+	if surface_sets.is_empty() and FileAccess.file_exists("res://streets/index.hkm"):
+		var data=JSON.parse_string(FileAccess.get_file_as_string("res://streets/index.hkm"))
+		if data is Array:
+			surface_sets=data
+	return surface_sets
+
+func change_surface(kind:String,button:Button)->void:
+	if pending:
+		return
+	var choices: Array=[]
+	for entry in street_choices():
+		if entry[0]==kind:
+			choices.append(entry[1])
+	if choices.is_empty():
+		button.text="Standard"
+		return
+	pending=true
+	var index: int=(int(surface_index.get(kind,-1))+1)%choices.size()
+	var slug: String=choices[index]
+	button.text="Lädt …"
+	var textures: Array[Texture2D]=[]
+	for i in range(3):
+		await get_tree().process_frame
+		var bytes:=FileAccess.get_file_as_bytes("res://streets/%s_%d.hkm"%[slug,i])
+		var im:=Image.new()
+		var result: int=ERR_INVALID_DATA
+		if bytes.size()>8:
+			result=im.load_png_from_buffer(bytes) if bytes[0]==137 else im.load_jpg_from_buffer(bytes)
+		if result!=OK:
+			button.text="Ladefehler"
+			pending=false
+			return
+		im.convert(Image.FORMAT_RGB8)
+		if i==2:
+			im.convert(Image.FORMAT_L8)
+		im.generate_mipmaps(i==1)
+		textures.append(ImageTexture.create_from_image(im))
+	var material: StandardMaterial3D=asphalt if kind=="road" else (concrete if kind=="walk" else brick)
+	material.albedo_texture=textures[0]
+	material.normal_enabled=true
+	material.normal_texture=textures[1]
+	material.roughness_texture=textures[2]
+	material.albedo_color=Color.WHITE
+	surface_index[kind]=index
+	button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
+	pending=false
