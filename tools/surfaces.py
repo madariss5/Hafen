@@ -27,11 +27,16 @@ with zipfile.ZipFile(apk,'a',compression=zipfile.ZIP_STORED) as out, concurrent.
                 meta=json.loads(get('https://api.polyhaven.com/files/'+slug))
                 entries=[]
                 for channel in ('diff','nor_gl','rough'):
-                    aliases={'diff':['diff','Diffuse','diffuse','albedo','BaseColor'],'nor_gl':['nor_gl','normal_gl','Normal (GL)','nor_gl_1','Normal_GL'],'rough':['rough','Rough','Roughness','roughness']}
-                    options=[item['4k'] for key,item in meta.items() if isinstance(item,dict) and '4k' in item and (key in aliases[channel] or ('_'+channel+'_4k') in str(item['4k']).lower())]
-                    if not options: raise ValueError((channel,list(meta.keys())))
-                    formats=options[0]
-                    entries.append((formats.get('png') if channel=='nor_gl' else formats.get('jpg')) or formats.get('jpg') or formats['png'])
+                    def descend(node):
+                        if isinstance(node,dict):
+                            if 'url' in node and isinstance(node['url'],str): yield node
+                            else:
+                                for child in node.values(): yield from descend(child)
+                    choices=[item for item in descend(meta) if ('_'+channel+'_4k.') in item['url'].lower() and item['url'].lower().endswith(('.png','.jpg'))]
+                    preferred='.png' if channel=='nor_gl' else '.jpg'
+                    choices.sort(key=lambda e:not e['url'].endswith(preferred))
+                    if not choices: raise ValueError((channel,list(meta.keys())))
+                    entries.append(choices[0])
                 if sum(int(e.get('size',0)) for e in entries)>125000000: continue
                 maps=list(pool.map(download,entries))
             except Exception as exc:
