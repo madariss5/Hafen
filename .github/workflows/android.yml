@@ -1,0 +1,45 @@
+name: Hafenkurve Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Generate textures
+        run: python3 tools/textures.py
+      - name: Install Android SDK
+        run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install Godot
+        run: |
+          V=4.5.1
+          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v${V}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_export_templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          mv /tmp/templates/templates ~/.local/share/godot/export_templates/$V.stable
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.5.tres
+      - name: Export
+        run: |
+          godot --headless --editor --path . --import
+          mkdir -p build
+          godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
+          test -s build/unsigned.apk
+      - name: Sign APK
+        run: |
+          keytool -genkeypair -keystore /tmp/hafen.jks -storepass android -keypass android -alias hafen -dname 'CN=Hafenkurve Test' -keyalg RSA -keysize 2048 -validity 10000
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks /tmp/hafen.jks --ks-pass pass:android --out build/Hafenkurve.apk build/aligned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/Hafenkurve.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hafenkurve-APK
+          path: build/Hafenkurve.apk
