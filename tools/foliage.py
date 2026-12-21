@@ -31,11 +31,12 @@ for variant in range(4):
         if not (62<x<962 and 68<y<858):
             continue
         base=rng.uniform(.54,1.15)*(1.23-y/1740)
-        for i in range(245):
-            dx,dy=rng.gauss(0,19),rng.gauss(0,16)
+        for i in range(315):
+            dx,dy=rng.gauss(0,24),rng.gauss(0,19)
             a,b=x+dx,y+dy
             light=base*rng.uniform(.71,1.43)*(1-dy*.009)
-            rgb=tuple(int(light*c) for c in [(92,124,39),(75,111,53),(113,131,47),(71,102,40)][variant])
+            rgb=tuple(int(light*c) for c in [(48,147,29),(37,125,34),(68,153,29),(40,138,39)][variant])
             u,v=rng.uniform(-6,6),rng.uniform(1,6)
             draw.polygon([(a-u,b-v),(a+v*.54,b-u*.54),(a+u,b+v),(a-v*.54,b+u*.54)],rgb)
     im.save(out/f'leaves{variant}.png')
+

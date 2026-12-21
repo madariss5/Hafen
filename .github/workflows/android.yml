@@ -16,6 +16,13 @@ jobs:
         run: |
           python3 tools/high_quality_assets.py
           python3 tools/city_pack.py
+          python3 tools/engine_samples.py
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          python3 tools/refined_sources.py /tmp/hafen-car-src
+          blender -b --python-exit-code 1 --python tools/refined_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/premium"
+          test -s assets/vehicles/premium/classic_v8.glb
+          test -s assets/vehicles/premium/spectral_rs.glb
           python3 -c "import PIL" || python3 -m pip install Pillow
           python3 tools/foliage.py
       - name: Install Android SDK directly
@@ -53,8 +60,8 @@ jobs:
           timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED' /tmp/godot-smoke.log; then exit 1; fi
           grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
-          if command -v xvfb-run && timeout 340 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x480 --path . --script res://tools/preview.gd; then echo "Preview complete"; fi
-            for shot in menu road coupe estate tuner night; do
+          if command -v xvfb-run && timeout 420 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x480 --path . --script res://tools/preview.gd; then echo "Preview complete"; fi
+            for shot in menu road coupe estate spectral spectral_rear classic classic_rear tuner night; do
               test -s "/tmp/$shot.jpg" || continue
               base64 -w 3000 "/tmp/$shot.jpg" | sed "s/^/FRAME-$shot /"
             done
@@ -78,3 +85,4 @@ jobs:
           compression-level: 0
           name: Hafenkurve-APK
           path: build/Hafenkurve.apk
+

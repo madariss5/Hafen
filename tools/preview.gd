@@ -4,11 +4,12 @@ func _initialize()->void:
 
 func _capture()->void:
 	var game=load("res://main.tscn").instantiate()
+	game.car_index=0
 	root.add_child(game)
 	root.msaa_3d=Viewport.MSAA_2X
 	game.chase.far=210.0
 	game.sun.directional_shadow_max_distance=45.0
-	for mode in ["menu","road","coupe","estate","tuner","night"]:
+	for mode in ["menu","road","coupe","estate","spectral","spectral_rear","classic","classic_rear","tuner","night"]:
 		if mode=="road":
 			game._start(false)
 		elif mode=="coupe":
@@ -18,6 +19,20 @@ func _capture()->void:
 		elif mode=="estate":
 			game._select_car(1)
 			game._start(false)
+		elif mode=="spectral":
+			game._select_car(1)
+			game._show_home()
+			game.orbit=0
+		elif mode=="spectral_rear":
+			game._start(false)
+			game.car.signal_dir=-1
+		elif mode=="classic":
+			game._select_car(1)
+			game._show_home()
+			game.orbit=0
+		elif mode=="classic_rear":
+			game._start(false)
+			game.car.signal_dir=1
 		elif mode=="tuner":
 			game._select_car(15)
 		elif mode=="night":
@@ -38,3 +53,4 @@ func _capture()->void:
 	AudioBank.loops.clear()
 	Pbr._cache.clear()
 	quit()
+

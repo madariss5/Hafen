@@ -72,6 +72,17 @@ func bar(m:Material,a:Vector3,b:Vector3,r:float,count:int=8)->void:
 		quad(m,b,b+v,b+w,b,axis)
 		quad(m,a,a+w,a+v,a,-axis)
 
+func pipe(a:Vector3,b:Vector3,r:float)->void:
+	var direction:=(b-a).normalized()
+	var u:=direction.cross(Vector3.UP).normalized()
+	for i in range(32):
+		var v:=u.rotated(direction,TAU*i/32)
+		var w:=u.rotated(direction,TAU*(i+1)/32)
+		quad(chrome,a+v*r,a+w*r,b+w*r,b+v*r,v+w)
+		quad(chrome,b+v*r,b+w*r,b+w*(r-0.007),b+v*(r-0.007),direction)
+		quad(black,b+v*(r-0.007),b+w*(r-0.007),a+w*(r-0.008),a+v*(r-0.008),-v-w)
+	bar(black,a-direction*0.006,a, r-0.008,32)
+
 func oval(m:Material,origin:Vector3,r:Vector3)->void:
 	var shape:=SphereMesh.new()
 	shape.radial_segments=18
@@ -250,11 +261,11 @@ func make(wagon:bool)->Node3D:
 					var diff:=Vector3(s*(0.07+0.11*k),0.142,z+0.03)
 					bar(black,diff,diff+Vector3.UP*0.117,0.019)
 				var exhaust:=Vector3(s*0.615,0.233,z)
-				bar(chrome,exhaust,exhaust+out*0.108,0.069,24)
-				bar(black,exhaust+out*0.108,exhaust+out*0.11,0.055,24)
+				pipe(exhaust-out*0.065,exhaust+out*0.085,0.059)
 	bake(root)
 	forming_body=false
 	for s:float in [-1.0,1.0]:
 		wheel(root,s,1.4)
 		wheel(root,s,-1.4)
 	return root
+

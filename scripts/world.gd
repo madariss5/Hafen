@@ -453,8 +453,10 @@ func _tree(p:Vector3)->void:
 		mat.roughness=0.94
 		mat.emission_enabled=true
 		mat.emission_texture=mat.albedo_texture
-		mat.emission=Color.WHITE
-		mat.emission_energy_multiplier=0.24
+		mat.emission=Color("b8f4a1")
+		mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
+		mat.emission_energy_multiplier=0.37
+		mat.metallic_specular=0.06
 		var quad:=QuadMesh.new()
 		quad.material=mat
 		canopies[kind]=quad
@@ -583,3 +585,4 @@ func change_surface(kind:String,button:Button)->void:
 	surface_index[kind]=index
 	button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
 	pending=false
+

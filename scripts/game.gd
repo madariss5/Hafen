@@ -7,7 +7,7 @@ var hud: DriveHud
 var chase: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
-var car_index := 0
+var car_index := 3
 var view := 0
 var time_of_day := 16.3
 var stats:Label
@@ -346,7 +346,7 @@ func _setup_garage() -> void:
 		paints.add_child(b)
 	box.add_child(paints)
 	var credit := Label.new()
-	credit.text = "Harbor GT: Eric Chadwick / DGG (2024), CC BY 4.0, modifiziert.\nQuelle: KhronosGroup/glTF-Sample-Assets · CarConcept"
+	credit.text = "Harbor GT: Eric Chadwick / DGG (2024), CC BY 4.0, modifiziert.\nSpectral GT RS: Jaron K. Bragg, CC0 · Challenger: O3DE Sample Vehicle Assets, CC0\nMotoren: CryHam / Stunt Rally 3, CC BY 4.0, bearbeitet"
 	credit.add_theme_font_size_override("font_size",12)
 	box.add_child(credit)
 	if not world.street_choices().is_empty():
@@ -476,3 +476,4 @@ func _build_home()->void:
 		light.text="Nacht" if time_of_day==21 else ("Morgen" if time_of_day==10 else "Abend")
 		car.lights_on=time_of_day==21
 	)
+

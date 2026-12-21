@@ -14,6 +14,8 @@ var model: Node3D
 var cockpit: Camera3D
 var blink_l: MeshInstance3D
 var blink_r: MeshInstance3D
+var front_blink_l:MeshInstance3D
+var front_blink_r:MeshInstance3D
 var head_l: SpotLight3D
 var head_r: SpotLight3D
 var motor: AudioStreamPlayer
@@ -174,7 +176,7 @@ func _load_model() -> void:
 	if bounds.size.x > bounds.size.z*1.15:
 		model.rotation.y = PI*0.5
 	bounds = _aabb(model)
-	var target := 4.5
+	var target := float(spec.get("length",4.5))
 	if spec.id == "rgs_bus":
 		target = 12.0
 	elif spec.id in ["fire","rgs_fire","rgs_truck","truck","garbage","rgs_ptruck"]:
@@ -223,7 +225,7 @@ func _build_wheels() -> void:
 		if found.size() == 4:
 			# The GT ships with turned and rotated wheel groups. A transformed
 			# bounding box includes empty corners and overstates tyre radius.
-			if spec.id=="harbor_gt":
+			if spec.id=="harbor_gt" or spec.get("refined",false):
 				var pivot:=to_local(found[0].global_position)
 				var radius_y:=0.0
 				for part in found[0].find_children("*","MeshInstance3D",true,false):
@@ -283,6 +285,16 @@ func _node_bounds(node: Node3D) -> AABB:
 
 var rear_leds:Array[StandardMaterial3D]=[]
 var front_leds:Array[StandardMaterial3D]=[]
+var indicator_left:Array[StandardMaterial3D]=[]
+var indicator_right:Array[StandardMaterial3D]=[]
+var rear_turn_left:Array[StandardMaterial3D]=[]
+var rear_turn_right:Array[StandardMaterial3D]=[]
+var signal_click:AudioStreamPlayer
+var blink_was_on:=false
+var sample_rpms:Array=[]
+var sound_mix:Array[float]=[]
+var shift_sound:AudioStreamPlayer
+var last_audio_gear:=0
 
 func _bind_lenses()->void:
 	for child in model.find_children("*","MeshInstance3D",true,false):
@@ -294,12 +306,23 @@ func _bind_lenses()->void:
 			if not mat:
 				continue
 			var key:=mat.resource_name.to_lower()
-			if "brakelight" in key or "headlight" in key:
+			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
-				if "brakelight" in key:
+				if "indicatorl" in key or "indicatorr" in key:
+					lens.emission=Color("ff9c18")
+					lens.emission_energy_multiplier=0.0
+					if "indicatorl" in key:
+						indicator_left.append(lens)
+					else:
+						indicator_right.append(lens)
+				elif "brakelight" in key:
 					lens.emission=Color("ff1606")
 					rear_leds.append(lens)
+					if "turnl" in key:
+						rear_turn_left.append(lens)
+					elif "turnr" in key:
+						rear_turn_right.append(lens)
 				else:
 					lens.emission=Color("d9efff")
 					front_leds.append(lens)
@@ -310,10 +333,22 @@ func _build_lights() -> void:
 	var rear := body_bounds.position.z
 	var front := body_bounds.end.z
 	var side := body_bounds.size.x*0.34
-	blink_l = _lamp(Vector3(side,0.65,rear-0.012),Color("ff9a1f"))
-	blink_r = _lamp(Vector3(-side,0.65,rear-0.012),Color("ff9a1f"))
+	var lens_y:=body_bounds.size.y*0.49
+	blink_l = _lamp(Vector3(side,lens_y,rear-0.019),Color("b66b13"))
+	blink_r = _lamp(Vector3(-side,lens_y,rear-0.019),Color("b66b13"))
+	for lamp in [blink_l,blink_r]:
+		lamp.scale=Vector3(0.66,0.29,0.45)
+	if not spec.get("refined",false):
+		front_blink_l=_lamp(Vector3(side,lens_y,front+0.013),Color("b66b13"))
+		front_blink_r=_lamp(Vector3(-side,lens_y,front+0.013),Color("b66b13"))
+		for lamp in [front_blink_l,front_blink_r]:
+			lamp.scale=Vector3(0.66,0.29,0.45)
 	if premium:
 		_bind_lenses()
+	if spec.get("refined",false):
+		# No floating marker boxes on the detailed cars. Bind their own lenses.
+		blink_l.visible=false
+		blink_r.visible=false
 	for sign_x in [-1,1]:
 		if not rear_leds.is_empty():
 			break
@@ -336,6 +371,8 @@ func _build_lights() -> void:
 		for edge in [-1,1]:
 			var screw:=_lamp(plate.position+Vector3(0.196*edge,0,-0.002),Color("2a3339"))
 			screw.scale=Vector3(0.035,0.092,0.05)
+	if spec.get("refined",false):
+		plate.position=Vector3(0,0.49,rear-0.037)
 	plate.font_size=42
 	plate.pixel_size=0.00214
 	plate.outline_size=0
@@ -436,18 +473,11 @@ func _build_interior() -> void:
 	add_child(cockpit)
 
 func _build_audio() -> void:
-	motor = AudioStreamPlayer.new()
-	motor.stream = AudioBank.stream(str(spec.sound))
-	add_child(motor)
-	motor.play()
-	road_sound=AudioStreamPlayer.new()
-	road_sound.stream=AudioBank.stream("road")
-	road_sound.volume_db=-65
-	add_child(road_sound)
-	road_sound.play()
+	var bank:String = str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four"}.get(spec.sound,"six"))
+	sample_rpms=[800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0]
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
-		var wav:=load("res://assets/audio/rev%d.wav"%i) as AudioStreamWAV
+		var wav:=load("res://assets/audio/engines/%s_%d.wav"%[bank,i]) as AudioStreamWAV
 		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin=0
 		wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
@@ -456,6 +486,21 @@ func _build_audio() -> void:
 		add_child(player)
 		player.play()
 		layers.append(player)
+		sound_mix.append(0.0)
+	motor=layers[0]
+	road_sound=AudioStreamPlayer.new()
+	road_sound.stream=AudioBank.stream("road")
+	road_sound.volume_db=-65
+	add_child(road_sound)
+	road_sound.play()
+	signal_click=AudioStreamPlayer.new()
+	signal_click.stream=AudioBank.stream("click")
+	signal_click.volume_db=-19
+	add_child(signal_click)
+	shift_sound=AudioStreamPlayer.new()
+	shift_sound.stream=AudioBank.stream("shift")
+	shift_sound.volume_db=-21
+	add_child(shift_sound)
 
 func _ensure_colormap(node: Node, path: String) -> void:
 	if not ResourceLoader.exists(path):
@@ -567,8 +612,30 @@ func _update_lights() -> void:
 	for lamp in tails:
 		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=4.0 if brake_in>0.04 or handbrake else (1.1 if lights_on else 0.28)
 	var blink := Time.get_ticks_msec() % 800 < 400
-	_set_blink(blink_l, signal_dir < 0 and blink)
-	_set_blink(blink_r, signal_dir > 0 and blink)
+	var left_on:=signal_dir<0 and blink
+	var right_on:=signal_dir>0 and blink
+	if front_blink_l:
+		_set_blink(front_blink_l,left_on)
+		_set_blink(front_blink_r,right_on)
+	if indicator_left.is_empty() and not spec.get("refined",false):
+		_set_blink(blink_l,left_on)
+	if indicator_right.is_empty() and not spec.get("refined",false):
+		_set_blink(blink_r,right_on)
+	for lens in indicator_left:
+		lens.emission_energy_multiplier=4.2 if left_on else 0.04
+	for lens in indicator_right:
+		lens.emission_energy_multiplier=4.2 if right_on else 0.04
+	if signal_dir<0:
+		for lens in rear_turn_left:
+			lens.emission_energy_multiplier=5.0 if left_on else 0.05
+	if signal_dir>0:
+		for lens in rear_turn_right:
+			lens.emission_energy_multiplier=5.0 if right_on else 0.05
+	var active:=left_on or right_on
+	if signal_dir!=0 and blink!=blink_was_on and signal_click:
+		signal_click.pitch_scale=1.10 if active else 0.86
+		signal_click.play()
+	blink_was_on=blink
 	var energy := 4.5 if lights_on else 0.0
 	head_l.light_energy = energy
 	head_r.light_energy = energy
@@ -576,27 +643,39 @@ func _update_lights() -> void:
 func _set_blink(mesh: MeshInstance3D, on: bool) -> void:
 	mesh.visible=on
 	var mat := mesh.material_override as StandardMaterial3D
-	mat.emission_energy_multiplier = 3.2 if on else 0.15
+	mat.emission_energy_multiplier = 3.8 if on else 0.02
 
 func _update_audio() -> void:
 	if motor == null:
 		return
 	var spd := linear_velocity.length()
-	var level:=clampf((rpm-850)/1160,0,5)
-	var pitch:=float({"diesel":0.76,"v8":0.87,"v6":0.95,"i4t":1.12}.get(spec.sound,1.04))
-	rev=pitch*(0.83+level*0.44)
-	motor.pitch_scale=rev
-	motor.volume_db=-32.0+load_level*6.0
-	var gain:=(0.32+load_level*0.44+level*0.025)*(0.57 if shift_time>0.09 else 1.0)
+	var target:=maxf(790.0,rpm)
+	if str(spec.sound)=="diesel":
+		target=clampf(800+(rpm-850)*0.66,800,5100)
+	var low:=0
+	while low<4 and target>float(sample_rpms[low+1]):
+		low+=1
+	var upper:=low+1
+	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
+	var gain:=(0.24+0.74*pow(load_level,0.7))*(0.46 if shift_time>0.09 else 1.0)
 	for i in range(layers.size()):
-		var weight:=maxf(0,1.0-absf(level-i))
-		layers[i].pitch_scale=pitch*clampf(1.0+(level-i)*0.17,0.8,1.2)
-		layers[i].volume_db=linear_to_db(maxf(0.0001,sqrt(weight)*gain))
+		var weight:float=0.0
+		if i==low:
+			weight=cos(blend*PI*0.5)
+		elif i==upper:
+			weight=sin(blend*PI*0.5)
+		sound_mix[i]=lerpf(sound_mix[i],weight*gain,0.24)
+		layers[i].pitch_scale=clampf(target/sample_rpms[i],0.66,1.56)
+		layers[i].volume_db=linear_to_db(maxf(0.0001,sound_mix[i]))
+	if last_audio_gear!=gear_index:
+		if spd>2 and shift_sound:
+			shift_sound.play()
+		last_audio_gear=gear_index
 	var strain:=maxf(absf(linear_velocity.dot(global_basis.x))*0.32,absf(angular_velocity.y)*spd/13.0)
-	skid.volume_db=linear_to_db(maxf(0.0002,clampf(strain-0.61,0,1)*0.38))
+	skid.volume_db=linear_to_db(maxf(0.0002,clampf(strain-0.61,0,1)*0.26))
 	skid.pitch_scale=0.88+minf(spd,40)*0.009
 	road_sound.pitch_scale=clampf(0.64+spd*0.019,0.7,1.6)
-	road_sound.volume_db=lerpf(-56,-19,clampf(spd/30,0,1))
+	road_sound.volume_db=lerpf(-56,-22,clampf(spd/30,0,1))
 
 func _aabb(node: Node) -> AABB:
 	var boxes: Array[AABB] = []
@@ -625,3 +704,4 @@ func _exit_tree()->void:
 			child.stop()
 			child.stream=null
 	layers.clear()
+

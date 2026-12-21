@@ -1,0 +1,5 @@
+# Nordhafen vehicle and engine assets
+
+- Spectral GT RS original model, JaronKBragg7337, CC0 1.0, https://github.com/JaronKBragg7337/spectral-gt-rs/tree/34499c501908818a2b08e589a7aecf963343cee7 . Adapted for moving wheels, materials, lights, mobile rendering and a fixed pose.
+- Dodge Challenger 1970 model, Blend Swap CC0 source as documented by Paweł Budziszewski in https://github.com/pawelbudziszewski/o3de-sample-vehicle-assets/tree/6047f2b431708202c37b196ee7cced94ff2fc302 . Adapted geometry, materials and wheels. Marks are descriptive of the modeled car. No vehicle manufacturer endorsement.
+- 24 simulated engine RPM captures by CryHam, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Source and license notes: https://github.com/stuntrally/stuntrally3/blob/85f743ec51d969507541028879a483334210edb3/data/sounds/_sounds.txt . Files b-v8-1..6, b-i6r-1..6, su-low-1..6 and ds8-0..5. Changes to PCM: DC correction, gain normalization and overlapped loop seams. These are engine simulator captures, not recordings from real cars.

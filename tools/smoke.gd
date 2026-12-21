@@ -16,6 +16,7 @@ func _run() -> void:
 		_fail("main scene absent")
 		return
 	var game = scene.instantiate()
+	game.car_index=0
 	root.add_child(game)
 	await process_frame
 	if game.car==null or game.world==null or game.hud==null:
@@ -51,12 +52,27 @@ func _run() -> void:
 		if game.car.wheel_visuals.size()!=4 or game.car.position.y<0.022 or game.car.position.y>0.17:
 			_fail("coach wheel contact")
 			return
+	for k in range(2):
+		game._select_car(1)
+		for frame in range(90):
+			await physics_frame
+		if game.car.wheel_visuals.size()!=4 or game.car.position.y<0.015 or game.car.position.y>0.18:
+			_fail("refined wheel grounding")
+			return
+		if game.car.indicator_left.is_empty() or game.car.indicator_right.is_empty() or game.car.rear_leds.is_empty():
+			_fail("refined lens groups")
+			return
+		for wheel in game.car.wheel_nodes:
+			if not wheel.is_in_contact():
+				_fail("refined contact")
+				return
+		print("REFINED OK ",game.car.spec.id," lenses ",game.car.indicator_left.size(),"/",game.car.indicator_right.size())
 	game._select_car(15)
 	if game.car.spec.id!="district14":
 		_fail("vehicle selection")
 		return
 	await physics_frame
-	game._select_car(-17)
+	game._select_car(-19)
 	await physics_frame
 	game._start(true)
 	game._toggle_garage()
@@ -82,6 +98,12 @@ func _run() -> void:
 		_fail("audio loop invalid")
 		return
 	print("ENGINE LOOP OK ",game.car.motor.stream.loop_end)
+	for i in range(6):
+		var wave:AudioStreamWAV=game.car.layers[i].stream
+		if wave.mix_rate<40000 or wave.get_length()<1 or wave.loop_mode!=AudioStreamWAV.LOOP_FORWARD:
+			_fail("HD engine bank")
+			return
+	print("HD ENGINE BANK OK six RPM loops")
 	var initial: Vector3=game.car.global_position
 	print("SETTLED HEIGHT ",initial.y)
 	if initial.y < 0.025 or initial.y>0.18:
@@ -109,3 +131,4 @@ func _run() -> void:
 	Pbr._cache.clear()
 	await create_timer(0.25).timeout
 	quit(0)
+
