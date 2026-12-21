@@ -217,9 +217,9 @@ func _camera(dt: float) -> void:
 	chase.fov=lerpf(chase.fov,52+minf(speed*0.36,13),1-exp(-dt*5))
 	follow_angle=lerp_angle(follow_angle,car.rotation.y,1-exp(-dt*8))
 	var forward:=Vector3(sin(follow_angle),0,cos(follow_angle))
-	var distance:=maxf(5.8,car.body_bounds.size.z*1.26)
+	var distance:=maxf(6.1,car.body_bounds.size.z*1.34)
 	chase.global_position=car.position+Vector3.UP*(2.15 if view==0 else 4.7)-forward*distance*(1.0 if view==0 else 1.6)
-	chase.look_at(car.position+Vector3.UP*0.85+forward*1.65,Vector3.UP)
+	chase.look_at(car.position+Vector3.UP*0.72+forward*1.65,Vector3.UP)
 
 func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5

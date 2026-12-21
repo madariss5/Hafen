@@ -20,6 +20,25 @@ func finish(label:String,hex:String,metal:float,rough:float)->StandardMaterial3D
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	return m
 
+var forming_body:=true
+
+func form(p:Vector3)->Vector3:
+	if not forming_body or absf(p.z)<1.86:
+		return p
+	# Vary bumper projection across the fascia. Recess the sills and grille,
+	# carry shoulder lines around the corners and roll the lip under the car.
+	var t:=smoothstep(1.86,2.31,absf(p.z))
+	var x:=absf(p.x)
+	var front:=p.z>0
+	var crown:=0.155*pow(x/0.85,2.6)
+	var lower:=0.056*exp(-pow((p.y-0.372)/0.07,2))
+	var lip:=0.051*exp(-pow((p.y-0.18)/0.12,2))
+	var nose:=0.045*exp(-pow((p.y-0.62)/0.09,2))
+	p.z+=signf(p.z)*t*(nose-crown-lower+lip)
+	p.x*=1.0-t*(0.05+0.07*smoothstep(0.73,0.87,x))
+	p.y+=t*(0.06*pow(x,2)-0.055 if front else 0.045*pow(x,2))
+	return p
+
 func quad(m:Material,a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3)->void:
 	if not batches.has(m):
 		var tool:=SurfaceTool.new()
@@ -29,7 +48,7 @@ func quad(m:Material,a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3)->void:
 	var t:SurfaceTool=batches[m]
 	var flip:=(b-a).cross(c-a).dot(out)>0
 	for p in ([a,c,b,a,d,c] if flip else [a,b,c,a,c,d]):
-		t.add_vertex(p)
+		t.add_vertex(form(p))
 
 func bake(parent:Node3D)->void:
 	var mesh:=ArrayMesh.new()
@@ -67,7 +86,7 @@ func oval(m:Material,origin:Vector3,r:Vector3)->void:
 		quad(m,origin+a,origin+b,origin+c,origin+c,a+b+c)
 
 func width(z:float)->float:
-	return 0.922+0.052*exp(-pow((absf(z)-1.4)*2.1,2))-0.11*pow(absf(z)/2.31,9)
+	return 0.935+0.068*exp(-pow((absf(z)-1.4)*2.1,2))-0.11*pow(absf(z)/2.31,9)
 func belt(z:float)->float:
 	return 0.92-0.037*z-0.14*pow(maxf(z,0)/2.31,4)
 func edge(z:float)->float:
@@ -78,12 +97,12 @@ func body(z:float,s:float)->Array[Vector3]:
 	var y:=belt(z)
 	var h:=edge(z)
 	var row:Array[Vector3]=[]
-	for p in [Vector2(0,0.148),Vector2(w-0.16,h),Vector2(w-0.02,h),Vector2(w,lerpf(h,y,0.26)),Vector2(w-0.012,lerpf(h,y,0.61)),Vector2(w+0.005,y-0.066),Vector2(w-0.008,y-0.028),Vector2(w-0.045,y),Vector2(w-0.105,y+0.017),Vector2(w*0.68,y+0.03),Vector2(w*0.49,y+0.022),Vector2(0,y+0.042)]:
+	for p in [Vector2(0,0.148),Vector2(w-0.16,h),Vector2(w-0.02,h),Vector2(w,lerpf(h,y,0.26)),Vector2(w-0.031,lerpf(h,y,0.55)),Vector2(w+0.005,y-0.066),Vector2(w-0.008,y-0.028),Vector2(w-0.045,y),Vector2(w-0.105,y+0.017),Vector2(w*0.68,y+0.03),Vector2(w*0.49,y+0.022),Vector2(0,y+0.042)]:
 		row.append(Vector3(s*p.x,p.y,z))
 	return row
 func cabin(z:float,s:float)->Array[Vector3]:
 	var level:=minf(clampf((1.04-z)/0.88,0,1),clampf((z+(2.19 if estate else 1.91))/(0.36 if estate else 1.10),0,1))
-	var top:=lerpf(belt(z)+0.005,(1.51 if estate else 1.374)-0.045*pow(z+0.45,2),level)
+	var top:=lerpf(belt(z)+0.005,(1.51 if estate else 1.345)-0.045*pow(z+0.45,2),level)
 	var low:=belt(z)
 	var side:=width(z)-0.06
 	var roof:=side-0.153*level
@@ -104,11 +123,11 @@ func wheel(parent:Node3D,side:float,z:float)->void:
 			quad(rubber if i<6 else chrome,x*a.x+v*a.y,x*a.x+w*a.y,x*b.x+w*b.y,x*b.x+v*b.y,x*(a.y-b.y)+v*(b.x-a.x))
 	var axis:=Vector3.RIGHT*side
 	bar(black,axis*0.01,axis*0.034,0.229,48)
-	bar(alloy,axis*0.046,axis*0.057,0.197,48)
+	bar(black,axis*0.046,axis*0.057,0.197,48)
 	for i in range(10):
 		var dir:=Vector3.UP.rotated(axis,TAU*i/10)
 		for sign_y in [-1,1]:
-			bar(alloy,axis*0.121+dir*0.033,axis*0.106+dir.rotated(axis,sign_y*0.115)*0.245,0.012)
+			bar(alloy,axis*0.127+dir*0.033,axis*0.106+dir.rotated(axis,sign_y*0.115)*0.245,0.015)
 		bar(black,axis*0.057+dir*0.17,axis*0.06+dir*0.17,0.006)
 	bar(chrome,axis*0.08,axis*0.135,0.058,24)
 	bar(black,axis*0.135,axis*0.14,0.034,20)
@@ -127,10 +146,11 @@ func make(wagon:bool)->Node3D:
 	glass=finish("Glass","152633",0.65,0.105)
 	chrome=finish("Chrome","a7b2be",0.84,0.19)
 	rubber=finish("Tire","161718",0,0.76)
-	alloy=finish("Rim","8e979e",0.7,0.27)
+	alloy=finish("Rim","c3cdd5",0.56,0.23)
 	tail=finish("Brakelight","e3190d",0.23,0.22)
 	head=finish("Headlight","e5f5ff",0.23,0.22)
 	var root:=Node3D.new()
+	forming_body=true
 	for s:float in [-1.0,1.0]:
 		var side:=Vector3.RIGHT*s
 		var prev:=body(-2.31,s)
@@ -176,27 +196,64 @@ func make(wagon:bool)->Node3D:
 			var z:float=sign_z*2.31
 			var row:=body(z,s)
 			var out:=Vector3.BACK*sign_z
+			# Subdivide the end caps before bending them around the fenders.
 			for i in range(2,row.size()-1):
-				quad(paint,Vector3(0,0.15,z),row[i],row[i+1],Vector3(0,0.15,z),out)
+				for u in range(12):
+					for j in range(5):
+						var pivot:=Vector3(0,0.15,z)
+						var l:=row[i].lerp(row[i+1],j/5.0)
+						var r:=row[i].lerp(row[i+1],(j+1)/5.0)
+						quad(paint,pivot.lerp(l,u/12.0),pivot.lerp(l,(u+1)/12.0),pivot.lerp(r,(u+1)/12.0),pivot.lerp(r,u/12.0),out)
 			var y:=0.837 if sign_z<0 else 0.637
-			var start:=Vector3(0.31*s,y,z)+out*0.016
-			var end:=Vector3(0.799*s,y+0.026,z)+out*0.016
-			bar(black,start,end,0.061,12)
-			for j in [-1,1]:
-				var offset:Vector3=Vector3.UP*0.023*j+out*0.059
-				bar(tail if sign_z<0 else head,start+offset,end+offset,0.012,8)
+			var start:=Vector3(0.302*s,y,z)+out*0.005
+			var end:=Vector3(0.85*s,y+0.029,z)+out*0.004
+			var lamp:=tail if sign_z<0 else head
+			for i in range(14):
+				var u:=i/14.0
+				var v:=(i+1)/14.0
+				var a:=start.lerp(end,u)+Vector3.UP*(u*u*0.025)
+				var b:=start.lerp(end,v)+Vector3.UP*(v*v*0.025)
+				bar(black,a,b,0.066-0.023*u,12)
+				var inset:=out*(0.064-0.022*u)
+				bar(lamp,a+inset+Vector3.UP*0.021,b+inset+Vector3.UP*0.021,0.0105)
+				if i<11:
+					bar(lamp,a+inset-Vector3.UP*0.015,b+inset-Vector3.UP*0.015,0.0065)
+				if sign_z>0 and i in [3,6,9]:
+					bar(chrome,a+inset,a+inset+out*0.012,0.023,12)
 			for k in range(6):
-				var strip:=Vector3(0,0.2+k*0.027,z)+out*0.016
-				bar(black,strip,strip+side*(0.78-k*0.017),0.018)
+				for j in range(10):
+					var strip:=Vector3(0,0.2+k*0.022,z)+out*0.016
+					var step:=side*(0.82-k*0.013)*0.1
+					bar(black,strip+step*j,strip+step*(j+1),0.015)
+			for j in range(12):
+				var floor_edge:=Vector3(0,0.157,z)+out*0.035
+				bar(black,floor_edge+side*j*0.071,floor_edge+side*(j+1)*0.071,0.021)
 			if sign_z>0:
 				for k in range(8):
 					var strip:=Vector3(0,0.43+k*0.028,z+0.009)
-					bar(black,strip,strip+side*0.304,0.017)
+					bar(black,strip,strip+side*(0.29-k*0.008),0.017)
+				for k in range(6):
+					var vent:=Vector3(s*(0.49+k*0.051),0.366,z+0.029)
+					bar(black,vent,vent+Vector3.UP*0.174+side*0.037,0.033)
+				for k in range(14):
+					var z1:=1.04+0.089*k
+					var z2:=z1+0.089
+					bar(black,body(z1,s)[9],body(z2,s)[9],0.004)
+				bar(chrome,Vector3(0,0.546,z+0.032),Vector3(0.058*s,0.576,z+0.032),0.012)
 			else:
+				for k in range(9):
+					var seam:=Vector3(s*0.087*k,0.69,z+0.004)
+					bar(black,seam,seam+side*0.087,0.007)
+					var lip:=Vector3(s*0.086*k,1.04,z)
+					bar(black,lip,lip+side*0.086,0.025)
+				for k in range(4):
+					var diff:=Vector3(s*(0.07+0.11*k),0.142,z+0.03)
+					bar(black,diff,diff+Vector3.UP*0.117,0.019)
 				var exhaust:=Vector3(s*0.615,0.233,z)
 				bar(chrome,exhaust,exhaust+out*0.108,0.069,24)
 				bar(black,exhaust+out*0.108,exhaust+out*0.11,0.055,24)
 	bake(root)
+	forming_body=false
 	for s:float in [-1.0,1.0]:
 		wheel(root,s,1.4)
 		wheel(root,s,-1.4)
