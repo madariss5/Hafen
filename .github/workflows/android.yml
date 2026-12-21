@@ -54,7 +54,9 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
-          python3 tools/surfaces.py
+          python3 tools/surfaces.py 2>&1 | tee /tmp/streets.log
+          grep -q '^SURFACES ' /tmp/streets.log
+          test "$(stat -c %s build/unsigned.apk)" -ge 2000000000
           unzip -tq build/unsigned.apk
           du -h build/unsigned.apk
       - name: Sign APK

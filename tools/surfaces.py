@@ -27,7 +27,10 @@ with zipfile.ZipFile(apk,'a',compression=zipfile.ZIP_STORED) as out, concurrent.
                 meta=json.loads(get('https://api.polyhaven.com/files/'+slug))
                 entries=[]
                 for channel in ('diff','nor_gl','rough'):
-                    formats=meta[channel]['4k']
+                    aliases={'diff':['diff','Diffuse','diffuse','albedo','BaseColor'],'nor_gl':['nor_gl','normal_gl','Normal (GL)','nor_gl_1','Normal_GL'],'rough':['rough','Rough','Roughness','roughness']}
+                    options=[item['4k'] for key,item in meta.items() if isinstance(item,dict) and '4k' in item and (key in aliases[channel] or ('_'+channel+'_4k') in str(item['4k']).lower())]
+                    if not options: raise ValueError((channel,list(meta.keys())))
+                    formats=options[0]
                     entries.append((formats.get('png') if channel=='nor_gl' else formats.get('jpg')) or formats.get('jpg') or formats['png'])
                 if sum(int(e.get('size',0)) for e in entries)>125000000: continue
                 maps=list(pool.map(download,entries))
@@ -41,3 +44,4 @@ with zipfile.ZipFile(apk,'a',compression=zipfile.ZIP_STORED) as out, concurrent.
             print('4K',kind,slug,out.fp.tell(),flush=True)
     out.writestr('assets/streets/index.hkm',json.dumps(manifest))
 print('SURFACES',len(manifest),'APK bytes',apk.stat().st_size,flush=True)
+assert apk.stat().st_size>=2000000000 and len(manifest)>0
