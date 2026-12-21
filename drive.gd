@@ -36,7 +36,15 @@ func mat(c):
  m.roughness=0.78
  if c in ["414756","acafb4","98745f"]:
   var tex="asphalt" if c=="414756" else ("brick" if c=="98745f" else "concrete")
-  m.albedo_texture=load("res://textures/"+tex+".png")
+  var base="res://textures/"+tex
+  m.albedo_texture=load(base+".jpg" if ResourceLoader.exists(base+".jpg") else base+".png")
+  for ext in [".png",".jpg"]:
+   if ResourceLoader.exists(base+"_normal"+ext):
+    m.normal_enabled=true
+    m.normal_texture=load(base+"_normal"+ext)
+   if ResourceLoader.exists(base+"_rough"+ext):
+    m.roughness_texture=load(base+"_rough"+ext)
+    m.roughness=1.0
   m.albedo_color=Color.WHITE
   m.uv1_triplanar=true
   m.uv1_world_triplanar=true

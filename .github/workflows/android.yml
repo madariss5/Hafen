@@ -13,7 +13,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Generate textures
-        run: python3 tools/textures.py
+        run: |
+          python3 tools/textures.py
+          python3 tools/pbr.py
       - name: Install Android SDK directly
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

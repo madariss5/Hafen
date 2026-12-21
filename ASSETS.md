@@ -1,0 +1,1 @@
+Candidate PBR textures: https://polyhaven.com/a/asphalt_02 , https://polyhaven.com/a/concrete_floor_02 , https://polyhaven.com/a/brick_wall_001 . Poly Haven assets are published as CC0; individual downloads and availability pending CI verification. Original procedural textures remain fallback.
