@@ -18,6 +18,7 @@ var head_l: SpotLight3D
 var head_r: SpotLight3D
 var motor: AudioStreamPlayer
 var road_sound: AudioStreamPlayer
+var layers:Array[AudioStreamPlayer]=[]
 var rev := 1.0
 var wheel_nodes: Array[VehicleWheel3D] = []
 var wheel_visuals: Array[Node3D] = []
@@ -287,6 +288,17 @@ func _build_audio() -> void:
 	road_sound.volume_db=-65
 	add_child(road_sound)
 	road_sound.play()
+	for i in range(6):
+		var player:=AudioStreamPlayer.new()
+		var wav:=load("res://assets/audio/rev%d.wav"%i) as AudioStreamWAV
+		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin=0
+		wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
+		player.stream=wav
+		player.volume_db=-65
+		add_child(player)
+		player.play()
+		layers.append(player)
 
 func _ensure_colormap(node: Node, path: String) -> void:
 	if not ResourceLoader.exists(path):
@@ -409,7 +421,12 @@ func _update_audio() -> void:
 	var rpm := 0.79+0.19*throttle_in+spd*0.105/(1.0+gear*0.65)
 	rev=lerpf(rev,clampf(rpm,0.72,2.52),0.11)
 	motor.pitch_scale=rev
-	motor.volume_db=-5.0+throttle_in*4.5
+	motor.volume_db=-22.0+throttle_in*3.0
+	var level:=clampf((rev-0.79)*3.1,0,5)
+	for i in range(layers.size()):
+		var weight:=maxf(0,1.0-absf(level-i))
+		layers[i].pitch_scale=clampf(1.0+(level-i)*0.125,0.8,1.2)
+		layers[i].volume_db=linear_to_db(maxf(0.0001,sqrt(weight)*(0.55+throttle_in*0.34)))
 	if not motor.playing:
 		motor.play()
 	road_sound.pitch_scale=clampf(0.7+spd*0.024,0.7,1.8)

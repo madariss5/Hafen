@@ -6,7 +6,16 @@ signal camera_pressed
 signal lights_pressed
 signal garage_pressed
 signal blink(dir: int)
-signal shift
+signal shift(mode: String)
+signal menu_requested
+var menu_open:=false
+var wheel_mode:=true
+var steering_angle:=0.0
+var map_pos:=Vector3.ZERO
+var destination:=Vector3.ZERO
+var heading:=0.0
+var parking_mode:=false
+var hand:=false
 var buttons := true
 var gas := 0.0
 var brake := 0.0
@@ -39,20 +48,22 @@ func set_readout(kmh: float, description: String, current_gear: String) -> void:
 func _areas() -> Array[Rect2]:
 	var s := root.size
 	return [
-		Rect2(30,s.y-104,270,72),
+		Rect2(30,s.y-259,232,232) if wheel_mode else Rect2(30,s.y-104,270,72),
 		Rect2(s.x-211,s.y-211,78,179),
 		Rect2(s.x-111,s.y-254,81,222),
 		Rect2(s.x-376,24,80,54),
 		Rect2(s.x-286,24,80,54),
 		Rect2(s.x-196,24,80,54),
 		Rect2(s.x-106,24,80,54),
-		Rect2(30,s.y-177,80,56),
-		Rect2(124,s.y-177,80,56),
-		Rect2(215,s.y-177,85,56),Rect2(s.x-208,s.y-287,76,62)
+		Rect2(30,s.y-325,80,56),
+		Rect2(124,s.y-325,80,56),
+		Rect2(215,s.y-325,85,56),Rect2(s.x-292,s.y-218,65,186),Rect2(24,22,92,54),Rect2(s.x-292,s.y-290,65,58)
 	]
 
 func _input(e: InputEvent) -> void:
-	if root==null:
+	if e is InputEventMouse and DisplayServer.is_touchscreen_available():
+		return
+	if root==null or menu_open:
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
@@ -61,14 +72,22 @@ func _input(e: InputEvent) -> void:
 			_release(e.index)
 	elif e is InputEventScreenDrag:
 		if touches.has(e.index):
-			positions[e.index]=e.position
+			_drag(e.index,e.position)
 	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_press(-1,e.position)
 		else:
 			_release(-1)
 	elif e is InputEventMouseMotion and touches.has(-1):
-		positions[-1]=e.position
+		_drag(-1,e.position)
+
+func _drag(id:int,p:Vector2)->void:
+	if touches[id]==0 and wheel_mode:
+		var center:=_areas()[0].get_center()
+		var old:Vector2=positions[id]
+		if old.distance_to(center)>22 and p.distance_to(center)>22:
+			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-PI,PI)
+	positions[id]=p
 
 func _press(id: int,p: Vector2) -> void:
 	var areas := _areas()
@@ -83,9 +102,21 @@ func _press(id: int,p: Vector2) -> void:
 			touches[id]=i
 			positions[id]=p
 		elif i==9:
-			buttons=not buttons
+			if wheel_mode:
+				wheel_mode=false
+				buttons=true
+			elif buttons:
+				buttons=false
+			else:
+				wheel_mode=true
+			steering_angle=0
 		elif i==10:
-			shift.emit()
+			shift.emit(["R","P","D"][clampi(int((p.y-areas[10].position.y)/62),0,2)])
+		elif i==11:
+			menu_requested.emit()
+		elif i==12:
+			touches[id]=12
+			positions[id]=p
 		elif i==3:
 			lights_pressed.emit()
 		elif i==4:
@@ -106,15 +137,18 @@ func _process(dt: float) -> void:
 	if root==null:
 		return
 	var areas := _areas()
+	hand=touches.values().has(12)
+	if not touches.values().has(0):
+		steering_angle=move_toward(steering_angle,0,dt*6.8)
 	var g := 0.0
 	var b := 0.0
-	var st := 0.0
+	var st := steering_angle/PI if wheel_mode else 0.0
 	if controls_enabled:
 		for id in touches:
 			var role: int=touches[id]
 			var p: Vector2=positions[id]
 			var r: Rect2=areas[role]
-			if role==0:
+			if role==0 and not wheel_mode:
 				st=clampf((p.x-r.get_center().x)/(r.size.x*0.43),-1,1)
 				if buttons:
 					st=signf(st) if absf(st)>0.08 else 0.0
@@ -153,11 +187,40 @@ func _center(r: Rect2,t: String,size: int,color: Color=Color.WHITE) -> void:
 	var width := font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	_text(r.get_center()+Vector2(-width*0.5,float(size)*0.34),t,size,color)
 
+func _wheel(center:Vector2)->void:
+	root.draw_circle(center,108,Color("101c2644"))
+	root.draw_arc(center,99,0,TAU,90,Color("101920ed"),25,true)
+	root.draw_arc(center,110,0,TAU,90,Color("a7b3bb"),2,true)
+	for angle in [0.15,PI-0.15,PI/2]:
+		var tip:=center+Vector2.RIGHT.rotated(angle+steering_angle)*96
+		root.draw_line(center,tip,Color("172029"),22,true)
+		root.draw_line(center,tip,Color("899499"),5,true)
+	root.draw_circle(center,35,Color("24343f"))
+	root.draw_arc(center,99,steering_angle-1.65,steering_angle-1.49,10,accent,20,true)
+
+func _map()->void:
+	var c:=Vector2(103,159)
+	_panel(Rect2(c-Vector2(78,73),Vector2(156,146)),Color("101b26d9"))
+	for i in range(-12,13):
+		var x:float=(float(i)*48.0-map_pos.x)*0.82
+		var z:float=(float(i)*48.0-map_pos.z)*0.82
+		if absf(x)<72 and (abs(i)<=4 or abs(i)>=8):
+			root.draw_line(c+Vector2(x,-68),c+Vector2(x,68),Color("60727f"),5)
+		if absf(z)<68 and abs(i)<=4:
+			root.draw_line(c+Vector2(-72,z),c+Vector2(72,z),Color("60727f"),5)
+	if parking_mode:
+		root.draw_circle(c+(Vector2(destination.x-map_pos.x,destination.z-map_pos.z)*0.82).limit_length(64),6,Color("ffb55a"))
+	var forward:=Vector2(sin(heading),cos(heading))
+	root.draw_colored_polygon(PackedVector2Array([c+forward*13,c+forward.rotated(2.5)*10,c+forward.rotated(-2.5)*10]),accent)
+
 func _draw_hud() -> void:
+	if menu_open:
+		return
+	_map()
 	var s:=root.size
 	var areas:=_areas()
-	_panel(Rect2(24,22,430,45),background,10)
-	_text(Vector2(39,51),info,18,muted)
+	_panel(Rect2(127,23,395,52),background,10)
+	_text(Vector2(144,56),info,18,muted)
 	var r:=Rect2(s.x*0.5-105,s.y-105,210,77)
 	_panel(r,background,17)
 	_text(r.position+Vector2(18,54),"%03d" % roundi(speed),43)
@@ -166,6 +229,20 @@ func _draw_hud() -> void:
 	for i in range(areas.size()):
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
+		if i==0 and wheel_mode:
+			_wheel(a.get_center())
+			continue
+		if i==10:
+			for n in range(3):
+				var mode:String=["R","P","D"][n]
+				var slot:=Rect2(a.position+Vector2(0,n*62),Vector2(65,58))
+				_panel(slot,accent if gear==mode else background)
+				_center(slot,mode,23,Color("102332") if gear==mode else Color.WHITE)
+			continue
+		if i==11 or i==12:
+			_panel(a,Color("af4634") if i==12 and hand else background)
+			_center(a,"MENÜ" if i==11 else "(P)",18)
+			continue
 		_panel(a,Color("284f50ed") if active else background)
 		if i==0 and buttons:
 			for side in [-1,1]:
@@ -184,7 +261,7 @@ func _draw_hud() -> void:
 			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),accent)
 			_center(a,"GAS" if i==2 else "STOP",19)
 		else:
-			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Slider" if buttons else "Tasten",gear][i-3],15 if i<7 or i==9 else 27)
+			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Tasten" if wheel_mode else ("Slider" if buttons else "Rad"),gear][i-3],15 if i<7 or i==9 else 27)
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:

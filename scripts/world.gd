@@ -269,7 +269,7 @@ func _lamp(p: Vector3) -> void:
 
 func _tree(p: Vector3) -> void:
 	# Keep foliage away from the lanes. Shared imported models, not spheres.
-	var path := "res://assets/nature/tree_detailed.glb" if rng.randf()>0.5 else "res://assets/nature/tree_oak.glb"
+	var path:String="res://assets/district/"+str(["elm-tree","large-green-oak-tree","tall-poplar-tree","sugar-maple-tree","autumn-red-maple-tree"][rng.randi_range(0,4)])+".glb"
 	var resource := load(path) as PackedScene
 	if resource == null:
 		return
@@ -283,6 +283,8 @@ func _tree(p: Vector3) -> void:
 	node.scale = Vector3.ONE*s
 	node.position = p-Vector3(0,bounds.position.y*s-0.18,0)
 	node.rotation.y = rng.randf_range(0,TAU)
+	for mesh in node.find_children("*","MeshInstance3D",true,false):
+		(mesh as MeshInstance3D).visibility_range_end=135
 
 func _bounds(node: Node3D) -> AABB:
 	var combined := AABB()

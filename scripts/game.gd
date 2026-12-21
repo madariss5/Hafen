@@ -14,6 +14,10 @@ var traffic: Array[Node3D] = []
 var park_hold := 0.0
 var park_index := 0
 var garage_open := false
+var parked_gear:=false
+var home:Panel
+var orbit:=0.0
+var selected_label:Label
 var garage_panel: Panel
 var day_sky: Sky
 var night_sky: Sky
@@ -31,6 +35,8 @@ func _ready() -> void:
 	_setup_hud()
 	_spawn_traffic()
 	_setup_garage()
+	_build_home()
+	_show_home()
 
 func _setup_world() -> void:
 	var holder := WorldEnvironment.new()
@@ -98,9 +104,11 @@ func _setup_camera() -> void:
 func _setup_hud() -> void:
 	hud = DriveHud.new()
 	add_child(hud)
-	hud.shift.connect(func():
+	hud.menu_requested.connect(_show_home)
+	hud.shift.connect(func(mode:String):
 		if car.linear_velocity.length()<1.0:
-			car.reverse=not car.reverse
+			car.reverse=mode=="R"
+			parked_gear=mode=="P"
 	)
 	hud.reset_pressed.connect(_reset_car)
 	hud.camera_pressed.connect(func(): view = (view + 1) % 3)
@@ -134,10 +142,11 @@ func _physics_process(dt: float) -> void:
 	car.steer_in = -hud.steer
 	car.throttle_in = 0.0 if garage_open else hud.gas
 	car.brake_in = 1.0 if garage_open else hud.brake
-	car.handbrake = garage_open or Input.is_key_pressed(KEY_SPACE)
+	car.handbrake = hud.menu_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
 	car.drive(dt)
 	_traffic(dt)
-	_parking(dt)
+	if hud.parking_mode and not hud.menu_open:
+		_parking(dt)
 	if car.global_position.y < -2.0 or absf(car.global_position.x)>1100 or absf(car.global_position.z)>850:
 		_reset_car()
 
@@ -150,13 +159,24 @@ func _process(dt: float) -> void:
 		var spot: Vector3 = world.park_spots[park_index]
 		var dist := car.global_position.distance_to(spot)
 		hud.signal_dir=car.signal_dir
-		hud.set_readout(kmh, "%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)], "R" if car.reverse else "D")
+		hud.map_pos=car.position
+		hud.heading=car.rotation.y
+		hud.destination=spot
+		hud.set_readout(kmh, "%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt", "P" if parked_gear else ("R" if car.reverse else "D"))
 	if Input.is_key_pressed(KEY_Z):
 		pass
 
 func _camera(dt: float) -> void:
 	if car == null:
 		return
+	if hud.menu_open:
+		chase.current=true
+		orbit+=dt*0.16
+		chase.global_position=car.to_global(Vector3(5.1*sin(orbit+0.9),1.52,5.1*cos(orbit+0.9)))
+		chase.look_at(car.global_position+Vector3.UP*0.76)
+		chase.h_offset=-0.85
+		return
+	chase.h_offset=0
 	car.cockpit.current = view == 2
 	chase.current = view != 2
 	if view == 2:
@@ -302,3 +322,82 @@ func _save() -> void:
 	var f := FileAccess.open("user://hafen_tune.json", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(tune))
+
+func _show_home()->void:
+	home.show()
+	hud.menu_open=true
+	hud.controls_enabled=false
+	garage_panel.hide()
+	garage_open=false
+	selected_label.text=str(car.spec.name)
+
+func _start(parking:bool)->void:
+	home.hide()
+	hud.menu_open=false
+	hud.controls_enabled=true
+	hud.parking_mode=parking
+	chase.h_offset=0
+	chase.position=car.to_global(Vector3(0,2.7,-6.8))
+
+func _select_car(delta_index:int)->void:
+	car_index=posmod(car_index+delta_index,Catalog.CARS.size())
+	_spawn_car()
+	selected_label.text=str(car.spec.name)
+
+func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false)->Button:
+	var b:=Button.new()
+	b.text=title
+	b.custom_minimum_size=Vector2(0,56)
+	b.add_theme_font_size_override("font_size",21)
+	for state in ["normal","hover","pressed","focus"]:
+		var style:=StyleBoxFlat.new()
+		style.set_corner_radius_all(11)
+		style.bg_color=Color("82ebce") if primary else Color("273947")
+		if state=="pressed":
+			style.bg_color=style.bg_color.lightened(0.18)
+		b.add_theme_stylebox_override(state,style)
+		b.add_theme_color_override("font_"+state+"_color",Color("10252a") if primary else Color.WHITE)
+	b.add_theme_color_override("font_color",Color("10252a") if primary else Color.WHITE)
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func _build_home()->void:
+	home=Panel.new()
+	hud.root.add_child(home)
+	home.position=Vector2(30,40)
+	home.size=Vector2(382,552)
+	var panel:=StyleBoxFlat.new()
+	panel.bg_color=Color("0c1924ee")
+	panel.set_corner_radius_all(22)
+	home.add_theme_stylebox_override("panel",panel)
+	var column:=VBoxContainer.new()
+	home.add_child(column)
+	column.position=Vector2(26,28)
+	column.size=Vector2(330,490)
+	column.add_theme_constant_override("separation",14)
+	var title:=Label.new()
+	title.text="HAFENKURVE"
+	title.add_theme_font_size_override("font_size",39)
+	title.add_theme_color_override("font_color",Color("92ecd7"))
+	column.add_child(title)
+	selected_label=Label.new()
+	selected_label.add_theme_font_size_override("font_size",23)
+	column.add_child(selected_label)
+	var row:=HBoxContainer.new()
+	column.add_child(row)
+	for side in [-1,1]:
+		var arrow:=_menu_button(row,"‹  Zurück" if side<0 else "Weiter  ›",_select_car.bind(side))
+		arrow.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_menu_button(column,"Freie Fahrt",_start.bind(false),true)
+	_menu_button(column,"Parktraining",_start.bind(true))
+	_menu_button(column,"Garage",func():
+		_start(false)
+		_toggle_garage()
+	)
+	var sound:=_menu_button(column,"Ton ausschalten",func(): pass)
+	sound.pressed.connect(func():
+		var muted:=not AudioServer.is_bus_mute(0)
+		AudioServer.set_bus_mute(0,muted)
+		sound.text="Ton einschalten" if muted else "Ton ausschalten"
+	)

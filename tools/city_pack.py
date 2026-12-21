@@ -23,4 +23,9 @@ def fetch(slug):
     dest.write_bytes(data)
     print('Local model',slug,len(data),flush=True)
 with concurrent.futures.ThreadPoolExecutor(4) as pool:
-    list(pool.map(fetch,cars+city))
+    list(pool.map(fetch,cars+city+["elm-tree","large-green-oak-tree","tall-poplar-tree","sugar-maple-tree","autumn-red-maple-tree"]))
+
+for i,name in enumerate(['loop_0']+['loop_%s_0'%n for n in range(1,6)]):
+    data=get('https://raw.githubusercontent.com/yashimosh/border-run/38d6afa442a06bbd414f21ac05c0f1b4d08bd705/public/sfx/engine/'+name+'.wav')
+    assert data[:4]==b'RIFF'
+    Path('assets/audio/rev%d.wav'%i).write_bytes(data)

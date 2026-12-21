@@ -27,6 +27,21 @@ func _run() -> void:
 	if game.world.park_spots.size()!=4:
 		_fail("parking goals not present")
 		return
+	if not game.hud.menu_open or game.car.layers.size()!=6:
+		_fail("title screen or RPM sample bank missing")
+		return
+	game._start(true)
+	game.hud._press(1,game.hud._areas()[0].get_center()+Vector2.UP*96)
+	game.hud._drag(1,game.hud._areas()[0].get_center()+Vector2.RIGHT*96)
+	game.hud._press(2,game.hud._areas()[2].get_center())
+	game.hud._process(0.1)
+	if game.hud.steer<0.25 or game.hud.gas<0.4:
+		_fail("simultaneous pedal and wheel")
+		return
+	game.hud._release(1)
+	game.hud._release(2)
+	game.hud._process(1.0)
+	print("WHEEL + PEDAL OK")
 	game.set_physics_process(false)
 	for i in range(90):
 		await physics_frame

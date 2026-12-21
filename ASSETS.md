@@ -21,3 +21,5 @@ Die Assets werden während des Builds in `assets/vehicles/premium` und `assets/s
 Mint Originals, CC0 1.0, AI-generated static vehicle and architecture meshes, scaled and placed by Hafenkurve. https://github.com/mintdotgg/free-3d-models/tree/a028d38f220534dfbc9f1ec486f6d2a4f0470c64 (tools/city_pack.py lists each slug).
 
 Offline 4K surface sets by Poly Haven, CC0, https://polyhaven.com/license. Included IDs in assets/streets/index.hkm, source pages https://polyhaven.com/a/<id>. Original diffuse, GL normal and roughness maps loaded on demand.
+
+Motor loops 0–5, CC0 racing car engine sound loops https://opengameart.org/content/racing-car-engine-sound-loops via https://github.com/yashimosh/border-run/blob/38d6afa442a06bbd414f21ac05c0f1b4d08bd705/CREDITS.md . Five Mint Originals tree models (CC0) listed in tools/city_pack.py.
