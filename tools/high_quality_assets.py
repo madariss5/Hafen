@@ -133,6 +133,6 @@ def configure_texture_imports():
         path.write_text(text)
 
 if __name__=="__main__":
-    create_car()
     create_sky()
     configure_texture_imports()
+

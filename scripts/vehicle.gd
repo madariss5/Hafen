@@ -163,8 +163,7 @@ func _load_model() -> void:
 	var path: String = spec.path
 	if not ResourceLoader.exists(path):
 		push_error("Missing car: " + path)
-		path = "res://assets/vehicles/kenney/sedan.glb"
-		premium = false
+		path = str(Catalog.CARS[0].path)
 	var packed := load(path) as PackedScene
 	if packed == null:
 		push_error("Cannot instantiate car " + path)
@@ -284,6 +283,8 @@ func _node_bounds(node: Node3D) -> AABB:
 	return result
 
 var rear_leds:Array[StandardMaterial3D]=[]
+var reverse_leds:Array[StandardMaterial3D]=[]
+var head_positions:Array[Vector3]=[]
 var front_leds:Array[StandardMaterial3D]=[]
 var indicator_left:Array[StandardMaterial3D]=[]
 var indicator_right:Array[StandardMaterial3D]=[]
@@ -306,7 +307,7 @@ func _bind_lenses()->void:
 			if not mat:
 				continue
 			var key:=mat.resource_name.to_lower()
-			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key:
+			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key or "reverselight" in key:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
 				if "indicatorl" in key or "indicatorr" in key:
@@ -316,6 +317,9 @@ func _bind_lenses()->void:
 						indicator_left.append(lens)
 					else:
 						indicator_right.append(lens)
+				elif "reverselight" in key:
+					lens.emission=Color("f7f6ec")
+					reverse_leds.append(lens)
 				elif "brakelight" in key:
 					lens.emission=Color("ff1606")
 					rear_leds.append(lens)
@@ -326,6 +330,25 @@ func _bind_lenses()->void:
 				else:
 					lens.emission=Color("d9efff")
 					front_leds.append(lens)
+					var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+					var sum_l:=Vector3.ZERO
+					var sum_r:=Vector3.ZERO
+					var num_l:=0
+					var num_r:=0
+					for v in vertices:
+						var at:=to_local(mi.to_global(v))
+						if at.z<0:
+							continue
+						if at.x>0:
+							sum_l+=at
+							num_l+=1
+						else:
+							sum_r+=at
+							num_r+=1
+					if num_l>0:
+						head_positions.append(sum_l/num_l)
+					if num_r>0:
+						head_positions.append(sum_r/num_r)
 				mi.set_surface_override_material(i,lens)
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
@@ -360,6 +383,18 @@ func _build_lights() -> void:
 		strip.scale=Vector3(light.scale.x,0.13,0.51)
 		tails.append(strip)
 		tails.append(light)
+	if not spec.get("real",false):
+		_build_generic_plate(rear)
+	# The original vehicle carries its own plate housing, no floating blocks.
+	_build_headlight_projectors(side,front)
+	skid=AudioStreamPlayer.new()
+	skid.stream=AudioBank.stream("skid")
+	skid.volume_db=-70
+	add_child(skid)
+	skid.play()
+
+
+func _build_generic_plate(rear:float)->void:
 	var plate:=Label3D.new()
 	plate.text="HH • %04d"%(1000+absi(str(spec.id).hash())%8999)
 	plate.rotation.y=PI
@@ -382,16 +417,17 @@ func _build_lights() -> void:
 	var band:=_lamp(plate.position+Vector3(0.237,0,0.001),Color("133775"))
 	band.scale=Vector3(0.22,1.60,0.11)
 	add_child(plate)
-	skid=AudioStreamPlayer.new()
-	skid.stream=AudioBank.stream("skid")
-	skid.volume_db=-70
-	add_child(skid)
-	skid.play()
+
+func _build_headlight_projectors(side:float,front:float)->void:
 	head_l = SpotLight3D.new()
 	head_r = SpotLight3D.new()
 	for pair in [[head_l,side],[head_r,-side]]:
 		var lamp: SpotLight3D = pair[0]
 		lamp.position = Vector3(pair[1],0.66,front+0.025)
+		for point in head_positions:
+			if signf(point.x)==signf(float(pair[1])):
+				lamp.position=point+Vector3(0,0,0.12)
+				break
 		lamp.rotation_degrees = Vector3(-6,180,0)
 		lamp.spot_range = 42.0
 		lamp.spot_angle = 33.0
@@ -473,7 +509,7 @@ func _build_interior() -> void:
 	add_child(cockpit)
 
 func _build_audio() -> void:
-	var bank:String = str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four"}.get(spec.sound,"six"))
+	var bank:String = str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four","rotary":"four","i6":"six"}.get(spec.sound,"six"))
 	sample_rpms=[800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0]
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
@@ -558,8 +594,11 @@ func _update_rims() -> void:
 			if mi.mesh==null:
 				continue
 			for i in range(mi.mesh.get_surface_count()):
-				var source := mi.get_active_material(i) as StandardMaterial3D
+				var source := mi.mesh.surface_get_material(i) as StandardMaterial3D
 				if source and ("rim" in source.resource_name.to_lower() or "rim" in str(mi.name).to_lower()):
+					if level==0:
+						mi.set_surface_override_material(i,null)
+						continue
 					var mat := source.duplicate() as StandardMaterial3D
 					mat.albedo_color=colors[clampi(level,0,3)]
 					mat.metallic=0.87
@@ -575,7 +614,7 @@ func _fit_spoiler() -> void:
 	if existing:
 		remove_child(existing)
 		existing.queue_free()
-	if level<=0:
+	if level<=0 or spec.get("real",false):
 		return
 	var spoiler := Node3D.new()
 	spoiler.name="Spoiler"
@@ -607,6 +646,8 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 func _update_lights() -> void:
 	for lens in rear_leds:
 		lens.emission_energy_multiplier=5.5 if brake_in>0.04 or handbrake else (1.95 if lights_on else 0.79)
+	for lens in reverse_leds:
+		lens.emission_energy_multiplier=3.0 if reverse else 0.0
 	for lens in front_leds:
 		lens.emission_energy_multiplier=5.8 if lights_on else 0.58
 	for lamp in tails:

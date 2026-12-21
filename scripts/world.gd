@@ -333,14 +333,16 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 
 func _lot(c: Vector3) -> void:
 	for i in [-3,-1,2,3]:
-		var slug:String=["silver-sedan","black-sedan-car","blue-rally-hatchback","red-sports-car"][posmod(i,4)]
-		var parked:Node3D=load("res://assets/district/"+slug+".glb").instantiate()
+		var path:String=Catalog.CARS[posmod(i,Catalog.CARS.size())].traffic
+		if not ResourceLoader.exists(path):
+			continue
+		var parked:Node3D=load(path).instantiate()
 		add_child(parked)
 		var b:=_bounds(parked)
 		if b.size.x>b.size.z:
 			parked.rotation.y=PI/2
 			b=_bounds(parked)
-		var scale_factor:=4.36/maxf(0.1,b.size.z)
+		var scale_factor:=1.0
 		parked.scale*=scale_factor
 		var slot:=c+Vector3((i+0.5)*3.1,0.19,11 if i<0 else -11)
 		parked.position=slot-Vector3(b.get_center().x,b.position.y,b.get_center().z)*scale_factor

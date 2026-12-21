@@ -7,7 +7,7 @@ var hud: DriveHud
 var chase: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
-var car_index := 4
+var car_index := 0
 var view := 0
 var time_of_day := 16.3
 var stats:Label
@@ -141,9 +141,8 @@ func _setup_hud() -> void:
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
 func _spawn_traffic() -> void:
-	var paths := ["res://assets/district/black-sedan-car.glb","res://assets/district/blue-rally-hatchback.glb","res://assets/district/silver-luxury-suv.glb","res://assets/district/red-sports-car.glb","res://assets/district/black-city-taxi.glb","res://assets/district/blue-pickup-truck.glb","res://assets/district/1990s-tuner-coupe.glb","res://assets/district/1990s-supercar.glb"]
 	for i in range(10):
-		var path: String = paths[i % paths.size()]
+		var path: String = Catalog.CARS[i % Catalog.CARS.size()].traffic
 		if not ResourceLoader.exists(path):
 			continue
 		var node:=Node3D.new()
@@ -154,7 +153,7 @@ func _spawn_traffic() -> void:
 		if box.size.x>box.size.z:
 			mesh.rotation.y+=PI/2
 			box=world._bounds(mesh)
-		var factor:=4.4/maxf(box.size.z,0.1)
+		var factor:=1.0
 		mesh.scale*=factor
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
 		node.set_meta("lane", i)
@@ -307,7 +306,7 @@ func _setup_garage() -> void:
 		_refresh()
 	)
 	box.add_child(list)
-	for pair in [["Motor", "engine"], ["Bremsen", "brakes"], ["Fahrwerk", "suspension"], ["Turbo", "turbo"], ["Spoiler", "spoiler"], ["Felgen", "rim"]]:
+	for pair in [["Motor", "engine"], ["Bremsen", "brakes"], ["Fahrwerk", "suspension"], ["Turbo", "turbo"], ["Felgen", "rim"]]:
 		var row := HBoxContainer.new()
 		var lab := Label.new()
 		lab.text = pair[0]
@@ -346,8 +345,9 @@ func _setup_garage() -> void:
 		paints.add_child(b)
 	box.add_child(paints)
 	var credit := Label.new()
-	credit.text = "Harbor GT: Eric Chadwick / DGG (2024), CC BY 4.0, modifiziert.\nSpectral GT RS: Jaron K. Bragg, CC0 · Challenger: O3DE Sample Vehicle Assets, CC0\nMotoren: CryHam / Stunt Rally 3, CC BY 4.0, bearbeitet"
+	credit.text = "Fahrzeugmodelle: SRT Performance (BMW), Tanvir.Ahmed (Nissan), Aditya Voxel (Audi), danok98 (Mazda). CC BY 4.0, bearbeitet.\nSound: CryHam / Stunt Rally 3, CC BY 4.0."
 	credit.add_theme_font_size_override("font_size",12)
+	credit.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(credit)
 	if not world.street_choices().is_empty():
 		var options:=HBoxContainer.new()

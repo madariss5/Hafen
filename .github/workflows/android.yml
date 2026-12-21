@@ -20,10 +20,14 @@ jobs:
           curl -fL --retry 3 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender
           tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
-          python3 tools/refined_sources.py /tmp/hafen-car-src
-          /tmp/blender/blender -b --python-exit-code 1 --python tools/refined_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/premium"
-          test -s assets/vehicles/premium/classic_v8.glb
-          test -s assets/vehicles/premium/spectral_rs.glb
+          python3 tools/real_car_sources.py /tmp/hafen-car-src
+          /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/real_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/real"
+          for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7; do
+            test -s "assets/vehicles/real/$model.glb"
+            test -s "assets/vehicles/real_traffic/$model.glb"
+          done
+          # Exclude retired visual packs from this build; historical source stays recoverable in git.
+          rm -rf assets/vehicles/premium assets/vehicles/kenney assets/vehicles/rgs
           python3 -c "import PIL" || python3 -m pip install Pillow
           python3 tools/foliage.py
       - name: Install Android SDK directly
@@ -58,11 +62,13 @@ jobs:
           godot --headless --editor --path . --import 2>&1 | tee /tmp/godot-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          timeout 180 godot --headless --path . --script res://tools/real_fleet_smoke.gd 2>&1 | tee /tmp/real-fleet.log
+          grep -q 'REAL FLEET ALL OK' /tmp/real-fleet.log
           timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED' /tmp/godot-smoke.log; then exit 1; fi
           grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
           if command -v xvfb-run && timeout 420 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x480 --path . --script res://tools/preview.gd; then echo "Preview complete"; fi
-            for shot in menu road coupe estate spectral spectral_rear classic classic_rear tuner night; do
+            for shot in bmw_m4 bmw_m4_rear nissan_gtr nissan_gtr_rear audi_r8 audi_r8_rear mazda_rx7 mazda_rx7_rear night; do
               test -s "/tmp/$shot.jpg" || continue
               base64 -w 3000 "/tmp/$shot.jpg" | sed "s/^/FRAME-$shot /"
             done
@@ -71,7 +77,6 @@ jobs:
           test -s build/unsigned.apk
           python3 tools/surfaces.py 2>&1 | tee /tmp/streets.log
           grep -q '^SURFACES ' /tmp/streets.log
-          test "$(stat -c %s build/unsigned.apk)" -ge 2000000000
           unzip -tq build/unsigned.apk
           du -h build/unsigned.apk
       - name: Sign APK
@@ -81,9 +86,14 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks /tmp/hafen.jks --ks-pass pass:android --out build/Hafenkurve.apk build/aligned.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/Hafenkurve.apk
           stat -c "SIGNED %s bytes" build/Hafenkurve.apk
+          (cd build && sha256sum Hafenkurve.apk > Hafenkurve.apk.sha256)
+          unzip -tq build/Hafenkurve.apk
       - uses: actions/upload-artifact@v4
         with:
           compression-level: 0
           name: Hafenkurve-APK
-          path: build/Hafenkurve.apk
+          path: |
+            build/Hafenkurve.apk
+            build/Hafenkurve.apk.sha256
+
 

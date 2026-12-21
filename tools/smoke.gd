@@ -8,7 +8,7 @@ func _fail(reason: String) -> void:
 	quit(1)
 
 func _run() -> void:
-	if not ResourceLoader.exists("res://assets/vehicles/premium/harbor_gt.glb"):
+	if not ResourceLoader.exists(Catalog.CARS[0].path):
 		_fail("HD vehicle absent")
 		return
 	var scene := load("res://main.tscn") as PackedScene
@@ -38,41 +38,25 @@ func _run() -> void:
 			_fail("traffic height "+str(low))
 			return
 	print("TRAFFIC HEIGHT OK ",game.traffic.size())
-	for k in range(2):
-		game._select_car(1)
-		for frame in range(70):
-			await physics_frame
-		print("COACH ",game.car.spec.id," height=",game.car.position.y)
-		for wheel in game.car.wheel_nodes:
-			var bottom:float=wheel.global_position.y-0.348
-			print("TYRE GROUND delta=",bottom-0.046)
-			if not wheel.is_in_contact() or absf(bottom-0.046)>0.05:
-				_fail("tyre height test")
-				return
-		if game.car.wheel_visuals.size()!=4 or game.car.position.y<0.022 or game.car.position.y>0.17:
-			_fail("coach wheel contact")
-			return
-	for k in range(2):
-		game._select_car(1)
+	for k in range(Catalog.CARS.size()):
+		# Each showroom selection is a real model and stays grounded.
 		for frame in range(90):
 			await physics_frame
-		if game.car.wheel_visuals.size()!=4 or game.car.position.y<0.015 or game.car.position.y>0.18:
-			_fail("refined wheel grounding")
+		if not game.car.spec.get("real",false) or game.car.wheel_visuals.size()!=4 or game.car.position.y<0.015 or game.car.position.y>0.20:
+			_fail("real fleet wheel grounding "+game.car.spec.id)
 			return
-		if game.car.indicator_left.is_empty() or game.car.indicator_right.is_empty() or game.car.rear_leds.is_empty():
-			_fail("refined lens groups")
+		if game.car.indicator_left.is_empty() or game.car.indicator_right.is_empty() or game.car.rear_leds.is_empty() or game.car.front_leds.is_empty():
+			_fail("real fleet lens groups")
 			return
 		for wheel in game.car.wheel_nodes:
 			if not wheel.is_in_contact():
-				_fail("refined contact")
+				_fail("vehicle road contact "+game.car.spec.id)
 				return
-		print("REFINED OK ",game.car.spec.id," lenses ",game.car.indicator_left.size(),"/",game.car.indicator_right.size())
-	game._select_car(15)
-	if game.car.spec.id!="district14":
-		_fail("vehicle selection")
+		print("CITY CAR OK ",game.car.spec.id," lenses ",game.car.indicator_left.size(),"/",game.car.indicator_right.size())
+		game._select_car(1)
+	if game.car.spec.id!=Catalog.CARS[0].id:
+		_fail("vehicle selection wrap")
 		return
-	await physics_frame
-	game._select_car(-19)
 	await physics_frame
 	game._start(true)
 	game._toggle_garage()

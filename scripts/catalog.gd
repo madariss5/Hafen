@@ -1,69 +1,12 @@
 class_name Catalog
 extends RefCounted
 
-# Driveable vehicles. Kenney Car Kit (CC0) and Rgsdev vehicle pack (CC0).
+# All driveable and street vehicles are separately licensed, authored 3D models.
 const CARS := [
-	{"id":"harbor_gt","name":"Harbor GT","path":"res://assets/vehicles/premium/harbor_gt.glb","premium":true,"mass":1530.0,"power":5800.0,"brake":36.0,"sound":"v8","scale":1.0},
-	{"id":"sund_rs","name":"Sund RS Coupé","coach":"coupe","premium":true,"mass":1490,"power":5050,"brake":36,"sound":"v6"},
-	{"id":"elbe_t","name":"Elbe Sport Touring","coach":"wagon","premium":true,"mass":1740,"power":4720,"brake":38,"sound":"i4t"},
-	{"id":"spectral_rs","name":"Spectral GT RS","path":"res://assets/vehicles/premium/spectral_rs.glb","premium":true,"refined":true,"mass":1590,"power":6100,"brake":39,"sound":"v8","scale":1.0,"length":4.92},
-	{"id":"classic_v8","name":"Challenger 1970","path":"res://assets/vehicles/premium/classic_v8.glb","premium":true,"refined":true,"mass":1710,"power":5200,"brake":36,"sound":"v8","scale":1.0,"length":4.92},
-	{"id":"district0","name":"Black Sedan","path":"res://assets/district/black-sedan-car.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"v6","scale":1},
-	{"id":"district1","name":"Blue Rally Hatchback","path":"res://assets/district/blue-rally-hatchback.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district2","name":"Silver Luxury Suv","path":"res://assets/district/silver-luxury-suv.glb","district":true,"mass":1880,"power":3600,"brake":35,"sound":"v6","scale":1},
-	{"id":"district3","name":"Red Sports","path":"res://assets/district/red-sports-car.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district4","name":"Black City Taxi","path":"res://assets/district/black-city-taxi.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"v6","scale":1},
-	{"id":"district5","name":"Blue Pickup Truck","path":"res://assets/district/blue-pickup-truck.glb","district":true,"mass":1880,"power":3600,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district6","name":"1990s Tuner Coupe","path":"res://assets/district/1990s-tuner-coupe.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"v6","scale":1},
-	{"id":"district7","name":"1990s Supercar","path":"res://assets/district/1990s-supercar.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district8","name":"1960s Fastback Coupe","path":"res://assets/district/1960s-fastback-coupe.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"v6","scale":1},
-	{"id":"district9","name":"Black Coupe Suv","path":"res://assets/district/black-coupe-suv.glb","district":true,"mass":1880,"power":5200,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district10","name":"Gray Station Wagon","path":"res://assets/district/gray-station-wagon.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"v6","scale":1},
-	{"id":"district11","name":"Silver Sedan","path":"res://assets/district/silver-sedan-car.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district12","name":"1980s Wedge Sports","path":"res://assets/district/1980s-wedge-sports-car.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"v6","scale":1},
-	{"id":"district13","name":"Grand Tourer Coupe","path":"res://assets/district/grand-tourer-coupe.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district14","name":"Jdm Tuner Sports","path":"res://assets/district/jdm-tuner-sports-car.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"v6","scale":1},
-	{"id":"district15","name":"Burgundy Luxury Sedan","path":"res://assets/district/burgundy-luxury-sedan.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district16","name":"Green Electric Suv","path":"res://assets/district/green-electric-suv.glb","district":true,"mass":1880,"power":3600,"brake":35,"sound":"v6","scale":1},
-	{"id":"district17","name":"Gold Sports","path":"res://assets/district/gold-sports-car.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"i4t","scale":1},
-	{"id":"district18","name":"1970s Japanese Coupe","path":"res://assets/district/1970s-japanese-coupe.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"v6","scale":1},
-	{"id":"district19","name":"Electric Coupe","path":"res://assets/district/electric-coupe.glb","district":true,"mass":1440,"power":5200,"brake":35,"sound":"i4t","scale":1},
-	{"id":"sedan","name":"Hafen Sedan","path":"res://assets/vehicles/kenney/sedan.glb","mass":1280.0,"power":4200.0,"brake":28.0,"sound":"i4","scale":1.0},
-	{"id":"sedan_sports","name":"Sedan Sport","path":"res://assets/vehicles/kenney/sedan-sports.glb","mass":1320.0,"power":5600.0,"brake":34.0,"sound":"i4t","scale":1.0},
-	{"id":"hatch","name":"Hatch Sport","path":"res://assets/vehicles/kenney/hatchback-sports.glb","mass":1180.0,"power":5100.0,"brake":32.0,"sound":"i4t","scale":1.0},
-	{"id":"suv","name":"Kai SUV","path":"res://assets/vehicles/kenney/suv.glb","mass":1760.0,"power":4800.0,"brake":30.0,"sound":"v6","scale":1.0},
-	{"id":"suv_lux","name":"SUV Luxus","path":"res://assets/vehicles/kenney/suv-luxury.glb","mass":1980.0,"power":5400.0,"brake":32.0,"sound":"v6","scale":1.0},
-	{"id":"taxi","name":"Hafen Taxi","path":"res://assets/vehicles/kenney/taxi.glb","mass":1400.0,"power":4000.0,"brake":28.0,"sound":"i4","scale":1.0},
-	{"id":"police","name":"Polizei","path":"res://assets/vehicles/kenney/police.glb","mass":1500.0,"power":5200.0,"brake":34.0,"sound":"v6","scale":1.0},
-	{"id":"ambulance","name":"Rettung","path":"res://assets/vehicles/kenney/ambulance.glb","mass":2400.0,"power":4600.0,"brake":30.0,"sound":"diesel","scale":1.0},
-	{"id":"fire","name":"Feuerwehr","path":"res://assets/vehicles/kenney/firetruck.glb","mass":6200.0,"power":7200.0,"brake":42.0,"sound":"diesel","scale":1.0},
-	{"id":"van","name":"Transporter","path":"res://assets/vehicles/kenney/van.glb","mass":1900.0,"power":3800.0,"brake":28.0,"sound":"diesel","scale":1.0},
-	{"id":"delivery","name":"Lieferwagen","path":"res://assets/vehicles/kenney/delivery.glb","mass":2100.0,"power":4000.0,"brake":28.0,"sound":"diesel","scale":1.0},
-	{"id":"truck","name":"Laster","path":"res://assets/vehicles/kenney/truck.glb","mass":5400.0,"power":6800.0,"brake":40.0,"sound":"diesel","scale":1.0},
-	{"id":"garbage","name":"Müllwagen","path":"res://assets/vehicles/kenney/garbage-truck.glb","mass":7000.0,"power":7000.0,"brake":42.0,"sound":"diesel","scale":1.0},
-	{"id":"race","name":"Rennwagen","path":"res://assets/vehicles/kenney/race.glb","mass":980.0,"power":7200.0,"brake":40.0,"sound":"v8","scale":1.0},
-	{"id":"race_f","name":"Prototyp","path":"res://assets/vehicles/kenney/race-future.glb","mass":1020.0,"power":7600.0,"brake":42.0,"sound":"v8","scale":1.0},
-	{"id":"tractor","name":"Traktor","path":"res://assets/vehicles/kenney/tractor.glb","mass":3200.0,"power":3600.0,"brake":26.0,"sound":"diesel","scale":1.0},
-	{"id":"kart","name":"Kart","path":"res://assets/vehicles/kenney/kart-oopi.glb","mass":180.0,"power":1800.0,"brake":16.0,"sound":"i4","scale":1.0},
-	{"id":"rgs_sedan","name":"Stadtlimousine","path":"res://assets/vehicles/rgs/Sedan.fbx","mass":1360.0,"power":4400.0,"brake":28.0,"sound":"i4","scale":1.0},
-	{"id":"rgs_hatch","name":"Kompakt","path":"res://assets/vehicles/rgs/Hatchback.fbx","mass":1120.0,"power":3900.0,"brake":26.0,"sound":"i4","scale":1.0},
-	{"id":"rgs_sports","name":"Sportwagen","path":"res://assets/vehicles/rgs/Sports.fbx","mass":1240.0,"power":6800.0,"brake":38.0,"sound":"v8","scale":1.0},
-	{"id":"rgs_roadster","name":"Roadster","path":"res://assets/vehicles/rgs/Roadster.fbx","mass":1180.0,"power":6400.0,"brake":36.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_muscle","name":"Muscle","path":"res://assets/vehicles/rgs/Muscle.fbx","mass":1580.0,"power":7400.0,"brake":36.0,"sound":"v8","scale":1.0},
-	{"id":"rgs_muscle2","name":"Muscle GT","path":"res://assets/vehicles/rgs/Muscle_2.fbx","mass":1620.0,"power":7800.0,"brake":38.0,"sound":"v8","scale":1.0},
-	{"id":"rgs_suv","name":"Gelände SUV","path":"res://assets/vehicles/rgs/SUV.fbx","mass":1880.0,"power":5000.0,"brake":30.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_pickup","name":"Pickup","path":"res://assets/vehicles/rgs/Pickup.fbx","mass":2100.0,"power":5200.0,"brake":32.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_taxi","name":"Stadttaxi","path":"res://assets/vehicles/rgs/Taxi.fbx","mass":1420.0,"power":4100.0,"brake":28.0,"sound":"i4","scale":1.0},
-	{"id":"rgs_police","name":"Streifenwagen","path":"res://assets/vehicles/rgs/Police_Sedan.fbx","mass":1520.0,"power":5400.0,"brake":34.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_psuv","name":"Polizei SUV","path":"res://assets/vehicles/rgs/Police_SUV.fbx","mass":1960.0,"power":5600.0,"brake":34.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_van","name":"Kastenwagen","path":"res://assets/vehicles/rgs/Van.fbx","mass":2000.0,"power":3900.0,"brake":28.0,"sound":"diesel","scale":1.0},
-	{"id":"rgs_bus","name":"Stadtbus","path":"res://assets/vehicles/rgs/Bus.fbx","mass":9800.0,"power":8200.0,"brake":48.0,"sound":"diesel","scale":1.0},
-	{"id":"rgs_limo","name":"Limousine","path":"res://assets/vehicles/rgs/Limousine.fbx","mass":2300.0,"power":5000.0,"brake":32.0,"sound":"v6","scale":1.0},
-	{"id":"rgs_monster","name":"Monstertruck","path":"res://assets/vehicles/rgs/Monster_Truck.fbx","mass":2800.0,"power":8000.0,"brake":36.0,"sound":"v8","scale":1.0},
-	{"id":"rgs_truck","name":"Sattelzug","path":"res://assets/vehicles/rgs/Truck_with_trailer.fbx","mass":12000.0,"power":9000.0,"brake":52.0,"sound":"diesel","scale":1.0},
-	{"id":"rgs_ambo","name":"Notarzt","path":"res://assets/vehicles/rgs/Ambulance.fbx","mass":2600.0,"power":4800.0,"brake":32.0,"sound":"diesel","scale":1.0},
-	{"id":"rgs_fire","name":"Löschzug","path":"res://assets/vehicles/rgs/Firetruck.fbx","mass":7400.0,"power":7600.0,"brake":44.0,"sound":"diesel","scale":1.0},
-	{"id":"rgs_ptruck","name":"Pritsche","path":"res://assets/vehicles/rgs/Truck.fbx","mass":4800.0,"power":6400.0,"brake":38.0,"sound":"diesel","scale":1.0},
+	{"id":"bmw_m4","name":"BMW M4 Competition","path":"res://assets/vehicles/real/bmw_m4.glb","traffic":"res://assets/vehicles/real_traffic/bmw_m4.glb","premium":true,"refined":true,"real":true,"mass":1730.0,"power":5750.0,"brake":37.0,"sound":"i6","scale":1.0,"length":4.794},
+	{"id":"nissan_gtr","name":"Nissan GT-R R35 (2018)","path":"res://assets/vehicles/real/nissan_gtr.glb","traffic":"res://assets/vehicles/real_traffic/nissan_gtr.glb","premium":true,"refined":true,"real":true,"mass":1760.0,"power":6200.0,"brake":39.0,"sound":"v6","scale":1.0,"length":4.71},
+	{"id":"audi_r8","name":"Audi R8 V8","path":"res://assets/vehicles/real/audi_r8.glb","traffic":"res://assets/vehicles/real_traffic/audi_r8.glb","premium":true,"refined":true,"real":true,"mass":1560.0,"power":5350.0,"brake":37.0,"sound":"v8","scale":1.0,"length":4.43},
+	{"id":"mazda_rx7","name":"Mazda RX-7 FD","path":"res://assets/vehicles/real/mazda_rx7.glb","traffic":"res://assets/vehicles/real_traffic/mazda_rx7.glb","premium":true,"refined":true,"real":true,"mass":1280.0,"power":4100.0,"brake":33.0,"sound":"rotary","scale":1.0,"length":4.28}
 ]
 
 static func by_id(id: String) -> Dictionary:
@@ -71,4 +14,3 @@ static func by_id(id: String) -> Dictionary:
 		if car.id == id:
 			return car
 	return CARS[0]
-
