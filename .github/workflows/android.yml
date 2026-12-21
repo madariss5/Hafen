@@ -17,10 +17,11 @@ jobs:
           python3 tools/high_quality_assets.py
           python3 tools/city_pack.py
           python3 tools/engine_samples.py
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender python3-numpy
+          curl -fL --retry 3 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
           python3 tools/refined_sources.py /tmp/hafen-car-src
-          blender -b --python-exit-code 1 --python tools/refined_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/premium"
+          /tmp/blender/blender -b --python-exit-code 1 --python tools/refined_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/premium"
           test -s assets/vehicles/premium/classic_v8.glb
           test -s assets/vehicles/premium/spectral_rs.glb
           python3 -c "import PIL" || python3 -m pip install Pillow
