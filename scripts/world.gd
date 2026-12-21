@@ -213,12 +213,12 @@ func _connector(a: float,b: float) -> void:
 				var sign_pos:=frame+Vector3(0,0,side*3.1)
 				_box(sign_pos,Vector3(0.37,1.52,5.9),_mat("13547c",0.48))
 				var label:=Label3D.new()
-				label.text="↑  Zentrum" if signf(c.x)==-side else ("↑  Westkai" if side<0 else "↑  Ostkai")
+				label.text="↑  Zentrum" if signf(c.x)==side else ("↑  Westkai" if side>0 else "↑  Ostkai")
 				label.font_size=64
 				label.pixel_size=0.012
 				label.outline_size=0
-				label.rotation.y=-side*PI/2
-				label.position=sign_pos+Vector3(-side*0.2,0,0)
+				label.rotation.y=side*PI/2
+				label.position=sign_pos+Vector3(side*0.2,0,0)
 				add_child(label)
 
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]

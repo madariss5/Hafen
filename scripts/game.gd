@@ -11,6 +11,7 @@ var view := 0
 var time_of_day := 16.3
 var stats:Label
 var sliders:Dictionary={}
+var car_list:ItemList
 var follow_angle:=0.0
 var tune := {}
 var traffic: Array[Node3D] = []
@@ -145,7 +146,7 @@ func _physics_process(dt: float) -> void:
 	if car == null:
 		return
 	car.steer_in = -hud.steer
-	car.throttle_in = 0.0 if garage_open else hud.gas
+	car.throttle_in = 0.0 if garage_open or hud.menu_open or parked_gear else hud.gas
 	car.brake_in = 1.0 if garage_open else hud.brake
 	car.handbrake = hud.menu_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
 	car.drive(dt)
@@ -274,6 +275,7 @@ func _setup_garage() -> void:
 	title.text = "WERKSTATT     /     Fahrzeug & Abstimmung"
 	box.add_child(title)
 	var list := ItemList.new()
+	car_list=list
 	list.custom_minimum_size = Vector2(480, 135)
 	for spec in Catalog.CARS:
 		list.add_item(spec.name)
@@ -390,6 +392,8 @@ func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false
 
 func _refresh()->void:
 	selected_label.text=str(car.spec.name)
+	car_list.select(car_index)
+	car_list.ensure_current_is_visible()
 	stats.text="%02d / %02d      %s     •     %d kg"%[car_index+1,Catalog.CARS.size(),str(car.spec.sound).to_upper(),int(car.mass)]
 	for key in sliders:
 		sliders[key].set_value_no_signal(car.tune.get(key,0))

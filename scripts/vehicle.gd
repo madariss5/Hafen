@@ -504,3 +504,10 @@ func _collect(node: Node, xf: Transform3D, boxes: Array[AABB]) -> void:
 		boxes.append(next * (node as MeshInstance3D).get_aabb())
 	for child in node.get_children():
 		_collect(child, next, boxes)
+
+func _exit_tree()->void:
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+			child.stream=null
+	layers.clear()

@@ -80,4 +80,10 @@ func _run() -> void:
 		_fail("powertrain / stability")
 		return
 	print("HAFEN SMOKE OK movement=",moved," wheels=",game.car.wheel_nodes.size())
+	game.queue_free()
+	await process_frame
+	await process_frame
+	AudioBank.loops.clear()
+	Pbr._cache.clear()
+	await create_timer(0.25).timeout
 	quit(0)
