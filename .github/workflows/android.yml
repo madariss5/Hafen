@@ -14,11 +14,22 @@ jobs:
           java-version: '17'
       - name: Generate textures
         run: python3 tools/textures.py
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
+      - name: Install Android SDK directly
         run: |
-          sdkmanager --version
-          sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MANAGER=$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          if [ -z "$MANAGER" ]; then
+            curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-cli.zip
+            unzip -q /tmp/android-cli.zip -d /tmp/android-cli
+            mkdir -p "$SDK/cmdline-tools/latest"
+            cp -a /tmp/android-cli/cmdline-tools/. "$SDK/cmdline-tools/latest/"
+            MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$MANAGER")" >> "$GITHUB_PATH"
+          (yes || true) | "$MANAGER" --sdk_root="$SDK" --licenses
+          "$MANAGER" --sdk_root="$SDK" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
       - name: Install Godot
         run: |
           V=4.5.1
