@@ -84,6 +84,7 @@ func _setup_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 82.0
+	sun.shadow_opacity=0.83
 	sun.shadow_blur=1.28
 	sun.light_angular_distance=0.42
 	add_child(sun)
@@ -94,7 +95,8 @@ func _setup_world() -> void:
 	probe.size=Vector3(105,34,105)
 	probe.max_distance=98.0
 	probe.cull_mask=1
-	probe.intensity=0.74
+	probe.intensity=0.52
+	probe.ambient_mode=ReflectionProbe.AMBIENT_DISABLED
 	probe.position=Vector3(-3.2,2,-72)
 	probe.update_mode=ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
@@ -111,7 +113,7 @@ func _spawn_car() -> void:
 	car.setup(spec, saved)
 	for part in car.find_children("*","VisualInstance3D",true,false):
 		part.layers=2
-	car.global_position = Vector3(-3.2,0.65,-72.0)
+	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.rotation = Vector3.ZERO
 
 func _setup_camera() -> void:
@@ -144,16 +146,17 @@ func _spawn_traffic() -> void:
 		var path: String = paths[i % paths.size()]
 		if not ResourceLoader.exists(path):
 			continue
-		var node: Node3D = load(path).instantiate()
+		var node:=Node3D.new()
 		add_child(node)
-		var extent:=0.0
-		for item in node.find_children("*","MeshInstance3D",true,false):
-			var mi:=item as MeshInstance3D
-			if mi.mesh:
-				var bounds:=mi.global_transform*mi.get_aabb()
-				extent=maxf(extent,maxf(bounds.size.x,bounds.size.z))
-		if extent>0.01:
-			node.scale=Vector3.ONE*(4.4/extent)
+		var mesh:Node3D=load(path).instantiate()
+		node.add_child(mesh)
+		var box:=world._bounds(mesh)
+		if box.size.x>box.size.z:
+			mesh.rotation.y+=PI/2
+			box=world._bounds(mesh)
+		var factor:=4.4/maxf(box.size.z,0.1)
+		mesh.scale*=factor
+		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
 		node.set_meta("lane", i)
 		node.set_meta("t", float(i) * 105.0)
 		traffic.append(node)
@@ -224,7 +227,7 @@ func _apply_day() -> void:
 	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
 	sun.light_energy = 0.15 + day * 1.33
 	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe6cd")
-	env.ambient_light_energy = 0.16 + day * 0.44
+	env.ambient_light_energy = 0.28 + day * 0.58
 	var is_day:=day>0.30
 	if is_day!=last_day:
 		env.sky=day_sky if is_day else night_sky
@@ -241,7 +244,7 @@ func _traffic(dt: float) -> void:
 		var x := fmod(t, 1100.0) - 550.0
 		if lane%2==1:
 			x=-x
-		node.position = Vector3(x, 0.05, -3.2 if lane%2==0 else 3.2)
+		node.position = Vector3(x, HarborWorld.ROAD_TOP+0.006, -3.2 if lane%2==0 else 3.2)
 		node.rotation.y = PI*0.5 if lane%2==0 else -PI*0.5
 
 func _parking(dt: float) -> void:
@@ -256,7 +259,7 @@ func _parking(dt: float) -> void:
 		park_hold = 0.0
 
 func _reset_car() -> void:
-	car.global_position = Vector3(-3.2,0.65,-72.0)
+	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.reverse=false
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO

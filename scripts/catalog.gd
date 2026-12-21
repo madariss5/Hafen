@@ -4,6 +4,8 @@ extends RefCounted
 # Driveable vehicles. Kenney Car Kit (CC0) and Rgsdev vehicle pack (CC0).
 const CARS := [
 	{"id":"harbor_gt","name":"Harbor GT","path":"res://assets/vehicles/premium/harbor_gt.glb","premium":true,"mass":1530.0,"power":5800.0,"brake":36.0,"sound":"v8","scale":1.0},
+	{"id":"sund_rs","name":"Sund RS Coupé","coach":"coupe","premium":true,"mass":1490,"power":5050,"brake":36,"sound":"v6"},
+	{"id":"elbe_t","name":"Elbe Sport Touring","coach":"wagon","premium":true,"mass":1740,"power":4720,"brake":38,"sound":"i4t"},
 	{"id":"district0","name":"Black Sedan","path":"res://assets/district/black-sedan-car.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"v6","scale":1},
 	{"id":"district1","name":"Blue Rally Hatchback","path":"res://assets/district/blue-rally-hatchback.glb","district":true,"mass":1440,"power":3600,"brake":35,"sound":"i4t","scale":1},
 	{"id":"district2","name":"Silver Luxury Suv","path":"res://assets/district/silver-luxury-suv.glb","district":true,"mass":1880,"power":3600,"brake":35,"sound":"v6","scale":1},

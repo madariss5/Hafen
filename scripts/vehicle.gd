@@ -110,6 +110,11 @@ func _build_collision() -> void:
 	add_child(shape)
 
 func _load_model() -> void:
+	if spec.has("coach"):
+		model=preload("res://scripts/coachwork.gd").new().make(spec.coach=="wagon")
+		add_child(model)
+		body_bounds=AABB(Vector3(-0.967,0,-2.31),Vector3(1.934,1.54 if spec.coach=="wagon" else 1.43,4.62))
+		return
 	var path: String = spec.path
 	if not ResourceLoader.exists(path):
 		push_error("Missing car: " + path)
@@ -147,11 +152,12 @@ func _load_model() -> void:
 
 func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	var wheel := VehicleWheel3D.new()
-	wheel.position = center+Vector3.UP*0.16
+	# Subtract static spring compression from the mount. Raising the mount lowers the chassis.
+	wheel.position = center+Vector3.UP*(0.24-9.81/(4.0*(43.0+4.0*int(tune.suspension)))-0.012)
 	wheel.use_as_traction = true
 	wheel.use_as_steering = front
-	wheel.wheel_radius = radius
-	wheel.wheel_rest_length = 0.16
+	wheel.wheel_radius = radius + 0.035
+	wheel.wheel_rest_length = 0.24
 	wheel.suspension_travel = 0.20
 	wheel.suspension_stiffness = 32.0
 	wheel.suspension_max_force = mass*9.81
@@ -177,7 +183,7 @@ func _build_wheels() -> void:
 				var relative := global_transform.affine_inverse() * visual.global_transform
 				var center := relative.origin
 				# Documented wheel centers are already proper pivots in the source.
-				var radius := clampf(center.y,0.30,0.47)
+				var radius := clampf(center.y,0.26,0.53)
 				var wheel := _new_wheel(center,radius,i<2)
 				var correction := atan2(relative.basis.x.z,relative.basis.x.x)
 				visual.reparent(wheel,false)
@@ -305,7 +311,7 @@ func _lamp(pos: Vector3, color: Color) -> MeshInstance3D:
 	return mesh
 
 func _build_interior() -> void:
-	if spec.get("district",false):
+	if spec.get("district",false) or spec.has("coach"):
 		cockpit=Camera3D.new()
 		cockpit.position=Vector3(0,body_bounds.size.y+0.12,0.3)
 		cockpit.rotation.y=PI

@@ -30,12 +30,33 @@ func _run() -> void:
 	if not game.hud.menu_open or game.car.layers.size()!=6:
 		_fail("title screen or RPM sample bank missing")
 		return
+	game._traffic(0.0)
+	for npc in game.traffic:
+		var low:float=game.world._bounds(npc).position.y
+		if absf(low-HarborWorld.ROAD_TOP)>0.022:
+			_fail("traffic height "+str(low))
+			return
+	print("TRAFFIC HEIGHT OK ",game.traffic.size())
+	for k in range(2):
+		game._select_car(1)
+		for frame in range(70):
+			await physics_frame
+		print("COACH ",game.car.spec.id," height=",game.car.position.y)
+		for wheel in game.car.wheel_nodes:
+			var bottom:float=wheel.global_position.y-0.348
+			print("TYRE GROUND delta=",bottom-0.046)
+			if not wheel.is_in_contact() or absf(bottom-0.046)>0.05:
+				_fail("tyre height test")
+				return
+		if game.car.wheel_visuals.size()!=4 or game.car.position.y<0.022 or game.car.position.y>0.17:
+			_fail("coach wheel contact")
+			return
 	game._select_car(15)
 	if game.car.spec.id!="district14":
 		_fail("vehicle selection")
 		return
 	await physics_frame
-	game._select_car(-15)
+	game._select_car(-17)
 	await physics_frame
 	game._start(true)
 	game._toggle_garage()
@@ -62,7 +83,8 @@ func _run() -> void:
 		return
 	print("ENGINE LOOP OK ",game.car.motor.stream.loop_end)
 	var initial: Vector3=game.car.global_position
-	if initial.y < -0.5 or initial.y>2.0:
+	print("SETTLED HEIGHT ",initial.y)
+	if initial.y < 0.025 or initial.y>0.18:
 		_fail("vehicle not supported by terrain: "+str(initial))
 		return
 	for i in range(100):

@@ -16,6 +16,7 @@ var paint: StandardMaterial3D
 var metal: StandardMaterial3D
 var grass: StandardMaterial3D
 var dark: StandardMaterial3D
+const ROAD_TOP:=0.048
 const GRID := 48.0
 const ROAD_HALF := 6.5
 
@@ -146,8 +147,8 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 	var extent := float(rings) * GRID
 	for i in range(-rings, rings+1):
 		var q := float(i) * GRID
-		_box(origin+Vector3(q,0.023,0), Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2), asphalt)
-		_box(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
+		_solid(origin+Vector3(q,0.023,0), Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2), asphalt)
+		_solid(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
 		for j in range(-rings,rings):
 			var mid := (float(j)+0.5)*GRID
 			_mark_segment(origin+Vector3(q,0.06,mid),false)
@@ -197,7 +198,7 @@ func _mark_segment(c: Vector3, horizontal: bool) -> void:
 		_box(p,Vector3(3.1,0.014,0.12) if horizontal else Vector3(0.12,0.014,3.1),paint)
 
 func _connector(a: float,b: float) -> void:
-	_box(Vector3((a+b)*0.5,0.024,0),Vector3(b-a+12,0.048,13),asphalt)
+	_solid(Vector3((a+b)*0.5,0.024,0),Vector3(b-a+12,0.048,13),asphalt)
 	for i in range(int((b-a)/48.0)):
 		var c := Vector3(a+24+float(i)*48.0,0.061,0)
 		_mark_segment(c,true)
