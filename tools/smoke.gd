@@ -1,0 +1,51 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _fail(reason: String) -> void:
+	printerr("SMOKE FAILED: "+reason)
+	quit(1)
+
+func _run() -> void:
+	if not ResourceLoader.exists("res://assets/vehicles/premium/harbor_gt.glb"):
+		_fail("HD vehicle absent")
+		return
+	var scene := load("res://main.tscn") as PackedScene
+	if scene==null:
+		_fail("main scene absent")
+		return
+	var game = scene.instantiate()
+	root.add_child(game)
+	await process_frame
+	if game.car==null or game.world==null or game.hud==null:
+		_fail("scene startup incomplete")
+		return
+	if not game.car.premium or game.car.wheel_nodes.size()!=4 or game.car.wheel_visuals.size()!=4:
+		_fail("HD car wheels not present")
+		return
+	if game.world.park_spots.size()!=4:
+		_fail("parking goals not present")
+		return
+	game.set_physics_process(false)
+	for i in range(90):
+		await physics_frame
+		game.car.handbrake=true
+		game.car.brake_in=1
+		game.car.drive(1.0/60)
+	var initial: Vector3=game.car.global_position
+	if initial.y < -0.5 or initial.y>2.0:
+		_fail("vehicle not supported by terrain: "+str(initial))
+		return
+	for i in range(100):
+		await physics_frame
+		game.car.handbrake=false
+		game.car.brake_in=0
+		game.car.throttle_in=0.65
+		game.car.drive(1.0/60)
+	var moved: float=game.car.global_position.distance_to(initial)
+	if moved<0.7:
+		_fail("vehicle did not drive")
+		return
+	print("HAFEN SMOKE OK movement=",moved," wheels=",game.car.wheel_nodes.size())
+	quit(0)

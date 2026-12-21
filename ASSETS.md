@@ -1,6 +1,6 @@
 # Assets
 
-Alle eingebundenen Fremdassets sind CC0.
+Die bestehenden Assetpakete sind laut ursprünglichem Projekt CC0. Der neue CarConcept-Wagen ist CC BY 4.0.
 
 - Poly Haven, https://polyhaven.com : Asphalt, Beton, Ziegel, Gras, Fels, Metall, Holz, Putz, Schotter, Erde, Straße, Dach. 4K für Asphalt, Beton und Ziegel, sonst 2K. Normal- und Roughness-Maps liegen daneben.
 - Kenney Car Kit, https://kenney.nl/assets/car-kit : Fahrzeuge, Räder, Spoiler, Kegel.
@@ -10,3 +10,10 @@ Alle eingebundenen Fremdassets sind CC0.
 - Kenney Racing Kit: Leitplanken und Streckenprops.
 
 Motorsounds `assets/audio/*.wav` sind im Projekt erzeugt, eine Schleife je Motortyp.
+
+## Harbor GT – realistisches Fahrzeug
+- Car Concept, Eric Chadwick / Darmstadt Graphics Group GmbH (2024); basiert auf einem Public-Domain-Entwurf von Unity Fan. Quelle: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/CarConcept . Lizenz: https://creativecommons.org/licenses/by/4.0/ . Modifikationen: Markenlogos, Demo-Animationen und Kennzeichen entfernt, Glas für Mobile eingerichtet, umbenannt, Radgruppen an Fahrwerksphysik angebunden. Kein Zusammenhang mit Khronos oder PMM2.
+- Kloppenheim 03 (Pure Sky) – Greg Zaal und Jarod Guest, Poly Haven, CC0: https://polyhaven.com/a/kloppenheim_03_puresky . 2K HDR-Panorama, lokal im APK.
+- Hafenkurve: originale Stadtgeometrie, Hafen, Fahrbahnmarkierungen, Wasser-Shader, UI und Konfiguration.
+
+Die Assets werden während des Builds in `assets/vehicles/premium` und `assets/sky` abgelegt; kein Download im Spielbetrieb.

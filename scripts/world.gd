@@ -1,258 +1,305 @@
 class_name HarborWorld
 extends Node3D
-
+# Original coastal city. Geometry is measured in metres; street and collision
+# layouts use one grid rather than placing randomly rotated buildings on roads.
 var park_spots: Array[Vector3] = []
 var road_points: Array[Vector3] = []
+var rng := RandomNumberGenerator.new()
+var groups := {}
+var palette := {}
+var glass: StandardMaterial3D
+var concrete: StandardMaterial3D
+var asphalt: StandardMaterial3D
+var brick: StandardMaterial3D
+var roof: StandardMaterial3D
+var paint: StandardMaterial3D
+var metal: StandardMaterial3D
+var grass: StandardMaterial3D
+var dark: StandardMaterial3D
+const GRID := 48.0
+const ROAD_HALF := 6.5
 
 func build() -> void:
+	rng.seed = 783
+	asphalt = Pbr.material("asphalt", Color("c5c7ca"))
+	concrete = Pbr.material("concrete", Color("c4bcb0"))
+	brick = Pbr.material("brick", Color("c6ada0"))
+	roof = Pbr.material("roof", Color("737578"))
+	metal = Pbr.material("metal", Color("8d9297"))
+	grass = Pbr.material("grass", Color("c4cdb0"))
+	glass = _mat("416479", 0.15, 0.3)
+	paint = _mat("ded8c4", 0.79)
+	dark = _mat("30363b", 0.86)
 	_terrain()
 	_water()
-	_roads()
-	_city(Vector3(0, 0, 0), "res://assets/city", 4)
-	_city(Vector3(720, 0, -180), "res://assets/suburb", 5)
-	_city(Vector3(-640, 0, 420), "res://assets/city", 3)
-	_highway()
-	_mountains()
-	_trees()
+	_district(Vector3.ZERO, 4, true)
+	_district(Vector3(480, 0, 0), 2, false)
+	_district(Vector3(-480, 0, 0), 2, false)
+	_connector(-384.0, -192.0)
+	_connector(192.0, 384.0)
+	_harbor()
 	_parking()
-	_props()
+	_flush()
+	road_points = [Vector3(0, 0, -144), Vector3(0, 0, 0), Vector3(480, 0, 0)]
 
 func height_at(x: float, z: float) -> float:
-	var mountain := 0.0
-	var d := Vector2(x, z).length()
-	if d > 980.0:
-		mountain = (d - 980.0) * 0.08
-	var rolling := sin(x * 0.004) * 3.5 + cos(z * 0.0035) * 2.8
-	if absf(x) < 220.0 and absf(z) < 220.0:
-		return 0.0
-	if absf(x - 720.0) < 180.0 and absf(z + 180.0) < 180.0:
-		return 0.0
-	if absf(x + 640.0) < 160.0 and absf(z - 420.0) < 160.0:
-		return 0.0
-	return rolling + mountain
+	var coast := smoothstep(214.0, 270.0, z) * (1.0 - smoothstep(235.0, 340.0, absf(x)))
+	var edge := maxf(absf(x) - 620.0, absf(z) - 270.0)
+	var hill := smoothstep(0.0, 220.0, edge)
+	var wave := 24.0 + 14.0 * sin(x * 0.009 + z * 0.003) + 10.0 * cos(z * 0.013 - x * 0.004)
+	return hill * maxf(wave, 3.0) - coast * 6.0
 
 func _terrain() -> void:
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(2600, 2600)
-	mesh.subdivide_width = 96
-	mesh.subdivide_depth = 96
-	var inst := MeshInstance3D.new()
-	inst.mesh = mesh
-	inst.material_override = Pbr.material("grass")
-	add_child(inst)
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2600, 1, 2600)
-	shape.shape = box
-	shape.position.y = -0.5
-	body.add_child(shape)
-	add_child(body)
+	var cell := 240.0
+	var steps := 24
+	for cx in range(-5, 5):
+		for cz in range(-4, 4):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for ix in range(steps):
+				for iz in range(steps):
+					var x := float(cx) * cell + float(ix) * cell / steps
+					var z := float(cz) * cell + float(iz) * cell / steps
+					var d := cell / steps
+					var a := Vector3(x, height_at(x,z), z)
+					var b := Vector3(x+d, height_at(x+d,z), z)
+					var c := Vector3(x+d, height_at(x+d,z+d), z+d)
+					var e := Vector3(x, height_at(x,z+d), z+d)
+					for v in [a,b,c,a,c,e]:
+						st.set_uv(Vector2(v.x,v.z) * 0.18)
+						st.add_vertex(v)
+			st.generate_normals()
+			st.generate_tangents()
+			var mesh := st.commit()
+			var instance := MeshInstance3D.new()
+			instance.mesh = mesh
+			instance.material_override = grass
+			add_child(instance)
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = mesh.create_trimesh_shape()
+			body.add_child(shape)
+			add_child(body)
 
 func _water() -> void:
-	var mesh := MeshInstance3D.new()
+	var surface := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(900, 500)
-	mesh.mesh = plane
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("1c5f78")
-	mat.metallic = 0.65
-	mat.roughness = 0.08
-	mesh.material_override = mat
-	mesh.position = Vector3(0, -0.4, 620)
-	add_child(mesh)
+	plane.size = Vector2(510, 620)
+	surface.mesh = plane
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/harbor_water.gdshader")
+	surface.material_override = material
+	surface.position = Vector3(0, -0.75, 520)
+	add_child(surface)
 
-func _roads() -> void:
-	var asphalt := Pbr.material("asphalt")
-	var road := Pbr.material("road")
-	# Harbor grid
-	for i in range(-3, 4):
-		_road_box(Vector3(i * 48, 0.03, 0), Vector3(14, 0.06, 420), asphalt)
-		_road_box(Vector3(0, 0.03, i * 48), Vector3(420, 0.06, 14), asphalt)
-	# Connector to east town and west town
-	_road_box(Vector3(360, 0.04, -90), Vector3(720, 0.06, 16), road)
-	_road_box(Vector3(-320, 0.04, 210), Vector3(640, 0.06, 16), road)
-	road_points = [Vector3(0, 0.2, 40), Vector3(180, 0.2, -90), Vector3(520, 0.2, -90), Vector3(720, 0.2, -180)]
+func _mat(hex: String, rough: float, metallic: float = 0.0) -> StandardMaterial3D:
+	var key := hex + str(rough) + str(metallic)
+	if palette.has(key):
+		return palette[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(hex)
+	m.roughness = rough
+	m.metallic = metallic
+	palette[key] = m
+	return m
 
-func _road_box(pos: Vector3, size: Vector3, mat: Material) -> void:
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	mesh.material_override = mat
-	mesh.position = pos
-	add_child(mesh)
+func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> void:
+	var tile := Vector2i(floori(p.x / 96.0), floori(p.z / 96.0))
+	var key := [tile, material]
+	if not groups.has(key):
+		groups[key] = []
+	var basis := Basis(Vector3.UP, yaw).scaled_local(size)
+	groups[key].append(Transform3D(basis, p))
 
-func _city(origin: Vector3, folder: String, rings: int) -> void:
-	var names := _models(folder, "building")
-	if names.is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(origin.x + origin.z + 17)
-	var i := 0
-	for x in range(-rings, rings + 1):
-		for z in range(-rings, rings + 1):
-			if abs(x) < 1 and abs(z) < 1:
-				continue
-			var path: String = names[i % names.size()]
-			i += 1
-			var node := _spawn(path, origin + Vector3(x * 28, 0, z * 28), rng.randf_range(0, TAU))
-			if node:
-				_static_box(node)
-
-func _highway() -> void:
-	var barrier := "res://assets/racing/barrierRed.gltf"
-	if not ResourceLoader.exists(barrier):
-		return
-	for i in range(36):
-		_spawn(barrier, Vector3(80 + i * 16, 0, -78), 0)
-		_spawn(barrier, Vector3(80 + i * 16, 0, -102), 0)
-
-func _mountains() -> void:
-	var rock := Pbr.material("rock")
-	for i in range(18):
-		var a := float(i) / 18.0 * TAU
-		var mesh := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 18
-		cyl.bottom_radius = 70
-		cyl.height = 80 + float(i % 5) * 16
-		mesh.mesh = cyl
-		mesh.material_override = rock
-		mesh.position = Vector3(cos(a) * 1180, cyl.height * 0.35, sin(a) * 1180)
-		add_child(mesh)
-	var cliffs := _models("res://assets/nature", "cliff")
-	for i in range(mini(24, cliffs.size() * 3)):
-		if cliffs.is_empty():
-			break
-		var a := float(i) * 0.7
-		_spawn(cliffs[i % cliffs.size()], Vector3(cos(a) * 860, 0, sin(a) * 860), a)
-
-func _trees() -> void:
-	var trees := _models("res://assets/nature", "tree")
-	if trees.is_empty():
-		trees = _models("res://assets/nature", "pine")
-	if trees.is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	for i in range(80):
-		var p := Vector3(rng.randf_range(-900, 900), 0, rng.randf_range(-900, 900))
-		if absf(p.x) < 240 and absf(p.z) < 240:
-			continue
-		p.y = height_at(p.x, p.z)
-		_spawn(trees[i % trees.size()], p, rng.randf() * TAU)
-
-func _parking() -> void:
-	park_spots = [Vector3(18, 0.05, 36), Vector3(66, 0.05, 36), Vector3(-30, 0.05, 84), Vector3(740, 0.05, -150)]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("d7f5ea")
-	mat.emission_enabled = true
-	mat.emission = Color("69f6d5")
-	mat.emission_energy_multiplier = 0.4
-	for spot in park_spots:
-		for side in [-1.0, 1.0]:
-			var line := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.12, 0.03, 5.6)
-			line.mesh = box
-			line.material_override = mat
-			line.position = spot + Vector3(side * 1.5, 0.04, 0)
-			add_child(line)
-
-func _props() -> void:
-	var cone := "res://assets/vehicles/kenney/cone.glb"
-	if ResourceLoader.exists(cone):
-		for i in range(8):
-			_spawn(cone, Vector3(14 + i * 1.2, 0, 30), 0)
-
-func _spawn(path: String, pos: Vector3, yaw: float) -> Node3D:
-	if not ResourceLoader.exists(path):
-		return null
-	var packed = load(path)
-	if packed == null:
-		return null
-	var node: Node3D = packed.instantiate()
-	add_child(node)
-	_ensure_colormap(node, path.get_base_dir() + "/Textures/colormap.png")
-	node.rotation.y = yaw
-	var tall := _height(node)
-	var want := 1.0
-	if "building" in path:
-		want = 12.0 / maxf(tall, 0.2)
-	elif "tree" in path or "pine" in path:
-		want = 7.0 / maxf(tall, 0.2)
-	elif "cliff" in path:
-		want = 8.0 / maxf(tall, 0.2)
-	node.scale = Vector3.ONE * want
-	node.position = pos
-	return node
-
-func _ensure_colormap(node: Node, path: String) -> void:
-	if not ResourceLoader.exists(path):
-		return
-	var tex: Texture2D = load(path)
-	var stack: Array = [node]
-	while stack.size() > 0:
-		var n: Node = stack.pop_back()
-		if n is MeshInstance3D:
-			var mi := n as MeshInstance3D
-			var mat := mi.get_active_material(0)
-			if mat is StandardMaterial3D and (mat as StandardMaterial3D).albedo_texture == null:
-				var copy: StandardMaterial3D = (mat as StandardMaterial3D).duplicate()
-				copy.albedo_texture = tex
-				mi.material_override = copy
-		for c in n.get_children():
-			stack.append(c)
-
-func _height(node: Node) -> float:
-	var top := 0.0
-	var stack: Array = [node]
-	while stack.size() > 0:
-		var n: Node = stack.pop_back()
-		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
-			var box: AABB = (n as MeshInstance3D).get_aabb()
-			top = maxf(top, box.position.y + box.size.y)
-		for c in n.get_children():
-			stack.append(c)
-	return top
-
-func _static_box(node: Node3D) -> void:
-	var aabb := _world_aabb(node)
-	if aabb.size.length() < 0.5:
-		return
+func _solid(p: Vector3, size: Vector3, material: Material) -> void:
+	_box(p, size, material)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = aabb.size
-	shape.shape = box
+	var collision := BoxShape3D.new()
+	collision.size = size
+	shape.shape = collision
 	body.add_child(shape)
+	body.position = p
 	add_child(body)
-	body.global_position = aabb.get_center()
 
-func _world_aabb(node: Node) -> AABB:
-	var merged := AABB()
+func _flush() -> void:
+	for key in groups:
+		var transforms: Array = groups[key]
+		var instance := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = BoxMesh.new()
+		mm.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform(i, transforms[i])
+		instance.multimesh = mm
+		instance.material_override = key[1]
+		add_child(instance)
+	groups.clear()
+
+func _district(origin: Vector3, rings: int, downtown: bool) -> void:
+	var extent := float(rings) * GRID
+	for i in range(-rings, rings+1):
+		var q := float(i) * GRID
+		_box(origin+Vector3(q,0.023,0), Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2), asphalt)
+		_box(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
+		for j in range(-rings,rings):
+			var mid := (float(j)+0.5)*GRID
+			_mark_segment(origin+Vector3(q,0.06,mid),false)
+			_mark_segment(origin+Vector3(mid,0.06,q),true)
+	for i in range(-rings,rings):
+		for j in range(-rings,rings):
+			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
+			_box(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
+			var is_park := downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
+			if is_park:
+				_lot(c)
+			else:
+				var profile := rng.randi_range(0,4)
+				var stories := rng.randi_range(2,7) if downtown else rng.randi_range(1,3)
+				var w := rng.randf_range(24,30)
+				var d := rng.randf_range(22,29)
+				_building(c,w,d,stories,profile)
+			for offset in [Vector3(-19,0,-13),Vector3(19,0,13)]:
+				_lamp(c+offset)
+			for offset in [Vector3(-14,0,15),Vector3(14,0,-15)]:
+				if not is_park:
+					_tree(c+offset)
+	# Zebra markings and stop lines only at intersections, not under buildings.
+	for i in range(-rings+1,rings):
+		for j in range(-rings+1,rings):
+			var c := origin+Vector3(i*GRID,0.061,j*GRID)
+			for n in range(-4,5):
+				_box(c+Vector3(float(n)*1.1,0,8),Vector3(0.55,0.016,2.4),paint)
+			_box(c+Vector3(0,0,-9),Vector3(11.6,0.016,0.18),paint)
+
+func _mark_segment(c: Vector3, horizontal: bool) -> void:
+	for side in [-1,1]:
+		var offset := float(side)*5.85
+		var p := c + (Vector3(0,0,offset) if horizontal else Vector3(offset,0,0))
+		_box(p,Vector3(32,0.014,0.13) if horizontal else Vector3(0.13,0.014,32),paint)
+	for j in range(-2,3):
+		var p := c + (Vector3(float(j)*6,0,0) if horizontal else Vector3(0,0,float(j)*6))
+		_box(p,Vector3(3.1,0.014,0.12) if horizontal else Vector3(0.12,0.014,3.1),paint)
+
+func _connector(a: float,b: float) -> void:
+	_box(Vector3((a+b)*0.5,0.024,0),Vector3(b-a+12,0.048,13),asphalt)
+	for i in range(int((b-a)/48.0)):
+		var c := Vector3(a+24+float(i)*48.0,0.061,0)
+		_mark_segment(c,true)
+		_lamp(c+Vector3(0,0,8.5))
+		_lamp(c+Vector3(0,0,-8.5))
+
+func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
+	var h := float(stories)*3.3+1.1
+	var wall: Material = brick if profile == 0 or profile == 3 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
+	_solid(c+Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),wall)
+	_box(c+Vector3.UP*(h+0.30),Vector3(w+0.44,0.27,d+0.44),roof)
+	_box(c+Vector3(0,h+0.68,d*0.5),Vector3(w+0.2,0.66,0.24),concrete)
+	_box(c+Vector3(0,h+0.68,-d*0.5),Vector3(w+0.2,0.66,0.24),concrete)
+	for side in [-1,1]:
+		_box(c+Vector3(side*w*0.5,h+0.68,0),Vector3(0.22,0.66,d),concrete)
+	_box(c+Vector3(w*0.2,h+1.1,-d*0.2),Vector3(4,1.5,3),metal)
+	_box(c+Vector3(-w*0.2,h+0.5,d*0.24),Vector3(3,0.55,4),metal)
+	for floor in range(stories):
+		var y := 2.0+float(floor)*3.3
+		var win_height := 2.1 if floor==0 else 1.65
+		for side in [-1,1]:
+			for k in range(1, int(w/3.2)):
+				var x := -w*0.5+float(k)*3.2
+				var z := float(side)*d*0.5
+				_box(c+Vector3(x,y,z),Vector3(2.30,win_height+0.14,0.18),dark)
+				_box(c+Vector3(x,y,z+side*0.11),Vector3(2.10,win_height,0.06),glass)
+				_box(c+Vector3(x,y-win_height*0.52,z+side*0.16),Vector3(2.52,0.11,0.28),concrete)
+				_box(c+Vector3(x,y,z+side*0.16),Vector3(0.065,win_height,0.07),metal)
+			for k in range(1,int(d/3.2)):
+				var z := -d*0.5+float(k)*3.2
+				var x := float(side)*w*0.5
+				_box(c+Vector3(x,y,z),Vector3(0.18,win_height+0.14,2.30),dark)
+				_box(c+Vector3(x+side*0.11,y,z),Vector3(0.06,win_height,2.10),glass)
+				_box(c+Vector3(x+side*0.16,y-win_height*0.52,z),Vector3(0.28,0.11,2.52),concrete)
+			if profile==2 and floor>0:
+				_box(c+Vector3(0,y-1.0,side*(d*0.5+0.55)),Vector3(w*0.64,0.17,1.3),concrete)
+				_box(c+Vector3(0,y-0.42,side*(d*0.5+1.1)),Vector3(w*0.64,0.95,0.09),glass)
+		_box(c+Vector3.UP*(y-1.45),Vector3(w+0.18,0.13,d+0.18),concrete)
+	_box(c+Vector3(0,1.45,-d*0.5-0.19),Vector3(3.5,2.66,0.12),glass)
+	_box(c+Vector3(0,3.15,-d*0.5-0.75),Vector3(4.6,0.17,1.5),metal)
+
+func _lot(c: Vector3) -> void:
+	_box(c+Vector3.UP*0.155, Vector3(32,0.05,32),asphalt)
+	for row in [-1,1]:
+		for i in range(-4,5):
+			_box(c+Vector3(float(i)*3.1,0.195,float(row)*11),Vector3(0.12,0.01,5.6),paint)
+		_box(c+Vector3(0,0.195,float(row)*13.8),Vector3(27.5,0.01,0.12),paint)
+
+func _lamp(p: Vector3) -> void:
+	_box(p+Vector3.UP*2.7,Vector3(0.13,5.4,0.13),metal)
+	_box(p+Vector3(0,5.35,0.55),Vector3(0.16,0.15,1.2),metal)
+	_box(p+Vector3(0,5.25,1.0),Vector3(0.34,0.10,0.58),_mat("e5dfc6",0.22))
+
+func _tree(p: Vector3) -> void:
+	# Keep foliage away from the lanes. Shared imported models, not spheres.
+	var path := "res://assets/nature/tree_detailed.glb" if rng.randf()>0.5 else "res://assets/nature/tree_oak.glb"
+	var resource := load(path) as PackedScene
+	if resource == null:
+		return
+	var node := resource.instantiate() as Node3D
+	add_child(node)
+	var bounds := _bounds(node)
+	if bounds.size.y < 0.01:
+		node.queue_free()
+		return
+	var s := rng.randf_range(4.5,7.0)/bounds.size.y
+	node.scale = Vector3.ONE*s
+	node.position = p-Vector3(0,bounds.position.y*s-0.18,0)
+	node.rotation.y = rng.randf_range(0,TAU)
+
+func _bounds(node: Node3D) -> AABB:
+	var combined := AABB()
 	var first := true
-	var stack: Array = [node]
-	while stack.size() > 0:
-		var n: Node = stack.pop_back()
-		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
-			var local: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
-			merged = local if first else merged.merge(local)
-			first = false
-		for c in n.get_children():
-			stack.append(c)
-	return merged
+	for item in node.find_children("*","MeshInstance3D",true,false):
+		var mi := item as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var box := mi.global_transform * mi.get_aabb()
+		combined = box if first else combined.merge(box)
+		first=false
+	return combined
 
-func _models(folder: String, needle: String) -> Array[String]:
-	var out: Array[String] = []
-	var dir := DirAccess.open(folder)
-	if dir == null:
-		return out
-	dir.list_dir_begin()
-	var file := dir.get_next()
-	while file != "":
-		if not dir.current_is_dir() and needle in file.to_lower() and (file.ends_with(".glb") or file.ends_with(".gltf")):
-			out.append(folder + "/" + file)
-		file = dir.get_next()
-	return out
+func _harbor() -> void:
+	# Quay road, warehouse halls, loading aprons, containers and cranes.
+	_solid(Vector3(0,0.1,208),Vector3(410,0.2,32),concrete)
+	_solid(Vector3(0,-0.6,225),Vector3(410,1.7,1.3),concrete)
+	for side in [-1,1]:
+		for i in range(3):
+			var p := Vector3(float(side)*(66+float(i)*44),0,207)
+			_solid(p+Vector3.UP*3.25,Vector3(30,6.0,16),metal)
+			_box(p+Vector3(0,6.45,0),Vector3(30.8,0.42,17),roof)
+			for j in [-1,0,1]:
+				_box(p+Vector3(float(j)*8,2.5,-8.12),Vector3(5,4.6,0.16),dark)
+		for i in range(8):
+			var p := Vector3(float(side)*(18.0+float(i)*5.0),1.34,222)
+			_container(p, _mat(["a54c37","3a707d","b8a47a","425665"][i%4],0.7,0.25))
+		var p := Vector3(side*190,0,220)
+		for dx in [-4,4]:
+			_box(p+Vector3(dx,8,0),Vector3(0.8,16,0.8),metal)
+		_box(p+Vector3(0,16,0),Vector3(11,1.1,1.5),metal)
+		_box(p+Vector3(0,17,7),Vector3(1.0,0.7,16),_mat("a18a39",0.63,0.35))
+	for i in range(-18,19):
+		_box(Vector3(float(i)*11,0.55,224),Vector3(0.45,0.85,0.45),dark)
+
+func _container(p: Vector3, m: Material) -> void:
+	_solid(p,Vector3(2.44,2.59,6.06),m)
+	for i in range(1,15):
+		for side in [-1,1]:
+			_box(p+Vector3(side*1.24,0,-3.0+float(i)*0.4),Vector3(0.08,2.43,0.1),m)
+	for i in [-1,1]:
+		_box(p+Vector3(i*0.5,0,3.06),Vector3(0.07,2.45,0.08),metal)
+
+func _parking() -> void:
+	park_spots = [Vector3(24,0.19,24),Vector3(72,0.19,24),Vector3(-72,0.19,72),Vector3(480,0.07,0)]
+	var line := _mat("69d7ba",0.55)
+	for p in park_spots:
+		for side in [-1,1]:
+			_box(p+Vector3(side*1.5,0.013,0),Vector3(0.11,0.025,5.7),line)
+			_box(p+Vector3(0,0.013,side*2.8),Vector3(3.1,0.025,0.11),line)

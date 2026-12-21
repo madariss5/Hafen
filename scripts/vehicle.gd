@@ -17,9 +17,14 @@ var head_l: SpotLight3D
 var head_r: SpotLight3D
 var motor: AudioStreamPlayer3D
 var wheel_nodes: Array[VehicleWheel3D] = []
+var wheel_visuals: Array[Node3D] = []
+var premium := false
+var spoiler_level := -1
+var body_bounds := AABB(Vector3(-0.9,0,-2.1),Vector3(1.8,1.3,4.2))
 
 func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	spec = car_spec
+	premium = bool(spec.get("premium", false))
 	if saved.size() > 0:
 		for k in saved.keys():
 			tune[k] = saved[k]
@@ -38,23 +43,24 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 
 func apply_tune() -> void:
 	var engine_mul := 1.0 + 0.08 * int(tune.engine) + 0.12 * int(tune.turbo)
-	var brake_mul := 1.0 + 0.1 * int(tune.brakes)
-	var susp := 0.12 + 0.03 * int(tune.suspension)
+	var susp := 0.12 + 0.025 * int(tune.suspension)
 	for w in wheel_nodes:
 		w.suspension_travel = susp
-		w.brake = float(spec.brake) * brake_mul
+		w.wheel_friction_slip = 2.5 + float(tune.suspension) * 0.22
+		w.suspension_stiffness = 28.0 + float(tune.suspension) * 4.0
 	set_meta("power", float(spec.power) * engine_mul)
 	_fit_spoiler()
+	_update_rims()
 
 func drive(dt: float) -> void:
 	var power := float(get_meta("power", spec.power))
 	var spd := linear_velocity.length()
 	steering = move_toward(steering, steer_in * 0.48 / (1.0 + spd * 0.035), dt * 3.2)
-	if brake_in > 0.05 and linear_velocity.dot(-global_transform.basis.z) < 0.4 and throttle_in < 0.05:
+	if brake_in > 0.05 and linear_velocity.dot(global_transform.basis.z) < 0.4 and throttle_in < 0.05:
 		engine_force = -brake_in * power * 0.45
 		brake = 0.0
 	else:
-		engine_force = throttle_in * power
+		engine_force = throttle_in * power * clampf(1.0 - spd / 75.0, 0.0, 1.0)
 		brake = brake_in * float(spec.brake) * (1.0 + 0.1 * int(tune.brakes))
 	if handbrake:
 		brake = float(spec.brake) * 1.6
@@ -65,91 +71,134 @@ func drive(dt: float) -> void:
 func _build_collision() -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	var size := Vector3(1.7, 1.1, 4.2)
-	if model:
-		var fitted := _aabb(model)
-		size = Vector3(maxf(fitted.size.x, 1.2), maxf(fitted.size.y, 0.8), maxf(fitted.size.z, 2.0))
-	box.size = size
+	var size := body_bounds.size
+	box.size = Vector3(maxf(size.x*0.83,0.8),maxf(size.y*0.62,0.55),maxf(size.z*0.92,1.9))
 	shape.shape = box
-	shape.position = Vector3(0, size.y * 0.5, 0)
+	shape.position = Vector3(0,box.size.y*0.5+0.29,0)
 	add_child(shape)
 
 func _load_model() -> void:
-	var packed = load(spec.path)
+	var path: String = spec.path
+	if not ResourceLoader.exists(path):
+		push_error("Missing car: " + path)
+		path = "res://assets/vehicles/kenney/sedan.glb"
+		premium = false
+	var packed := load(path) as PackedScene
 	if packed == null:
-		push_error("Modell fehlt: " + str(spec.path))
+		push_error("Cannot instantiate car " + path)
 		return
-	model = packed.instantiate()
+	model = packed.instantiate() as Node3D
 	add_child(model)
-	_ensure_colormap(model, spec.path.get_base_dir() + "/Textures/colormap.png")
-	# Fit the visual to a real car length and sit it on the wheels.
-	var aabb := _aabb(model)
-	var length := maxf(aabb.size.z, aabb.size.x)
-	var target := 4.4
-	if spec.id in ["rgs_bus"]:
+	_ensure_colormap(model, path.get_base_dir()+"/Textures/colormap.png")
+	var bounds := _aabb(model)
+	if bounds.size.x > bounds.size.z*1.15:
+		model.rotation.y = PI*0.5
+	bounds = _aabb(model)
+	var target := 4.5
+	if spec.id == "rgs_bus":
 		target = 12.0
-	elif spec.id in ["fire", "rgs_fire", "rgs_truck", "truck", "garbage", "rgs_ptruck"]:
+	elif spec.id in ["fire","rgs_fire","rgs_truck","truck","garbage","rgs_ptruck"]:
 		target = 8.2
-	elif spec.id == "kart":
+	elif spec.id=="kart":
 		target = 2.2
-	var s := 1.0
-	if length < target * 0.85 or length > target * 1.25:
-		s = target / maxf(length, 0.2)
-	model.scale = Vector3.ONE * s * float(spec.scale)
-	aabb = _aabb(model)
-	model.position = Vector3(-aabb.get_center().x, -aabb.position.y + 0.28, -aabb.get_center().z)
-	# Face -Z, Godot forward.
-	if aabb.size.x > aabb.size.z * 1.15:
-		model.rotation.y = PI * 0.5
+	model.scale = Vector3.ONE*(target/maxf(bounds.size.z,0.2))*float(spec.scale)
+	bounds = _aabb(model)
+	model.position = Vector3(-bounds.get_center().x,-bounds.position.y,-bounds.get_center().z)
+	body_bounds = _aabb(model)
+	if premium:
+		# Four separate detailed wheel groups, with the original geometry.
+		for child in model.find_children("*","AnimationPlayer",true,false):
+			(child as AnimationPlayer).stop()
+		var animators := model.find_children("*","AnimationPlayer",true,false)
+		for a in animators:
+			a.queue_free()
+
+func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
+	var wheel := VehicleWheel3D.new()
+	wheel.position = center+Vector3.UP*0.16
+	wheel.use_as_traction = true
+	wheel.use_as_steering = front
+	wheel.wheel_radius = radius
+	wheel.wheel_rest_length = 0.16
+	wheel.suspension_travel = 0.20
+	wheel.suspension_stiffness = 32.0
+	wheel.suspension_max_force = mass*9.81
+	wheel.damping_compression = 1.6
+	wheel.damping_relaxation = 2.3
+	wheel.wheel_friction_slip = 2.7
+	wheel.wheel_roll_influence = 0.15
+	add_child(wheel)
+	wheel_nodes.append(wheel)
+	return wheel
 
 func _build_wheels() -> void:
-	var aabb := _aabb(model) if model else AABB(Vector3(-0.8, 0, -2), Vector3(1.6, 1.2, 4))
-	var hx := clampf(aabb.size.x * 0.42, 0.55, 1.6)
-	var front := aabb.position.z + aabb.size.z * 0.78
-	var rear := aabb.position.z + aabb.size.z * 0.22
-	var radius := clampf(aabb.size.y * 0.22, 0.28, 0.55)
-	var spots := [
-		[Vector3(-hx, radius, front), true],
-		[Vector3(hx, radius, front), true],
-		[Vector3(-hx, radius, rear), false],
-		[Vector3(hx, radius, rear), false],
-	]
-	var wheel_mesh_path := "res://assets/vehicles/kenney/wheel-racing.glb" if int(tune.rim) > 0 else "res://assets/vehicles/kenney/wheel-default.glb"
-	for spot in spots:
-		var wheel := VehicleWheel3D.new()
-		wheel.position = spot[0]
-		wheel.use_as_traction = true
-		wheel.use_as_steering = spot[1]
-		wheel.wheel_radius = radius
-		wheel.wheel_rest_length = 0.16
-		wheel.suspension_travel = 0.18
-		wheel.suspension_stiffness = 42.0
-		wheel.damping_compression = 3.4
-		wheel.damping_relaxation = 4.2
-		wheel.wheel_friction_slip = 2.4
-		add_child(wheel)
-		wheel_nodes.append(wheel)
-		if ResourceLoader.exists(wheel_mesh_path):
-			var vis: Node3D = load(wheel_mesh_path).instantiate()
-			wheel.add_child(vis)
-			vis.scale = Vector3.ONE * 0.9
-			if spot[0].x > 0.0:
-				vis.rotation.y = PI
+	if premium and model:
+		var names := ["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+		var found: Array[Node3D] = []
+		for n in names:
+			var node := model.find_child(n,true,false) as Node3D
+			if node != null:
+				found.append(node)
+		if found.size() == 4:
+			for i in range(4):
+				var visual := found[i]
+				var relative := global_transform.affine_inverse() * visual.global_transform
+				var center := relative.origin
+				# Documented wheel centers are already proper pivots in the source.
+				var radius := clampf(center.y,0.30,0.47)
+				var wheel := _new_wheel(center,radius,i<2)
+				var correction := atan2(relative.basis.x.z,relative.basis.x.x)
+				visual.reparent(wheel,false)
+				visual.transform = Transform3D(Basis(Vector3.UP,correction)*relative.basis,Vector3.ZERO)
+				wheel_visuals.append(visual)
+			return
+	var hx := clampf(body_bounds.size.x*0.40,0.45,1.4)
+	var radius := clampf(body_bounds.size.y*0.22,0.27,0.50)
+	var front := body_bounds.position.z+body_bounds.size.z*0.78
+	var rear := body_bounds.position.z+body_bounds.size.z*0.22
+	for z in [front,rear]:
+		for side in [-1,1]:
+			var center := Vector3(side*hx,radius,z)
+			var wheel := _new_wheel(center,radius,z==front)
+			var path := "res://assets/vehicles/kenney/wheel-default.glb"
+			if ResourceLoader.exists(path):
+				var vis := (load(path) as PackedScene).instantiate() as Node3D
+				wheel.add_child(vis)
+				var b := _node_bounds(vis)
+				vis.scale = Vector3.ONE*(radius*2.0/maxf(maxf(b.size.y,b.size.z),0.1))
+				if side>0:
+					vis.rotation.y=PI
+				wheel_visuals.append(vis)
+
+func _node_bounds(node: Node3D) -> AABB:
+	var inverse := node.global_transform.affine_inverse()
+	var boxes: Array[AABB] = []
+	for n in node.find_children("*","MeshInstance3D",true,false):
+		var mi := n as MeshInstance3D
+		boxes.append(inverse * mi.global_transform * mi.get_aabb())
+	if boxes.is_empty():
+		return AABB(Vector3.ZERO,Vector3.ONE)
+	var result := boxes[0]
+	for b in boxes:
+		result=result.merge(b)
+	return result
 
 func _build_lights() -> void:
-	blink_l = _lamp(Vector3(-0.7, 0.55, 2.05), Color("ff9a1f"))
-	blink_r = _lamp(Vector3(0.7, 0.55, 2.05), Color("ff9a1f"))
+	var rear := body_bounds.position.z
+	var front := body_bounds.end.z
+	var side := body_bounds.size.x*0.34
+	blink_l = _lamp(Vector3(side,0.65,rear-0.012),Color("ff9a1f"))
+	blink_r = _lamp(Vector3(-side,0.65,rear-0.012),Color("ff9a1f"))
 	head_l = SpotLight3D.new()
 	head_r = SpotLight3D.new()
-	for pair in [[head_l, -0.55], [head_r, 0.55]]:
+	for pair in [[head_l,side],[head_r,-side]]:
 		var lamp: SpotLight3D = pair[0]
-		lamp.position = Vector3(pair[1], 0.62, 2.1)
-		lamp.rotation_degrees = Vector3(-8, 180, 0)
+		lamp.position = Vector3(pair[1],0.66,front+0.025)
+		lamp.rotation_degrees = Vector3(-6,180,0)
 		lamp.spot_range = 42.0
-		lamp.spot_angle = 32.0
+		lamp.spot_angle = 33.0
 		lamp.light_energy = 0.0
-		lamp.light_color = Color("fff1cc")
-		lamp.shadow_enabled = false
+		lamp.light_color = Color("fff1dc")
 		add_child(lamp)
 
 func _lamp(pos: Vector3, color: Color) -> MeshInstance3D:
@@ -168,6 +217,13 @@ func _lamp(pos: Vector3, color: Color) -> MeshInstance3D:
 	return mesh
 
 func _build_interior() -> void:
+	if premium:
+		cockpit = Camera3D.new()
+		cockpit.position = Vector3(0.39,1.07,0.13)
+		cockpit.rotation.y = PI
+		cockpit.fov = 77.0
+		add_child(cockpit)
+		return
 	var cabin := Node3D.new()
 	cabin.name = "Interior"
 	add_child(cabin)
@@ -207,6 +263,7 @@ func _build_interior() -> void:
 		cabin.add_child(back)
 	cockpit = Camera3D.new()
 	cockpit.position = Vector3(-0.32, 1.12, 0.12)
+	cockpit.rotation.y = PI
 	cockpit.fov = 68.0
 	cockpit.current = false
 	add_child(cockpit)
@@ -240,40 +297,86 @@ func _ensure_colormap(node: Node, path: String) -> void:
 func _paint_model() -> void:
 	if model == null:
 		return
-	var paint: Color = tune.paint if tune.paint is Color else Color(str(tune.paint))
+	var paint: Color = tune.paint if tune.paint is Color else Color.from_string(str(tune.paint),Color("c43b2b"))
 	_paint_recursive(model, paint)
 
 func _paint_recursive(node: Node, paint: Color) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		var src := mi.get_active_material(0)
-		if src is StandardMaterial3D:
-			var mat: StandardMaterial3D = src.duplicate()
-			var n := mi.name.to_lower()
-			if not ("wheel" in n or "tire" in n or "glass" in n or "window" in n or "light" in n):
-				mat.albedo_color = paint
-				mat.metallic = 0.55
-				mat.roughness = 0.32
-				mat.clearcoat_enabled = true
-				mat.clearcoat = 0.7
-			mi.material_override = mat
+		if mi.mesh:
+			for i in range(mi.mesh.get_surface_count()):
+				var src := mi.get_active_material(i) as StandardMaterial3D
+				if src == null:
+					continue
+				var n := (str(mi.name)+" "+src.resource_name).to_lower()
+				var is_paint := ("paint 1" in n or "paint_1" in n) if premium else not ("wheel" in n or "tire" in n or "glass" in n or "window" in n or "light" in n)
+				if is_paint:
+					var mat := src.duplicate() as StandardMaterial3D
+					mat.albedo_color=paint
+					mat.metallic=0.62
+					mat.roughness=0.26
+					mat.clearcoat_enabled=true
+					mat.clearcoat=0.9
+					mi.set_surface_override_material(i,mat)
 	for child in node.get_children():
-		_paint_recursive(child, paint)
+		_paint_recursive(child,paint)
+
+func _update_rims() -> void:
+	if not premium:
+		return
+	var level := int(tune.rim)
+	var colors := [Color("c5c6c7"),Color("20242a"),Color("b19a67"),Color("747e89")]
+	for wheel in wheel_visuals:
+		for n in wheel.find_children("*","MeshInstance3D",true,false):
+			var mi := n as MeshInstance3D
+			if mi.mesh==null:
+				continue
+			for i in range(mi.mesh.get_surface_count()):
+				var source := mi.get_active_material(i) as StandardMaterial3D
+				if source and ("rim" in source.resource_name.to_lower() or "rim" in str(mi.name).to_lower()):
+					var mat := source.duplicate() as StandardMaterial3D
+					mat.albedo_color=colors[clampi(level,0,3)]
+					mat.metallic=0.87
+					mat.roughness=0.25
+					mi.set_surface_override_material(i,mat)
 
 func _fit_spoiler() -> void:
+	var level := int(tune.spoiler)
+	if spoiler_level==level:
+		return
+	spoiler_level=level
 	var existing := get_node_or_null("Spoiler")
 	if existing:
+		remove_child(existing)
 		existing.queue_free()
-	if int(tune.spoiler) <= 0:
+	if level<=0:
 		return
-	var path := "res://assets/vehicles/kenney/debris-spoiler-a.glb" if int(tune.spoiler) == 1 else "res://assets/vehicles/kenney/debris-spoiler-b.glb"
-	if not ResourceLoader.exists(path):
-		return
-	var spoiler: Node3D = load(path).instantiate()
-	spoiler.name = "Spoiler"
-	spoiler.position = Vector3(0, 1.05, -1.9)
-	spoiler.scale = Vector3.ONE * 1.4
+	var spoiler := Node3D.new()
+	spoiler.name="Spoiler"
 	add_child(spoiler)
+	var y := body_bounds.size.y*0.74
+	var z := body_bounds.position.z+0.27
+	spoiler.position=Vector3(0,y,z)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=Color("20282d")
+	mat.metallic=0.65
+	mat.roughness=0.3
+	var width := body_bounds.size.x*0.8
+	for side in [-1,1]:
+		_spoiler_piece(spoiler,Vector3(side*width*0.32,0.11+0.035*level,0),Vector3(0.07,0.22+0.07*level,0.29),mat)
+		_spoiler_piece(spoiler,Vector3(side*width*0.52,0.30+0.07*level,0),Vector3(0.04,0.22,0.44),mat)
+	var blade := _spoiler_piece(spoiler,Vector3(0,0.25+0.07*level,0),Vector3(width,0.055,0.43),mat)
+	blade.rotation.x=-0.13
+
+func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size=size
+	mi.mesh=mesh
+	mi.material_override=mat
+	parent.add_child(mi)
+	mi.position=pos
+	return mi
 
 func _update_lights() -> void:
 	var blink := Time.get_ticks_msec() % 800 < 400

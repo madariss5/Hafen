@@ -12,10 +12,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Generate textures
-        run: |
-          python3 tools/textures.py
-          python3 tools/pbr.py
+      - name: Vendor reviewed art assets and prepare mobile texture imports
+        run: python3 tools/high_quality_assets.py
       - name: Install Android SDK directly
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -47,12 +45,15 @@ jobs:
         run: |
           godot --headless --editor --path . --import 2>&1 | tee /tmp/godot-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then exit 1; fi
-          godot --headless --path . --script res://drive.gd --check-only
-          godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-smoke.log; then exit 1; fi
+          godot --headless --path . --script res://scripts/game.gd --check-only
+          timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED' /tmp/godot-smoke.log; then exit 1; fi
+          grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
+          unzip -tq build/unsigned.apk
+          du -h build/unsigned.apk
       - name: Sign APK
         run: |
           keytool -genkeypair -keystore /tmp/hafen.jks -storepass android -keypass android -alias hafen -dname 'CN=Hafenkurve Test' -keyalg RSA -keysize 2048 -validity 10000

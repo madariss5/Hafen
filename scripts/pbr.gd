@@ -13,12 +13,13 @@ static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = 
 	var rough := _tex(kind, "rough")
 	if diff:
 		mat.albedo_texture = diff
-		mat.albedo_color = Color.WHITE
+		mat.albedo_color = tint
 	else:
 		mat.albedo_color = tint
 	if nor:
 		mat.normal_enabled = true
 		mat.normal_texture = nor
+		mat.normal_scale = 0.72
 	if rough:
 		mat.roughness_texture = rough
 		mat.roughness = 1.0
@@ -28,7 +29,7 @@ static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = 
 	if triplanar:
 		mat.uv1_triplanar = true
 		mat.uv1_world_triplanar = true
-		mat.uv1_scale = Vector3(0.18, 0.18, 0.18)
+		mat.uv1_scale = Vector3.ONE * (0.32 if kind in ["brick","concrete","plaster"] else 0.19)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = mat
 	return mat

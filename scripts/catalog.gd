@@ -3,6 +3,7 @@ extends RefCounted
 
 # Driveable vehicles. Kenney Car Kit (CC0) and Rgsdev vehicle pack (CC0).
 const CARS := [
+	{"id":"harbor_gt","name":"Harbor GT","path":"res://assets/vehicles/premium/harbor_gt.glb","premium":true,"mass":1530.0,"power":5800.0,"brake":36.0,"sound":"v8","scale":1.0},
 	{"id":"sedan","name":"Hafen Sedan","path":"res://assets/vehicles/kenney/sedan.glb","mass":1280.0,"power":4200.0,"brake":28.0,"sound":"i4","scale":1.0},
 	{"id":"sedan_sports","name":"Sedan Sport","path":"res://assets/vehicles/kenney/sedan-sports.glb","mass":1320.0,"power":5600.0,"brake":34.0,"sound":"i4t","scale":1.0},
 	{"id":"hatch","name":"Hatch Sport","path":"res://assets/vehicles/kenney/hatchback-sports.glb","mass":1180.0,"power":5100.0,"brake":32.0,"sound":"i4t","scale":1.0},
