@@ -17,6 +17,13 @@ func _capture()->void:
 		game.car.lights_on=true
 		game.car.signal_dir=-1
 		await _shot(str(game.car.spec.id)+"_rear")
+		if k==0:
+			game.look_held=true
+			game.look_yaw=PI*0.52
+			await _shot("bmw_m4_side")
+			game.look_yaw=PI
+			await _shot("bmw_m4_front")
+			game._reset_look()
 		game._select_car(1)
 	game.time_of_day=21.5
 	game.car.lights_on=true
@@ -31,10 +38,11 @@ func _capture()->void:
 	quit()
 
 func _shot(name:String)->void:
-	for i in range(8):
+	for i in range(5):
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var shot:=root.get_texture().get_image()
 	shot.resize(960,480,Image.INTERPOLATE_LANCZOS)
 	print("Saving ",name)
-	shot.save_jpg("/tmp/"+name+".jpg",0.9)
+	DirAccess.make_dir_recursive_absolute("/tmp/hafen-previews")
+	shot.save_jpg("/tmp/hafen-previews/"+name+".jpg",0.9)

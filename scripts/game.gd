@@ -14,6 +14,13 @@ var stats:Label
 var sliders:Dictionary={}
 var car_list:ItemList
 var follow_angle:=0.0
+var look_yaw:=0.0
+var look_pitch:=0.0
+var look_held:=false
+var look_hold_time:=0.0
+var camera_height:=0.0
+var camera_distance:=0.0
+var camera_reset:=true
 var tune := {}
 var traffic: Array[Node3D] = []
 var park_hold := 0.0
@@ -115,15 +122,17 @@ func _spawn_car() -> void:
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.rotation = Vector3.ZERO
+	_reset_look()
 
 func _setup_camera() -> void:
 	chase = Camera3D.new()
-	chase.fov = 64
+	chase.fov = 54
+	chase.near=0.08
 	chase.far = 1450
 	chase.current = true
 	add_child(chase)
-	chase.global_position = car.to_global(Vector3(0,2.7,-6.8))
-	chase.look_at(car.global_position+Vector3(0,0.75,1.4))
+	chase.global_position = car.to_global(Vector3(0,1.85,-4.7))
+	chase.look_at(car.global_position+Vector3(0,0.85,0.9))
 
 func _setup_hud() -> void:
 	hud = DriveHud.new()
@@ -135,7 +144,15 @@ func _setup_hud() -> void:
 			parked_gear=mode=="P"
 	)
 	hud.reset_pressed.connect(_reset_car)
-	hud.camera_pressed.connect(func(): view = (view + 1) % 3)
+	hud.camera_pressed.connect(func():
+		view=(view+1)%3
+		_reset_look()
+	)
+	hud.look_dragged.connect(_look_dragged)
+	hud.look_active.connect(func(active:bool):
+		look_held=active
+		look_hold_time=1.5
+	)
 	hud.lights_pressed.connect(func(): car.lights_on = not car.lights_on)
 	hud.garage_pressed.connect(_toggle_garage)
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
@@ -194,6 +211,23 @@ func _process(dt: float) -> void:
 	if Input.is_key_pressed(KEY_Z):
 		pass
 
+# Rear chase, higher chase and cockpit. An independent touch gesture looks
+# around the car without consuming the steering or pedal fingers.
+func _look_dragged(delta:Vector2)->void:
+	look_yaw=wrapf(look_yaw-delta.x*0.0065,-PI,PI)
+	look_pitch=clampf(look_pitch-delta.y*0.0043,-0.25,0.91)
+	look_hold_time=1.5
+
+func _reset_look()->void:
+	look_yaw=0.0
+	look_pitch=0.0
+	look_held=false
+	look_hold_time=0.0
+	camera_reset=true
+	if car:
+		follow_angle=car.rotation.y
+		camera_height=car.global_position.y
+
 func _camera(dt: float) -> void:
 	if car == null:
 		return
@@ -206,19 +240,58 @@ func _camera(dt: float) -> void:
 		chase.global_position=car.position+Vector3(sin(angle)*distance,distance*0.235,cos(angle)*distance)
 		chase.look_at(car.position+Vector3.UP*car.body_bounds.size.y*0.52)
 		chase.h_offset=-distance*(0.255 if garage_open else 0.213)
+		camera_reset=true
 		return
 	chase.h_offset=0
 	car.cockpit.current = view == 2
 	chase.current = view != 2
-	if view == 2:
-		return
 	var speed:=car.linear_velocity.length()
-	chase.fov=lerpf(chase.fov,52+minf(speed*0.36,13),1-exp(-dt*5))
-	follow_angle=lerp_angle(follow_angle,car.rotation.y,1-exp(-dt*8))
-	var forward:=Vector3(sin(follow_angle),0,cos(follow_angle))
-	var distance:=maxf(6.1,car.body_bounds.size.z*1.34)
-	chase.global_position=car.position+Vector3.UP*(2.15 if view==0 else 4.7)-forward*distance*(1.0 if view==0 else 1.6)
-	chase.look_at(car.position+Vector3.UP*0.72+forward*1.65,Vector3.UP)
+	if not look_held:
+		look_hold_time=maxf(0.0,look_hold_time-dt)
+		# At a standstill the last viewpoint stays put for inspecting the car.
+		# When driving, return smoothly to the rear after releasing the gesture.
+		if speed>1.0 and look_hold_time<=0:
+			look_yaw=lerp_angle(look_yaw,0.0,1.0-exp(-dt*3.6))
+			look_pitch=lerpf(look_pitch,0.0,1.0-exp(-dt*3.6))
+	if view == 2:
+		car.cockpit.rotation=Vector3(clampf(-look_pitch,-0.63,0.43),PI+clampf(look_yaw,-2.5,2.5),0)
+		return
+	var car_length:float=car.body_bounds.size.z
+	var car_height:float=car.body_bounds.size.y
+	var close:=view==0
+	var wanted_distance:=maxf(4.05,car_length*0.99) if close else maxf(6.2,car_length*1.42)
+	wanted_distance+=minf(speed*0.018,0.65)
+	var target_fov:= (52.0 if close else 57.0)+minf(speed*0.26,9.0)
+	if camera_reset:
+		follow_angle=car.rotation.y
+		camera_height=car.global_position.y
+		camera_distance=wanted_distance
+		chase.fov=target_fov
+	else:
+		follow_angle=lerp_angle(follow_angle,car.rotation.y,1-exp(-dt*7.0))
+		camera_height=lerpf(camera_height,car.global_position.y,1-exp(-dt*14.0))
+		chase.fov=lerpf(chase.fov,target_fov,1-exp(-dt*5.0))
+	var angle:=follow_angle+look_yaw
+	var direction:=Vector3(sin(angle),0,cos(angle))
+	var pitch:=clampf((0.20 if close else 0.48)+look_pitch,0.045,1.14)
+	var pivot:=Vector3(car.global_position.x,camera_height+car_height*0.63,car.global_position.z)
+	var offset:Vector3=(-direction*cos(pitch)+Vector3.UP*sin(pitch))
+	# Pull in immediately at a wall and restore the usual distance gradually.
+	# Only the world's physics colliders are queried, not the player chassis.
+	var query:=PhysicsRayQueryParameters3D.create(pivot,pivot+offset*wanted_distance,1,[car.get_rid()])
+	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+	var available:=wanted_distance
+	if not hit.is_empty():
+		available=maxf(0.6,pivot.distance_to(hit.position)-0.25)
+	if camera_reset or available<camera_distance:
+		camera_distance=available
+	else:
+		camera_distance=lerpf(camera_distance,available,1-exp(-dt*5.0))
+	chase.global_position=pivot+offset*camera_distance
+	# A small look-ahead places the car low in frame, while orbiting still
+	# keeps it in view from the side or front.
+	chase.look_at(pivot+direction*(0.82 if close else 0.65),Vector3.UP)
+	camera_reset=false
 
 func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5
@@ -264,6 +337,8 @@ func _reset_car() -> void:
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 	car.rotation = Vector3.ZERO
+	car.reset_wheel_visuals()
+	_reset_look()
 
 func _toggle_garage() -> void:
 	garage_open = not garage_open
@@ -271,8 +346,8 @@ func _toggle_garage() -> void:
 	if garage_open:
 		_refresh()
 	else:
-		chase.fov=52
-		follow_angle=car.rotation.y
+		_reset_look()
+	hud.cancel_touches()
 	hud.controls_enabled = not garage_open
 
 func _setup_garage() -> void:
@@ -373,6 +448,8 @@ func _save() -> void:
 
 func _show_home()->void:
 	home.show()
+	hud.cancel_touches()
+	_reset_look()
 	hud.menu_open=true
 	hud.controls_enabled=false
 	garage_panel.hide()
@@ -381,13 +458,13 @@ func _show_home()->void:
 
 func _start(parking:bool)->void:
 	home.hide()
-	follow_angle=car.rotation.y
+	_reset_look()
 	chase.fov=52
 	hud.menu_open=false
 	hud.controls_enabled=true
 	hud.parking_mode=parking
 	chase.h_offset=0
-	chase.position=car.to_global(Vector3(0,2.7,-6.8))
+	chase.position=car.to_global(Vector3(0,1.85,-4.7))
 
 func _select_car(delta_index:int)->void:
 	car_index=posmod(car_index+delta_index,Catalog.CARS.size())

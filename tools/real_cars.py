@@ -114,7 +114,7 @@ def prep(name,length):
                 p.material_index=mapping[kind]
         if len(o.data.polygons)>18000:
             bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.52
+            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.80
             bpy.ops.object.modifier_apply(modifier=mod.name)
         shell.append(o)
     # Preserve tire/rim geometry and centered independent wheel pivots.
@@ -125,7 +125,7 @@ def prep(name,length):
         for o in pieces:
             if len(o.data.polygons)>12000:
                 bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.22
+                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.60
                 bpy.ops.object.modifier_apply(modifier=mod.name)
         group=bpy.data.objects.new('Wheel'+('Front' if f else 'Rear')+('L' if x>0 else 'R'),None)
         bpy.context.collection.objects.link(group);group.location=pivot
@@ -135,8 +135,8 @@ def prep(name,length):
     join(shell,'Original body, glass and interior')
     # Preserve the attribution receipt separately and remove vendor animations.
     for im in bpy.data.images:
-        if max(im.size)>2048:
-            factor=2048/max(im.size);im.scale(max(1,round(im.size[0]*factor)),max(1,round(im.size[1]*factor)))
+        if max(im.size)>3072:
+            factor=3072/max(im.size);im.scale(max(1,round(im.size[0]*factor)),max(1,round(im.size[1]*factor)))
     bpy.ops.export_scene.gltf(filepath=str(dst/(name+'.glb')),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
     print('REAL CAR OK',name,sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'),flush=True)
     # NPC and parked cars use the same actual vehicle model with a reduced mesh.
@@ -181,6 +181,9 @@ def prep(name,length):
                 bm.to_mesh(o.data);bm.free()
             mod=o.modifiers.new('Traffic LOD','DECIMATE');mod.ratio=min(.22,4500/max(1,len(o.data.polygons)))
             bpy.ops.object.modifier_apply(modifier=mod.name)
+    for im in bpy.data.images:
+        if max(im.size)>2048:
+            factor=2048/max(im.size);im.scale(max(1,round(im.size[0]*factor)),max(1,round(im.size[1]*factor)))
     bpy.ops.export_scene.gltf(filepath=str(lod_dir/(name+'.glb')),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
     print('TRAFFIC LOD',name,sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'),flush=True)
 

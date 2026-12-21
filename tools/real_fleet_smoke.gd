@@ -24,7 +24,7 @@ func go()->void:
 			await physics_frame
 			car.handbrake=true
 			car.drive(1.0/60)
-		if car.wheel_visuals.size()!=4 or car.wheel_nodes.size()!=4:
+		if car.wheel_visuals.size()!=4 or car.wheel_nodes.size()!=4 or car.wheel_rigs.size()!=4:
 			fail("wheel rig "+spec.id)
 			return
 		for w in car.wheel_nodes:
@@ -58,6 +58,24 @@ func go()->void:
 		for i in range(75):
 			await physics_frame
 			car.drive(1.0/60)
+		# Drive through a turn and assert the rendered wheel bases are proper
+		# rotations at rest, while steering, and while rolling. The native
+		# physics wheel can have det=-1; visible models must never inherit it.
+		car.steer_in=0.8
+		for i in range(70):
+			await physics_frame
+			car.drive(1.0/60)
+			await process_frame
+			for j in range(4):
+				var r:Node3D=car.wheel_rigs[j]
+				var b:=r.basis
+				if absf(b.determinant()-1.0)>0.015 or absf(b.x.length()-1.0)>0.01 or absf(b.x.dot(b.y))>0.01 or car.wheel_visuals[j].get_parent()!=r or r.position.distance_to(car.wheel_nodes[j].position)>0.15:
+					fail("wheel visual reflection/scale/position "+spec.id+" "+str(j))
+					return
+		if absf(car.steering)<0.05 or absf(car.wheel_nodes[0].get_rpm())<10:
+			fail("roll and steer coverage "+spec.id)
+			return
+		print("WHEEL RIG OK ",spec.id," steer=",car.steering," rpm=",car.wheel_nodes[0].get_rpm())
 		if car.position.distance_to(initial)<0.6:
 			fail("drive test "+spec.id)
 			return

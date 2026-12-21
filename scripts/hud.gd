@@ -3,6 +3,8 @@ extends CanvasLayer
 
 signal reset_pressed
 signal camera_pressed
+signal look_dragged(delta: Vector2)
+signal look_active(active: bool)
 signal lights_pressed
 signal garage_pressed
 signal blink(dir: int)
@@ -30,6 +32,7 @@ var controls_enabled := true
 var signal_dir := 0
 var touches := {}
 var positions := {}
+const LOOK_ROLE := 13
 var font := ThemeDB.fallback_font
 var muted := Color("bdc9ce")
 var accent := Color("ffbd61")
@@ -68,7 +71,7 @@ func _input(e: InputEvent) -> void:
 	if root==null or menu_open:
 		return
 	if e is InputEventScreenTouch:
-		if e.pressed:
+		if e.pressed and not e.canceled:
 			_press(e.index,e.position)
 		else:
 			_release(e.index)
@@ -84,6 +87,14 @@ func _input(e: InputEvent) -> void:
 		_drag(-1,e.position)
 
 func _drag(id:int,p:Vector2)->void:
+	if not touches.has(id):
+		return
+	if touches[id]==LOOK_ROLE:
+		var old:Vector2=positions[id]
+		# Normalize screen differences to a 640-high logical viewport.
+		look_dragged.emit((p-old)*(640.0/maxf(root.size.y,1.0)))
+		positions[id]=p
+		return
 	if touches[id]==0 and wheel_mode:
 		var center:=_areas()[0].get_center()
 		var old:Vector2=positions[id]
@@ -130,10 +141,32 @@ func _press(id: int,p: Vector2) -> void:
 		else:
 			blink.emit(-1 if i==7 else 1)
 		return
+	# A free scene touch is distinct from every driving control. Starting on
+	# a control owns that finger until release, even if it leaves its area.
+	if touches.values().has(LOOK_ROLE):
+		return
+	if Rect2(24,86,158,146).has_point(p) or Rect2(127,23,395,52).has_point(p):
+		return
+	if Rect2(root.size.x*0.5-105,root.size.y-105,210,77).has_point(p):
+		return
+	touches[id]=LOOK_ROLE
+	positions[id]=p
+	look_active.emit(true)
 
 func _release(id: int) -> void:
+	var was_look:bool=touches.get(id,-1)==LOOK_ROLE
 	touches.erase(id)
 	positions.erase(id)
+	if was_look:
+		look_active.emit(false)
+
+func cancel_touches()->void:
+	var had_look:=touches.values().has(LOOK_ROLE)
+	touches.clear()
+	positions.clear()
+	if had_look:
+		look_active.emit(false)
+	steering_angle=0.0
 
 func _process(dt: float) -> void:
 	if root==null:
@@ -148,6 +181,8 @@ func _process(dt: float) -> void:
 	if controls_enabled:
 		for id in touches:
 			var role: int=touches[id]
+			if role>=areas.size():
+				continue
 			var p: Vector2=positions[id]
 			var r: Rect2=areas[role]
 			if role==0 and not wheel_mode:
@@ -167,8 +202,7 @@ func _process(dt: float) -> void:
 		elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 			st=1.0
 	else:
-		touches.clear()
-		positions.clear()
+		cancel_touches()
 	gas=move_toward(gas,g,dt*12.0)
 	brake=move_toward(brake,b,dt*14.0)
 	steer=move_toward(steer,st,dt*8.0)
@@ -275,8 +309,8 @@ func _draw_hud() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-		touches.clear()
-		positions.clear()
+		cancel_touches()
 		gas=0
 		brake=0
 		steer=0
+

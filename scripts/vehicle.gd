@@ -24,6 +24,12 @@ var layers:Array[AudioStreamPlayer]=[]
 var rev := 1.0
 var wheel_nodes: Array[VehicleWheel3D] = []
 var wheel_visuals: Array[Node3D] = []
+# The physics wheel's axle/up/forward basis is reflected on some Godot backends.
+# Keep the visual rig in the chassis's space with a proper rotation instead.
+var wheel_rigs: Array[Node3D] = []
+var wheel_from: Array[Transform3D] = []
+var wheel_to: Array[Transform3D] = []
+var visual_physics_frame := -1
 var premium := false
 var spoiler_level := -1
 var body_bounds := AABB(Vector3(-0.9,0,-2.1),Vector3(1.8,1.3,4.2))
@@ -40,6 +46,8 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	_load_model()
 	_build_collision()
 	_build_wheels()
+	if spec.get("real",false):
+		_style_real_model()
 	_build_lights()
 	_build_interior()
 	_build_audio()
@@ -142,6 +150,7 @@ func drive(dt: float) -> void:
 	if global_basis.y.y>0.6:
 		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
 	_ground_shadow()
+	_capture_wheel_poses()
 	_update_lights()
 	_update_audio()
 
@@ -246,9 +255,21 @@ func _build_wheels() -> void:
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
 				var wheel := _new_wheel(center,radius,i<2)
-				var correction := atan2(relative.basis.x.z,relative.basis.x.x)
-				visual.reparent(wheel,false)
-				visual.transform = Transform3D(Basis(Vector3.UP,correction)*relative.basis,Vector3.ZERO)
+				if spec.get("real",false):
+					# Visible tires must not inherit the VehicleWheel3D reflection/scaling.
+					var rig := Node3D.new()
+					rig.name = names[i]+"VisualPivot"
+					add_child(rig)
+					rig.position=center
+					visual.reparent(rig,false)
+					visual.transform=Transform3D(relative.basis,Vector3.ZERO)
+					wheel_rigs.append(rig)
+					wheel_from.append(rig.transform)
+					wheel_to.append(rig.transform)
+				else:
+					var correction := atan2(relative.basis.x.z,relative.basis.x.x)
+					visual.reparent(wheel,false)
+					visual.transform = Transform3D(Basis(Vector3.UP,correction)*relative.basis,Vector3.ZERO)
 				wheel_visuals.append(visual)
 			return
 	var hx := clampf(body_bounds.size.x*0.40,0.45,1.4)
@@ -268,6 +289,68 @@ func _build_wheels() -> void:
 				if side>0:
 					vis.rotation.y=PI
 				wheel_visuals.append(vis)
+
+
+# Preserve the physics axle and roll, but reconstruct the third axis using a
+# cross product so the mesh transform has determinant +1 even during steering.
+func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
+	var raw:=wheel.transform
+	var axle:=raw.basis.x.normalized()
+	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
+	if axle.length_squared()<0.9 or up.length_squared()<0.9:
+		return Transform3D(Basis.IDENTITY,raw.origin)
+	return Transform3D(Basis(axle,up,axle.cross(up).normalized()),raw.origin)
+
+func reset_wheel_visuals()->void:
+	visual_physics_frame=-1
+
+func _capture_wheel_poses()->void:
+	if wheel_rigs.is_empty():
+		return
+	var frame:=Engine.get_physics_frames()
+	if frame==visual_physics_frame:
+		return
+	for i in range(wheel_rigs.size()):
+		var next:=_wheel_pose(wheel_nodes[i])
+		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
+		wheel_to[i]=next
+	visual_physics_frame=frame
+
+func _process(_dt:float)->void:
+	if wheel_rigs.is_empty():
+		return
+	_capture_wheel_poses()
+	var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
+	for i in range(wheel_rigs.size()):
+		wheel_rigs[i].transform=wheel_from[i].interpolate_with(wheel_to[i],fraction)
+
+func _style_real_model()->void:
+	var parts:=model.find_children("*","MeshInstance3D",true,false)
+	for rig in wheel_rigs:
+		parts.append_array(rig.find_children("*","MeshInstance3D",true,false))
+	for n in parts:
+		var mesh:=n as MeshInstance3D
+		if not mesh.mesh:
+			continue
+		# Only the player model receives this close-up LOD bias.
+		mesh.lod_bias=8.0
+		for i in range(mesh.mesh.get_surface_count()):
+			var src:=mesh.get_active_material(i) as StandardMaterial3D
+			if not src:
+				continue
+			var mat:=src.duplicate() as StandardMaterial3D
+			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			var key:=mat.resource_name.to_lower()
+			if "paint 1" in key or "paint_1" in key:
+				mat.metallic=0.46
+				mat.roughness=0.24
+				mat.clearcoat_enabled=true
+				mat.clearcoat=0.9
+				mat.clearcoat_roughness=0.12
+			elif "tire rubber" in key or (spec.id=="nissan_gtr" and key=="material__6"):
+				mat.metallic=0.0
+				mat.roughness=0.82
+			mesh.set_surface_override_material(i,mat)
 
 func _node_bounds(node: Node3D) -> AABB:
 	var inverse := node.global_transform.affine_inverse()
@@ -597,9 +680,15 @@ func _update_rims() -> void:
 				var source := mi.mesh.surface_get_material(i) as StandardMaterial3D
 				if source and ("rim" in source.resource_name.to_lower() or "rim" in str(mi.name).to_lower()):
 					if level==0:
-						mi.set_surface_override_material(i,null)
+						if spec.get("real",false):
+							var original := source.duplicate() as StandardMaterial3D
+							original.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+							mi.set_surface_override_material(i,original)
+						else:
+							mi.set_surface_override_material(i,null)
 						continue
 					var mat := source.duplicate() as StandardMaterial3D
+					mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					mat.albedo_color=colors[clampi(level,0,3)]
 					mat.metallic=0.87
 					mat.roughness=0.25
