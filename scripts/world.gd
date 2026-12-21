@@ -27,7 +27,11 @@ func build() -> void:
 	roof = Pbr.material("roof", Color("737578"))
 	metal = Pbr.material("metal", Color("8d9297"))
 	grass = Pbr.material("grass", Color("89ae7c"))
-	glass = _mat("416479", 0.15, 0.3)
+	glass = _mat("203344", 0.2, 0.63)
+	glass.clearcoat_enabled=true
+	glass.clearcoat=0.82
+	asphalt.roughness=0.74
+	asphalt.normal_scale=0.48
 	paint = _mat("ded8c4", 0.79)
 	dark = _mat("30363b", 0.86)
 	_terrain()
@@ -40,6 +44,7 @@ func build() -> void:
 	_harbor()
 	_parking()
 	_flush()
+	_flush_trees()
 	road_points = [Vector3(0, 0, -144), Vector3(0, 0, 0), Vector3(480, 0, 0)]
 
 func height_at(x: float, z: float) -> float:
@@ -151,6 +156,15 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 		for j in range(-rings,rings):
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
 			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
+			for sign_x in [-1,1]:
+				for section in range(-5,6):
+					var shift:=float(section)*3.1
+					_box(c+Vector3(sign_x*17.35,0.19,shift),Vector3(0.27,0.09,3.06),concrete)
+					_box(c+Vector3(shift,0.19,sign_x*17.35),Vector3(3.06,0.09,0.27),concrete)
+				var drain:=c+Vector3(sign_x*17.94,0.054,sign_x*11)
+				_box(drain,Vector3(0.44,0.01,0.81),dark)
+				for k in range(-4,5):
+					_box(drain+Vector3(0,0.009,k*0.085),Vector3(0.42,0.01,0.033),metal)
 			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
 			if is_park:
 				_lot(c)
@@ -251,10 +265,10 @@ func _street_model(c:Vector3,w:float,d:float)->bool:
 	return true
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
-	if profile!=0 and _street_model(c,w,d):
+	if profile>1 and _street_model(c,w,d):
 		return
 	var h := float(stories)*3.3+1.1
-	var wall: Material = brick if profile == 0 or profile == 3 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
+	var wall: Material = brick if profile == 0 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
 	_solid(c+Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),wall)
 	_box(c+Vector3.UP*(h+0.30),Vector3(w+0.44,0.27,d+0.44),roof)
 	_box(c+Vector3(0,h+0.68,d*0.5),Vector3(w+0.2,0.66,0.24),concrete)
@@ -266,19 +280,20 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 	for floor in range(stories):
 		var y := 2.0+float(floor)*3.3
 		var win_height := 2.1 if floor==0 else 1.65
+		var pane:=_mat("3d4d55",0.28,0.53) if floor%3==1 else glass
 		for side in [-1,1]:
 			for k in range(1, int(w/3.2)):
 				var x := -w*0.5+float(k)*3.2
 				var z := float(side)*d*0.5
 				_box(c+Vector3(x,y,z),Vector3(2.30,win_height+0.14,0.18),dark)
-				_box(c+Vector3(x,y,z+side*0.11),Vector3(2.10,win_height,0.06),glass)
+				_box(c+Vector3(x,y,z+side*0.11),Vector3(2.10,win_height,0.06),pane)
 				_box(c+Vector3(x,y-win_height*0.52,z+side*0.16),Vector3(2.52,0.11,0.28),concrete)
 				_box(c+Vector3(x,y,z+side*0.16),Vector3(0.065,win_height,0.07),metal)
 			for k in range(1,int(d/3.2)):
 				var z := -d*0.5+float(k)*3.2
 				var x := float(side)*w*0.5
 				_box(c+Vector3(x,y,z),Vector3(0.18,win_height+0.14,2.30),dark)
-				_box(c+Vector3(x+side*0.11,y,z),Vector3(0.06,win_height,2.10),glass)
+				_box(c+Vector3(x+side*0.11,y,z),Vector3(0.06,win_height,2.10),pane)
 				_box(c+Vector3(x+side*0.16,y-win_height*0.52,z),Vector3(0.28,0.11,2.52),concrete)
 			if profile==2 and floor>0:
 				_box(c+Vector3(0,y-1.0,side*(d*0.5+0.55)),Vector3(w*0.64,0.17,1.3),concrete)
@@ -287,7 +302,39 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 	_box(c+Vector3(0,1.45,-d*0.5-0.19),Vector3(3.5,2.66,0.12),glass)
 	_box(c+Vector3(0,3.15,-d*0.5-0.75),Vector3(4.6,0.17,1.5),metal)
 
+	if absf(c.x)<80 or absf(c.z)<80:
+		var cloth:=_mat("284f48" if profile==0 else "723529",0.79)
+		for side in [-1,1]:
+			for offset in [-1,1]:
+				var start:=c+Vector3(side*(w*0.5+0.14),3.29,offset*d*0.25)
+				for step in range(5):
+					_box(start+Vector3(side*step*0.25,-step*0.08,0),Vector3(0.27,0.10,d*0.32),cloth)
+				_box(start+Vector3(side*1.1,-0.43,0),Vector3(0.1,0.28,d*0.32),cloth)
+				_box(start+Vector3(side*1.16,-0.525,0),Vector3(0.02,0.045,d*0.32),paint)
+
 func _lot(c: Vector3) -> void:
+	for i in [-3,-1,2,3]:
+		var slug:String=["silver-sedan","black-sedan-car","blue-rally-hatchback","red-sports-car"][posmod(i,4)]
+		var parked:Node3D=load("res://assets/district/"+slug+".glb").instantiate()
+		add_child(parked)
+		var b:=_bounds(parked)
+		if b.size.x>b.size.z:
+			parked.rotation.y=PI/2
+			b=_bounds(parked)
+		var scale_factor:=4.36/maxf(0.1,b.size.z)
+		parked.scale*=scale_factor
+		var slot:=c+Vector3((i+0.5)*3.1,0.19,11 if i<0 else -11)
+		parked.position=slot-Vector3(b.get_center().x,b.position.y,b.get_center().z)*scale_factor
+		var body:=StaticBody3D.new()
+		var shape:=CollisionShape3D.new()
+		var bounds:=BoxShape3D.new()
+		bounds.size=b.size*scale_factor*0.91
+		shape.shape=bounds
+		body.add_child(shape)
+		body.position=slot+Vector3.UP*bounds.size.y*0.5
+		add_child(body)
+		for obj in parked.find_children("*","MeshInstance3D",true,false):
+			obj.visibility_range_end=125.0
 	_box(c+Vector3.UP*0.16, Vector3(32,0.05,32),asphalt)
 	for row in [-1,1]:
 		for i in range(-4,5):
@@ -299,24 +346,60 @@ func _lamp(p: Vector3) -> void:
 	_box(p+Vector3(0,5.35,0.55),Vector3(0.16,0.15,1.2),metal)
 	_box(p+Vector3(0,5.25,1.0),Vector3(0.34,0.10,0.58),_mat("e5dfc6",0.22))
 
-func _tree(p: Vector3) -> void:
-	# Keep foliage away from the lanes. Shared imported models, not spheres.
-	var path:String="res://assets/district/"+str(["elm-tree","large-green-oak-tree","tall-poplar-tree","sugar-maple-tree","autumn-red-maple-tree"][rng.randi_range(0,4)])+".glb"
-	var resource := load(path) as PackedScene
-	if resource == null:
-		return
-	var node := resource.instantiate() as Node3D
-	add_child(node)
-	var bounds := _bounds(node)
-	if bounds.size.y < 0.01:
-		node.queue_free()
-		return
-	var s := rng.randf_range(6.7,10.5)/bounds.size.y
-	node.scale = Vector3.ONE*s
-	node.position = p-Vector3(0,bounds.position.y*s-0.18,0)
-	node.rotation.y = rng.randf_range(0,TAU)
-	for mesh in node.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).visibility_range_end=200
+var canopies:Dictionary={}
+var foliage_groups:Dictionary={}
+func _tree(p:Vector3)->void:
+	var height:=rng.randf_range(7.5,11.0)
+	var rot:=rng.randf_range(0,PI)
+	var tile:=Vector2i(floori(p.x/96),floori(p.z/96))
+	var kind:=rng.randi_range(0,3)
+	var foot:=p+Vector3.UP*0.16
+	if not canopies.has(-1):
+		var trunk:=CylinderMesh.new()
+		trunk.top_radius=0.105
+		trunk.bottom_radius=0.205
+		trunk.height=1.0
+		trunk.radial_segments=9
+		trunk.material=_mat("514637",0.9)
+		canopies[-1]=trunk
+	if not canopies.has(kind):
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_texture=load("res://assets/canopy/leaves%d.png"%kind)
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.alpha_scissor_threshold=0.42
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		mat.roughness=0.94
+		mat.emission_enabled=true
+		mat.emission_texture=mat.albedo_texture
+		mat.emission=Color.WHITE
+		mat.emission_energy_multiplier=0.24
+		var quad:=QuadMesh.new()
+		quad.material=mat
+		canopies[kind]=quad
+	for id in [-1,kind]:
+		if not foliage_groups.has([tile,id]):
+			foliage_groups[[tile,id]]=[]
+	var trunk_h:=height*0.43
+	foliage_groups[[tile,-1]].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(Vector3(1,trunk_h,1)),foot+Vector3.UP*trunk_h*0.5))
+	for n in range(3):
+		var b:=Basis(Vector3.UP,rot+n*PI/3).scaled_local(Vector3(height*0.77,height*0.86,1))
+		foliage_groups[[tile,kind]].append(Transform3D(b,foot+Vector3.UP*height*0.62))
+
+func _flush_trees()->void:
+	for key in foliage_groups:
+		var transforms:Array=foliage_groups[key]
+		var mesh:=MultiMesh.new()
+		mesh.transform_format=MultiMesh.TRANSFORM_3D
+		mesh.mesh=canopies[key[1]]
+		mesh.instance_count=transforms.size()
+		for i in range(transforms.size()):
+			mesh.set_instance_transform(i,transforms[i])
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=mesh
+		group.visibility_range_end=215
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		add_child(group)
+	foliage_groups.clear()
 
 func _bounds(node: Node3D) -> AABB:
 	var combined := AABB()

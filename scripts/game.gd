@@ -1,5 +1,6 @@
 extends Node3D
 
+var probe:ReflectionProbe
 var world: HarborWorld
 var car: DriveVehicle
 var hud: DriveHud
@@ -76,14 +77,27 @@ func _setup_world() -> void:
 	env.glow_intensity = 0.23
 	env.ssr_enabled = false
 	env.fog_enabled = true
-	env.fog_density = 0.00038
+	env.fog_density = 0.00063
+	env.fog_sky_affect=0.18
+	env.tonemap_exposure=0.93
+	env.tonemap_white=4.2
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 95.0
+	sun.directional_shadow_max_distance = 82.0
+	sun.shadow_blur=1.28
+	sun.light_angular_distance=0.42
 	add_child(sun)
 	world = HarborWorld.new()
 	add_child(world)
 	world.build()
+	probe=ReflectionProbe.new()
+	probe.size=Vector3(105,34,105)
+	probe.max_distance=98.0
+	probe.cull_mask=1
+	probe.intensity=0.74
+	probe.position=Vector3(-3.2,2,-72)
+	probe.update_mode=ReflectionProbe.UPDATE_ONCE
+	add_child(probe)
 
 func _spawn_car() -> void:
 	if car:
@@ -95,6 +109,8 @@ func _spawn_car() -> void:
 	add_child(car)
 	var saved: Dictionary = tune.get(spec.id, {})
 	car.setup(spec, saved)
+	for part in car.find_children("*","VisualInstance3D",true,false):
+		part.layers=2
 	car.global_position = Vector3(-3.2,0.65,-72.0)
 	car.rotation = Vector3.ZERO
 
@@ -157,7 +173,9 @@ func _physics_process(dt: float) -> void:
 		_reset_car()
 
 func _process(dt: float) -> void:
-	time_of_day = fmod(time_of_day + dt * 0.015, 24.0)
+	if probe.position.distance_to(car.position)>39:
+		probe.position=car.position+Vector3.UP*2
+	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	_apply_day()
 	_camera(dt)
 	if car and hud:
@@ -204,9 +222,9 @@ func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5
 	sun.rotation_degrees = Vector3(-maxf(5.0, sin(ang)*67.0), 35.0, 0)
 	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
-	sun.light_energy = 0.15 + day * 1.52
-	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe0ba")
-	env.ambient_light_energy = 0.13 + day * 0.40
+	sun.light_energy = 0.15 + day * 1.33
+	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe6cd")
+	env.ambient_light_energy = 0.16 + day * 0.44
 	var is_day:=day>0.30
 	if is_day!=last_day:
 		env.sky=day_sky if is_day else night_sky

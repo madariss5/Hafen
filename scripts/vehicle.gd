@@ -215,26 +215,62 @@ func _node_bounds(node: Node3D) -> AABB:
 		result=result.merge(b)
 	return result
 
+var rear_leds:Array[StandardMaterial3D]=[]
+var front_leds:Array[StandardMaterial3D]=[]
+
+func _bind_lenses()->void:
+	for child in model.find_children("*","MeshInstance3D",true,false):
+		var mi:=child as MeshInstance3D
+		if not mi.mesh:
+			continue
+		for i in range(mi.mesh.get_surface_count()):
+			var mat:=mi.get_active_material(i) as StandardMaterial3D
+			if not mat:
+				continue
+			var key:=mat.resource_name.to_lower()
+			if "brakelight" in key or "headlight" in key:
+				var lens:=mat.duplicate() as StandardMaterial3D
+				lens.emission_enabled=true
+				if "brakelight" in key:
+					lens.emission=Color("ff1606")
+					rear_leds.append(lens)
+				else:
+					lens.emission=Color("d9efff")
+					front_leds.append(lens)
+				mi.set_surface_override_material(i,lens)
+	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
+
 func _build_lights() -> void:
 	var rear := body_bounds.position.z
 	var front := body_bounds.end.z
 	var side := body_bounds.size.x*0.34
 	blink_l = _lamp(Vector3(side,0.65,rear-0.012),Color("ff9a1f"))
 	blink_r = _lamp(Vector3(-side,0.65,rear-0.012),Color("ff9a1f"))
+	if premium:
+		_bind_lenses()
 	for sign_x in [-1,1]:
+		if not rear_leds.is_empty():
+			break
 		var light:=_lamp(Vector3(sign_x*side*0.85,body_bounds.size.y*0.47,rear-0.014),Color("e1110e"))
-		light.scale=Vector3(body_bounds.size.x*0.79,0.68,0.55)
+		light.scale=Vector3(body_bounds.size.x*0.72,0.47,0.55)
+		var bezel:=_lamp(light.position+Vector3.BACK*0.015,Color("270f14"))
+		bezel.scale=Vector3(light.scale.x+0.28,1.32,0.42)
+		var strip:=_lamp(light.position+Vector3.UP*0.036,Color("ff3731"))
+		strip.scale=Vector3(light.scale.x,0.13,0.51)
+		tails.append(strip)
 		tails.append(light)
 	var plate:=Label3D.new()
 	plate.text="HH • %04d"%(1000+absi(str(spec.id).hash())%8999)
 	plate.rotation.y=PI
-	plate.position=Vector3(0,body_bounds.size.y*0.33,rear-0.026)
+	plate.position=Vector3(0,body_bounds.size.y*0.36,rear-0.026)
 	plate.font_size=42
-	plate.pixel_size=0.00185
+	plate.pixel_size=0.00214
 	plate.outline_size=0
 	plate.modulate=Color("111820")
 	var base:=_lamp(plate.position+Vector3.BACK*0.012,Color("d4dbdf"))
 	base.scale=Vector3(2.42,1.63,0.38)
+	var band:=_lamp(plate.position+Vector3(0.237,0,0.001),Color("133775"))
+	band.scale=Vector3(0.22,1.60,0.11)
 	add_child(plate)
 	skid=AudioStreamPlayer.new()
 	skid.stream=AudioBank.stream("skid")
@@ -384,10 +420,11 @@ func _paint_recursive(node: Node, paint: Color) -> void:
 				if is_paint:
 					var mat := src.duplicate() as StandardMaterial3D
 					mat.albedo_color=paint
-					mat.metallic=0.62
+					mat.metallic=0.48
 					mat.roughness=0.26
 					mat.clearcoat_enabled=true
-					mat.clearcoat=0.9
+					mat.clearcoat=0.92
+					mat.clearcoat_roughness=0.14
 					mi.set_surface_override_material(i,mat)
 	for child in node.get_children():
 		_paint_recursive(child,paint)
@@ -450,6 +487,10 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 	return mi
 
 func _update_lights() -> void:
+	for lens in rear_leds:
+		lens.emission_energy_multiplier=5.5 if brake_in>0.04 or handbrake else (1.95 if lights_on else 0.79)
+	for lens in front_leds:
+		lens.emission_energy_multiplier=5.8 if lights_on else 0.58
 	for lamp in tails:
 		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=4.0 if brake_in>0.04 or handbrake else (1.1 if lights_on else 0.28)
 	var blink := Time.get_ticks_msec() % 800 < 400

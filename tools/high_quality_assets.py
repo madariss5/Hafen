@@ -58,11 +58,22 @@ def create_car():
             if tex:
                 logo_images.add(doc["textures"][tex["index"]]["source"])
             pbr["baseColorFactor"] = [0.2,0.2,0.2,1.0]
-        if m.get("name") == "Glass":
+        name=m.get("name","")
+        if name.startswith("Paint"):
+            m.pop("normalTexture",None)
+            m.pop("occlusionTexture",None)
+            pbr=m.setdefault("pbrMetallicRoughness",{})
+            pbr.update(roughnessFactor=0.235,metallicFactor=0.48)
+            if name=="Paint 1 Carmine":
+                pbr["baseColorFactor"]=[0.35,0.012,0.008,1]
+            m.setdefault("extensions",{})["KHR_materials_clearcoat"]={"clearcoatFactor":0.95,"clearcoatRoughnessFactor":0.13}
+        if name=="Signallight":
+            m["emissiveFactor"]=[0,0,0]
+        if name=="Glass":
             m.get("extensions",{}).pop("KHR_materials_transmission",None)
             m["alphaMode"] = "BLEND"
             pbr=m.setdefault("pbrMetallicRoughness",{})
-            pbr["baseColorFactor"]=[0.35,0.48,0.55,0.24]
+            pbr["baseColorFactor"]=[0.061,0.105,0.15,0.51]
             pbr["roughnessFactor"]=0.08
     def chunk(kind, payload):
         return struct.pack(">I",len(payload))+kind+payload+struct.pack(">I",zlib.crc32(kind+payload)&0xffffffff)

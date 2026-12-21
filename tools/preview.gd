@@ -5,7 +5,7 @@ func _initialize()->void:
 func _capture()->void:
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
-	root.msaa_3d=Viewport.MSAA_DISABLED
+	root.msaa_3d=Viewport.MSAA_2X
 	game.chase.far=210.0
 	game.sun.directional_shadow_max_distance=45.0
 	for mode in ["menu","road","tuner"]:
@@ -13,11 +13,16 @@ func _capture()->void:
 			game._start(false)
 		elif mode=="tuner":
 			game._select_car(15)
-		for i in range(2):
+		for i in range(5):
 			await process_frame
 		await RenderingServer.frame_post_draw
 		var shot:=root.get_texture().get_image()
-		shot.resize(720,360,Image.INTERPOLATE_LANCZOS)
+		shot.resize(960,480,Image.INTERPOLATE_LANCZOS)
 		print("Saving ",mode)
-		shot.save_jpg("/tmp/"+mode+".jpg",0.82)
+		shot.save_jpg("/tmp/"+mode+".jpg",0.90)
+	game.queue_free()
+	await process_frame
+	await process_frame
+	AudioBank.loops.clear()
+	Pbr._cache.clear()
 	quit()

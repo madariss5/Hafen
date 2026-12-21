@@ -16,6 +16,8 @@ jobs:
         run: |
           python3 tools/high_quality_assets.py
           python3 tools/city_pack.py
+          python3 -c "import PIL" || python3 -m pip install Pillow
+          python3 tools/foliage.py
       - name: Install Android SDK directly
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -51,7 +53,7 @@ jobs:
           timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED' /tmp/godot-smoke.log; then exit 1; fi
           grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
-          if command -v xvfb-run && timeout 245 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x360 --path . --script res://tools/preview.gd; then echo "Preview complete"; fi
+          if command -v xvfb-run && timeout 245 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x480 --path . --script res://tools/preview.gd; then echo "Preview complete"; fi
             for shot in menu road tuner; do
               test -s "/tmp/$shot.jpg" || continue
               base64 -w 3000 "/tmp/$shot.jpg" | sed "s/^/FRAME-$shot /"
