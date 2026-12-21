@@ -329,6 +329,13 @@ func _build_lights() -> void:
 	plate.text="HH • %04d"%(1000+absi(str(spec.id).hash())%8999)
 	plate.rotation.y=PI
 	plate.position=Vector3(0,body_bounds.size.y*0.36,rear-0.026)
+	if spec.has("coach"):
+		plate.position=Vector3(0,0.555,rear-0.077)
+		var mount:=_lamp(plate.position+Vector3.BACK*0.043,Color("111820"))
+		mount.scale=Vector3(2.62,1.98,1.7)
+		for edge in [-1,1]:
+			var screw:=_lamp(plate.position+Vector3(0.196*edge,0,-0.002),Color("2a3339"))
+			screw.scale=Vector3(0.035,0.092,0.05)
 	plate.font_size=42
 	plate.pixel_size=0.00214
 	plate.outline_size=0

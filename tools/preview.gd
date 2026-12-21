@@ -30,6 +30,8 @@ func _capture()->void:
 		shot.resize(960,480,Image.INTERPOLATE_LANCZOS)
 		print("Saving ",mode)
 		shot.save_jpg("/tmp/"+mode+".jpg",0.90)
+	game.probe.queue_free()
+	await process_frame
 	game.queue_free()
 	await process_frame
 	await process_frame
