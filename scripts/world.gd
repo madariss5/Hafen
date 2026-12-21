@@ -21,12 +21,12 @@ const ROAD_HALF := 6.5
 
 func build() -> void:
 	rng.seed = 783
-	asphalt = Pbr.material("asphalt", Color("c5c7ca"))
+	asphalt = Pbr.material("asphalt", Color("92989f"))
 	concrete = Pbr.material("concrete", Color("c4bcb0"))
 	brick = Pbr.material("brick", Color("c6ada0"))
 	roof = Pbr.material("roof", Color("737578"))
 	metal = Pbr.material("metal", Color("8d9297"))
-	grass = Pbr.material("grass", Color("c4cdb0"))
+	grass = Pbr.material("grass", Color("89ae7c"))
 	glass = _mat("416479", 0.15, 0.3)
 	paint = _mat("ded8c4", 0.79)
 	dark = _mat("30363b", 0.86)
@@ -162,7 +162,7 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 				_building(c,w,d,stories,profile)
 			for offset in [Vector3(-16,0,-13),Vector3(16,0,13)]:
 				_lamp(c+offset)
-			for offset in [Vector3(-14,0,15),Vector3(14,0,-15)]:
+			for offset in [Vector3(-14,0,15),Vector3(14,0,-15),Vector3(-15.8,0,1),Vector3(15.8,0,-1)]:
 				if not is_park:
 					_tree(c+offset)
 	# Zebra markings and stop lines only at intersections, not under buildings.
@@ -190,14 +190,46 @@ func _connector(a: float,b: float) -> void:
 		_lamp(c+Vector3(0,0,8.5))
 		_lamp(c+Vector3(0,0,-8.5))
 
+		for side in [-1,1]:
+			var edge:=c+Vector3(0,0,side*8.15)
+			_box(edge,Vector3(48,0.12,3.3),concrete)
+			_box(edge+Vector3(0,0.09,-side*1.52),Vector3(48,0.08,0.19),paint)
+			for k in [-16,-6,6,16]:
+				_tree(edge+Vector3(k,0,side*2.15))
+			for k in range(-22,24,4):
+				_box(edge+Vector3(k,0.4,side*4.5),Vector3(0.13,0.84,0.13),metal)
+			_box(edge+Vector3(0,0.71,side*4.5),Vector3(48,0.28,0.12),metal)
+			if i in [0,2]:
+				_building(c+Vector3(0,0,side*32),29,22,3,3)
+			else:
+				for k in [-12,0,12]:
+					_tree(c+Vector3(k,0,side*23))
+		if i in [0,3]:
+			var frame:=c+Vector3(0,5.9,0)
+			for side in [-1,1]:
+				_box(c+Vector3(0,3,side*7.1),Vector3(0.24,6,0.24),metal)
+			_box(frame,Vector3(0.32,0.28,14.4),metal)
+			for side in [-1,1]:
+				var sign_pos:=frame+Vector3(0,0,side*3.1)
+				_box(sign_pos,Vector3(0.37,1.52,5.9),_mat("13547c",0.48))
+				var label:=Label3D.new()
+				label.text="↑  Zentrum" if signf(c.x)==-side else ("↑  Westkai" if side<0 else "↑  Ostkai")
+				label.font_size=64
+				label.pixel_size=0.012
+				label.outline_size=0
+				label.rotation.y=-side*PI/2
+				label.position=sign_pos+Vector3(-side*0.2,0,0)
+				add_child(label)
+
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
 func _street_model(c:Vector3,w:float,d:float)->bool:
-	var index:=absi(int(c.x/24)*7+int(c.z/24)*13+int(c.x*c.z/576))%BLOCKS.size()
+	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),BLOCKS.size())
 	var packed:=load("res://assets/district/"+str(BLOCKS[index])+".glb") as PackedScene
 	if not packed:
 		return false
 	var node:=packed.instantiate() as Node3D
 	add_child(node)
+	node.rotation.y=signf(-c.x)*PI/2 if absf(c.x)<30 else (PI if c.z>0 else 0.0)
 	var b:=_bounds(node)
 	if minf(b.size.x,b.size.z)<0.01:
 		node.free()
@@ -279,12 +311,12 @@ func _tree(p: Vector3) -> void:
 	if bounds.size.y < 0.01:
 		node.queue_free()
 		return
-	var s := rng.randf_range(4.5,7.0)/bounds.size.y
+	var s := rng.randf_range(6.7,10.5)/bounds.size.y
 	node.scale = Vector3.ONE*s
 	node.position = p-Vector3(0,bounds.position.y*s-0.18,0)
 	node.rotation.y = rng.randf_range(0,TAU)
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).visibility_range_end=135
+		(mesh as MeshInstance3D).visibility_range_end=200
 
 func _bounds(node: Node3D) -> AABB:
 	var combined := AABB()

@@ -21,6 +21,8 @@ var gas := 0.0
 var brake := 0.0
 var steer := 0.0
 var root: Control
+var rpm:=0.0
+var current_ratio:=1
 var speed := 0.0
 var info := ""
 var gear := "D"
@@ -30,8 +32,8 @@ var touches := {}
 var positions := {}
 var font := ThemeDB.fallback_font
 var muted := Color("bdc9ce")
-var accent := Color("85e1cf")
-var background := Color("15212bea")
+var accent := Color("ffbd61")
+var background := Color("08121dce")
 
 func _ready() -> void:
 	root=Control.new()
@@ -86,7 +88,7 @@ func _drag(id:int,p:Vector2)->void:
 		var center:=_areas()[0].get_center()
 		var old:Vector2=positions[id]
 		if old.distance_to(center)>22 and p.distance_to(center)>22:
-			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-PI,PI)
+			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-2.28,2.28)
 	positions[id]=p
 
 func _press(id: int,p: Vector2) -> void:
@@ -139,10 +141,10 @@ func _process(dt: float) -> void:
 	var areas := _areas()
 	hand=touches.values().has(12)
 	if not touches.values().has(0):
-		steering_angle=move_toward(steering_angle,0,dt*6.8)
+		steering_angle=move_toward(steering_angle,0,dt*8.2)
 	var g := 0.0
 	var b := 0.0
-	var st := steering_angle/PI if wheel_mode else 0.0
+	var st := clampf(steering_angle/2.28,-1,1) if wheel_mode else 0.0
 	if controls_enabled:
 		for id in touches:
 			var role: int=touches[id]
@@ -153,9 +155,9 @@ func _process(dt: float) -> void:
 				if buttons:
 					st=signf(st) if absf(st)>0.08 else 0.0
 			elif role==1:
-				b=maxf(b,clampf((r.end.y-p.y)/r.size.y+0.12,0.12,1))
+				b=maxf(b,clampf((r.end.y-p.y)/(r.size.y*0.92),0,1))
 			elif role==2:
-				g=maxf(g,clampf((r.end.y-p.y)/r.size.y+0.12,0.12,1))
+				g=maxf(g,clampf((r.end.y-p.y)/(r.size.y*0.92),0,1))
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 			g=1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -216,6 +218,10 @@ func _map()->void:
 func _draw_hud() -> void:
 	if menu_open:
 		return
+	if not controls_enabled:
+		_panel(_areas()[5],background)
+		_center(_areas()[5],"FERTIG",16)
+		return
 	_map()
 	var s:=root.size
 	var areas:=_areas()
@@ -225,7 +231,10 @@ func _draw_hud() -> void:
 	_panel(r,background,17)
 	_text(r.position+Vector2(18,54),"%03d" % roundi(speed),43)
 	_text(r.position+Vector2(116,34),"km/h",16,muted)
-	_text(r.position+Vector2(119,57),gear,21,accent)
+	_text(r.position+Vector2(119,57),("D%d"%current_ratio if gear=="D" else gear),21,accent)
+	for j in range(24):
+		var tint:=Color("fc6044") if j>19 else accent
+		root.draw_rect(Rect2(r.position+Vector2(12+j*7.8,66),Vector2(6,4)),tint if rpm>j*290 else Color("506173"))
 	for i in range(areas.size()):
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
@@ -256,10 +265,11 @@ func _draw_hud() -> void:
 			_center(Rect2(a.end-Vector2(42,a.size.y),Vector2(42,a.size.y)),"›",30)
 		elif i in [1,2]:
 			var amount:=gas if i==2 else brake
-			var bar:=Rect2(a.position+Vector2(10,12),Vector2(6,a.size.y-25))
-			root.draw_rect(bar,Color("74828a"))
-			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),accent)
-			_center(a,"GAS" if i==2 else "STOP",19)
+			var bar:=Rect2(a.position+Vector2(8,9),Vector2(a.size.x-16,a.size.y-18))
+			for n in range(12):
+				root.draw_rect(Rect2(bar.position+Vector2(3,n*bar.size.y/12),Vector2(bar.size.x-6,3)),Color("92a6b45e"))
+			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff513baa") if i==1 else Color("efa22caa"))
+			_center(a,"GAS" if i==2 else "BREMSE",15)
 		else:
 			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Tasten" if wheel_mode else ("Slider" if buttons else "Rad"),gear][i-3],15 if i<7 or i==9 else 27)
 

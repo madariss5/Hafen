@@ -34,7 +34,7 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 			tune[k] = saved[k]
 	mass = float(spec.mass)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, 0.35, 0.1)
+	center_of_mass = Vector3(0, 0.12, 0.04)
 	_load_model()
 	_build_collision()
 	_build_wheels()
@@ -51,24 +51,52 @@ func apply_tune() -> void:
 	for w in wheel_nodes:
 		w.suspension_travel = susp
 		w.wheel_friction_slip = 2.5 + float(tune.suspension) * 0.22
-		w.suspension_stiffness = 28.0 + float(tune.suspension) * 4.0
+		w.suspension_stiffness = 43.0 + float(tune.suspension) * 4.0
 	set_meta("power", float(spec.power) * engine_mul)
 	_fit_spoiler()
 	_update_rims()
 
+var gear_index:=0
+var rpm:=850.0
+var shift_time:=0.0
+var load_level:=0.0
+var tails:Array[MeshInstance3D]=[]
+var skid:AudioStreamPlayer
+const RATIOS:=[3.56,2.24,1.56,1.19,0.94,0.76]
+
 func drive(dt: float) -> void:
-	var power := float(get_meta("power", spec.power))
-	var spd := linear_velocity.length()
-	steering = move_toward(steering, steer_in * 0.56 / (1.0 + spd * spd * 0.0048), dt * (2.9 if absf(steer_in)<0.02 else 1.85))
-	if reverse and throttle_in>0.0 and brake_in<0.05:
-		engine_force = -throttle_in * power * 0.45
-		brake = 0.0
-	else:
-		engine_force = throttle_in * power * clampf(1.0 - spd / 75.0, 0.0, 1.0)
-		brake = brake_in * float(spec.brake) * (1.0 + 0.1 * int(tune.brakes))
+	var spd:=linear_velocity.length()
+	var speed:=absf(linear_velocity.dot(global_basis.z))
+	var aim:=0.59/(1+speed*speed*0.009)*steer_in*(0.68+0.32*absf(steer_in))
+	steering=move_toward(steering,aim,dt*(2.45 if absf(aim)<absf(steering) else 1.65))
+	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
+	shift_time=maxf(0,shift_time-dt)
+	var axle:=speed*104.0
+	if reverse or speed<1:
+		gear_index=0
+	elif shift_time<=0:
+		var old:=gear_index
+		var engine:=axle*float(RATIOS[gear_index])
+		if engine>3300+3200*load_level and gear_index<5:
+			gear_index+=1
+		elif engine<1380+1040*load_level and gear_index>0:
+			gear_index-=1
+		if old!=gear_index:
+			shift_time=0.23
+	var ratio:=float(RATIOS[gear_index])
+	rpm=lerpf(rpm,clampf(maxf(850+load_level*1570,axle*ratio),850,6900),1-exp(-dt*12))
+	var force:=minf(float(get_meta("power"))*2.35,mass*9.3)
+	var push:=force*load_level*pow(ratio/3.56,0.83)*(0.26 if shift_time>0.08 else 1.0)
+	if reverse:
+		push*=-0.52*clampf((11-speed)/2,0,1)
+	engine_force=0.0 if handbrake or brake_in>0.04 else push*0.25
+	brake=brake_in*float(spec.brake)*(1.0+0.1*int(tune.brakes))*1.45
 	if handbrake:
-		brake = float(spec.brake) * 1.6
-		engine_force = 0.0
+		brake=float(spec.brake)*1.75
+	if spd>0.15:
+		apply_central_force(-linear_velocity.normalized()*(mass*0.13+0.42*spd*spd+mass*0.37*(1-load_level)))
+	if global_basis.y.y>0.6:
+		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
 	_update_lights()
 	_update_audio()
 
@@ -127,10 +155,10 @@ func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	wheel.suspension_travel = 0.20
 	wheel.suspension_stiffness = 32.0
 	wheel.suspension_max_force = mass*9.81
-	wheel.damping_compression = 1.6
-	wheel.damping_relaxation = 2.3
+	wheel.damping_compression = 3.6
+	wheel.damping_relaxation = 5.2
 	wheel.wheel_friction_slip = 2.7
-	wheel.wheel_roll_influence = 0.15
+	wheel.wheel_roll_influence = 0.065
 	add_child(wheel)
 	wheel_nodes.append(wheel)
 	return wheel
@@ -193,6 +221,26 @@ func _build_lights() -> void:
 	var side := body_bounds.size.x*0.34
 	blink_l = _lamp(Vector3(side,0.65,rear-0.012),Color("ff9a1f"))
 	blink_r = _lamp(Vector3(-side,0.65,rear-0.012),Color("ff9a1f"))
+	for sign_x in [-1,1]:
+		var light:=_lamp(Vector3(sign_x*side*0.85,body_bounds.size.y*0.47,rear-0.014),Color("e1110e"))
+		light.scale=Vector3(body_bounds.size.x*0.79,0.68,0.55)
+		tails.append(light)
+	var plate:=Label3D.new()
+	plate.text="HH • %04d"%(1000+absi(str(spec.id).hash())%8999)
+	plate.rotation.y=PI
+	plate.position=Vector3(0,body_bounds.size.y*0.33,rear-0.026)
+	plate.font_size=42
+	plate.pixel_size=0.00185
+	plate.outline_size=0
+	plate.modulate=Color("111820")
+	var base:=_lamp(plate.position+Vector3.BACK*0.012,Color("d4dbdf"))
+	base.scale=Vector3(2.42,1.63,0.38)
+	add_child(plate)
+	skid=AudioStreamPlayer.new()
+	skid.stream=AudioBank.stream("skid")
+	skid.volume_db=-70
+	add_child(skid)
+	skid.play()
 	head_l = SpotLight3D.new()
 	head_r = SpotLight3D.new()
 	for pair in [[head_l,side],[head_r,-side]]:
@@ -402,6 +450,8 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 	return mi
 
 func _update_lights() -> void:
+	for lamp in tails:
+		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=4.0 if brake_in>0.04 or handbrake else (1.1 if lights_on else 0.28)
 	var blink := Time.get_ticks_msec() % 800 < 400
 	_set_blink(blink_l, signal_dir < 0 and blink)
 	_set_blink(blink_r, signal_dir > 0 and blink)
@@ -410,6 +460,7 @@ func _update_lights() -> void:
 	head_r.light_energy = energy
 
 func _set_blink(mesh: MeshInstance3D, on: bool) -> void:
+	mesh.visible=on
 	var mat := mesh.material_override as StandardMaterial3D
 	mat.emission_energy_multiplier = 3.2 if on else 0.15
 
@@ -417,22 +468,21 @@ func _update_audio() -> void:
 	if motor == null:
 		return
 	var spd := linear_velocity.length()
-	var gear := clampi(int(spd/12.0),0,5)
-	var rpm := 0.79+0.19*throttle_in+spd*0.105/(1.0+gear*0.65)
-	rev=lerpf(rev,clampf(rpm,0.72,2.52),0.11)
+	var level:=clampf((rpm-850)/1160,0,5)
+	var pitch:=float({"diesel":0.76,"v8":0.87,"v6":0.95,"i4t":1.12}.get(spec.sound,1.04))
+	rev=pitch*(0.83+level*0.44)
 	motor.pitch_scale=rev
-	motor.volume_db=-22.0+throttle_in*3.0
-	var level:=clampf((rev-0.79)*3.1,0,5)
+	motor.volume_db=-32.0+load_level*6.0
+	var gain:=(0.32+load_level*0.44+level*0.025)*(0.57 if shift_time>0.09 else 1.0)
 	for i in range(layers.size()):
 		var weight:=maxf(0,1.0-absf(level-i))
-		layers[i].pitch_scale=clampf(1.0+(level-i)*0.125,0.8,1.2)
-		layers[i].volume_db=linear_to_db(maxf(0.0001,sqrt(weight)*(0.55+throttle_in*0.34)))
-	if not motor.playing:
-		motor.play()
-	road_sound.pitch_scale=clampf(0.7+spd*0.024,0.7,1.8)
-	road_sound.volume_db=lerpf(-60,-11,clampf(spd/20,0,1))
-	if not road_sound.playing:
-		road_sound.play()
+		layers[i].pitch_scale=pitch*clampf(1.0+(level-i)*0.17,0.8,1.2)
+		layers[i].volume_db=linear_to_db(maxf(0.0001,sqrt(weight)*gain))
+	var strain:=maxf(absf(linear_velocity.dot(global_basis.x))*0.32,absf(angular_velocity.y)*spd/13.0)
+	skid.volume_db=linear_to_db(maxf(0.0002,clampf(strain-0.61,0,1)*0.38))
+	skid.pitch_scale=0.88+minf(spd,40)*0.009
+	road_sound.pitch_scale=clampf(0.64+spd*0.019,0.7,1.6)
+	road_sound.volume_db=lerpf(-56,-19,clampf(spd/30,0,1))
 
 func _aabb(node: Node) -> AABB:
 	var boxes: Array[AABB] = []

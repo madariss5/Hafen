@@ -8,7 +8,10 @@ var sun: DirectionalLight3D
 var env: Environment
 var car_index := 0
 var view := 0
-var time_of_day := 9.5
+var time_of_day := 16.3
+var stats:Label
+var sliders:Dictionary={}
+var follow_angle:=0.0
 var tune := {}
 var traffic: Array[Node3D] = []
 var park_hold := 0.0
@@ -72,7 +75,7 @@ func _setup_world() -> void:
 	env.glow_intensity = 0.23
 	env.ssr_enabled = false
 	env.fog_enabled = true
-	env.fog_density = 0.00065
+	env.fog_density = 0.00038
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 95.0
@@ -83,6 +86,8 @@ func _setup_world() -> void:
 
 func _spawn_car() -> void:
 	if car:
+		car.collision_layer=0
+		car.collision_mask=0
 		car.queue_free()
 	var spec: Dictionary = Catalog.CARS[car_index]
 	car = DriveVehicle.new()
@@ -158,6 +163,8 @@ func _process(dt: float) -> void:
 		var kmh := car.linear_velocity.length() * 3.6
 		var spot: Vector3 = world.park_spots[park_index]
 		var dist := car.global_position.distance_to(spot)
+		hud.rpm=car.rpm
+		hud.current_ratio=car.gear_index+1
 		hud.signal_dir=car.signal_dir
 		hud.map_pos=car.position
 		hud.heading=car.rotation.y
@@ -169,30 +176,36 @@ func _process(dt: float) -> void:
 func _camera(dt: float) -> void:
 	if car == null:
 		return
-	if hud.menu_open:
+	if hud.menu_open or garage_open:
 		chase.current=true
-		orbit+=dt*0.16
-		chase.global_position=car.to_global(Vector3(5.1*sin(orbit+0.9),1.52,5.1*cos(orbit+0.9)))
-		chase.look_at(car.global_position+Vector3.UP*0.76)
-		chase.h_offset=-0.85
+		orbit+=dt*0.13
+		var distance:=maxf(6.7,car.body_bounds.size.z*1.48)
+		chase.fov=35
+		var angle:=car.rotation.y+0.93+sin(orbit)*0.46
+		chase.global_position=car.position+Vector3(sin(angle)*distance,distance*0.235,cos(angle)*distance)
+		chase.look_at(car.position+Vector3.UP*car.body_bounds.size.y*0.52)
+		chase.h_offset=-distance*(0.255 if garage_open else 0.213)
 		return
 	chase.h_offset=0
 	car.cockpit.current = view == 2
 	chase.current = view != 2
 	if view == 2:
 		return
-	var back := Vector3(0, 2.7, -6.8) if view == 0 else Vector3(0, 5.2, -10.0)
-	var target := car.to_global(back)
-	chase.global_position = chase.global_position.lerp(target, 1.0 - exp(-dt * 6.0))
-	chase.look_at(car.to_global(Vector3(0,0.85,1.25)),Vector3.UP)
+	var speed:=car.linear_velocity.length()
+	chase.fov=lerpf(chase.fov,52+minf(speed*0.36,13),1-exp(-dt*5))
+	follow_angle=lerp_angle(follow_angle,car.rotation.y,1-exp(-dt*8))
+	var forward:=Vector3(sin(follow_angle),0,cos(follow_angle))
+	var distance:=maxf(5.8,car.body_bounds.size.z*1.26)
+	chase.global_position=car.position+Vector3.UP*(2.15 if view==0 else 4.7)-forward*distance*(1.0 if view==0 else 1.6)
+	chase.look_at(car.position+Vector3.UP*0.85+forward*1.65,Vector3.UP)
 
 func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5
 	sun.rotation_degrees = Vector3(-maxf(5.0, sin(ang)*67.0), 35.0, 0)
 	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
-	sun.light_energy = 0.15 + day * 1.15
-	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("fff4e4")
-	env.ambient_light_energy = 0.18 + day * 0.57
+	sun.light_energy = 0.15 + day * 1.52
+	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe0ba")
+	env.ambient_light_energy = 0.13 + day * 0.40
 	var is_day:=day>0.30
 	if is_day!=last_day:
 		env.sky=day_sky if is_day else night_sky
@@ -233,14 +246,23 @@ func _reset_car() -> void:
 func _toggle_garage() -> void:
 	garage_open = not garage_open
 	garage_panel.visible = garage_open
+	if garage_open:
+		_refresh()
+	else:
+		chase.fov=52
+		follow_angle=car.rotation.y
 	hud.controls_enabled = not garage_open
 
 func _setup_garage() -> void:
 	garage_panel = Panel.new()
 	garage_panel.visible = false
 	garage_panel.custom_minimum_size = Vector2(520, 420)
-	garage_panel.position = Vector2((hud.root.size.x-520)*0.5,96)
-	garage_panel.size = Vector2(520,510)
+	garage_panel.position = Vector2(28,48)
+	garage_panel.size = Vector2(520,550)
+	var frame:=StyleBoxFlat.new()
+	frame.bg_color=Color("08131df5")
+	frame.set_corner_radius_all(14)
+	garage_panel.add_theme_stylebox_override("panel",frame)
 	hud.root.add_child(garage_panel)
 	var box := VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -249,7 +271,7 @@ func _setup_garage() -> void:
 	box.offset_right = -16
 	garage_panel.add_child(box)
 	var title := Label.new()
-	title.text = "Garage  ·  alle Wagen frei  ·  Geld unbegrenzt"
+	title.text = "WERKSTATT     /     Fahrzeug & Abstimmung"
 	box.add_child(title)
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(480, 135)
@@ -258,6 +280,7 @@ func _setup_garage() -> void:
 	list.item_selected.connect(func(i):
 		car_index = i
 		_spawn_car()
+		_refresh()
 	)
 	box.add_child(list)
 	for pair in [["Motor", "engine"], ["Bremsen", "brakes"], ["Fahrwerk", "suspension"], ["Turbo", "turbo"], ["Spoiler", "spoiler"], ["Felgen", "rim"]]:
@@ -272,6 +295,7 @@ func _setup_garage() -> void:
 		slider.step = 1
 		slider.custom_minimum_size = Vector2(280, 28)
 		var key: String = pair[1]
+		sliders[key]=slider
 		slider.value_changed.connect(func(v):
 			if car == null:
 				return
@@ -329,10 +353,12 @@ func _show_home()->void:
 	hud.controls_enabled=false
 	garage_panel.hide()
 	garage_open=false
-	selected_label.text=str(car.spec.name)
+	_refresh()
 
 func _start(parking:bool)->void:
 	home.hide()
+	follow_angle=car.rotation.y
+	chase.fov=52
 	hud.menu_open=false
 	hud.controls_enabled=true
 	hud.parking_mode=parking
@@ -342,7 +368,7 @@ func _start(parking:bool)->void:
 func _select_car(delta_index:int)->void:
 	car_index=posmod(car_index+delta_index,Catalog.CARS.size())
 	_spawn_car()
-	selected_label.text=str(car.spec.name)
+	_refresh()
 
 func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false)->Button:
 	var b:=Button.new()
@@ -351,8 +377,8 @@ func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false
 	b.add_theme_font_size_override("font_size",21)
 	for state in ["normal","hover","pressed","focus"]:
 		var style:=StyleBoxFlat.new()
-		style.set_corner_radius_all(11)
-		style.bg_color=Color("82ebce") if primary else Color("273947")
+		style.set_corner_radius_all(7)
+		style.bg_color=Color("ffb74c") if primary else Color("20303ef2")
 		if state=="pressed":
 			style.bg_color=style.bg_color.lightened(0.18)
 		b.add_theme_stylebox_override(state,style)
@@ -362,42 +388,65 @@ func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false
 	parent.add_child(b)
 	return b
 
+func _refresh()->void:
+	selected_label.text=str(car.spec.name)
+	stats.text="%02d / %02d      %s     •     %d kg"%[car_index+1,Catalog.CARS.size(),str(car.spec.sound).to_upper(),int(car.mass)]
+	for key in sliders:
+		sliders[key].set_value_no_signal(car.tune.get(key,0))
+
+func _caption(parent:Control,caption:String,pt:int,tint:Color)->Label:
+	var label:=Label.new()
+	label.text=caption
+	label.add_theme_font_size_override("font_size",pt)
+	label.add_theme_color_override("font_color",tint)
+	label.clip_text=true
+	parent.add_child(label)
+	return label
+
 func _build_home()->void:
 	home=Panel.new()
 	hud.root.add_child(home)
-	home.position=Vector2(30,40)
-	home.size=Vector2(382,552)
+	home.size=Vector2(428,hud.root.size.y)
 	var panel:=StyleBoxFlat.new()
-	panel.bg_color=Color("0c1924ee")
-	panel.set_corner_radius_all(22)
+	panel.bg_color=Color("08131df5")
+	panel.border_width_right=2
+	panel.border_color=Color("ffffff25")
 	home.add_theme_stylebox_override("panel",panel)
 	var column:=VBoxContainer.new()
 	home.add_child(column)
-	column.position=Vector2(26,28)
-	column.size=Vector2(330,490)
-	column.add_theme_constant_override("separation",14)
-	var title:=Label.new()
-	title.text="HAFENKURVE"
-	title.add_theme_font_size_override("font_size",39)
-	title.add_theme_color_override("font_color",Color("92ecd7"))
-	column.add_child(title)
-	selected_label=Label.new()
-	selected_label.add_theme_font_size_override("font_size",23)
-	column.add_child(selected_label)
+	column.position=Vector2(38,40)
+	column.size=Vector2(352,540)
+	column.add_theme_constant_override("separation",12)
+	_caption(column,"H A F E N K U R V E     /     01",16,Color("ffbd61"))
+	_caption(column,"Nordhafen",44,Color.WHITE)
+	var rule:=HSeparator.new()
+	column.add_child(rule)
+	selected_label=_caption(column,"",26,Color.WHITE)
+	stats=_caption(column,"",17,Color("a7bdcd"))
 	var row:=HBoxContainer.new()
 	column.add_child(row)
 	for side in [-1,1]:
 		var arrow:=_menu_button(row,"‹  Zurück" if side<0 else "Weiter  ›",_select_car.bind(side))
 		arrow.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	_menu_button(column,"Freie Fahrt",_start.bind(false),true)
+	_menu_button(column,"Freie Fahrt starten   ›",_start.bind(false),true)
 	_menu_button(column,"Parktraining",_start.bind(true))
-	_menu_button(column,"Garage",func():
+	_menu_button(column,"Werkstatt",func():
 		_start(false)
 		_toggle_garage()
 	)
-	var sound:=_menu_button(column,"Ton ausschalten",func(): pass)
+	var options:=HBoxContainer.new()
+	column.add_child(options)
+	var sound:=_menu_button(options,"Ton an",func(): pass)
+	sound.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	sound.pressed.connect(func():
 		var muted:=not AudioServer.is_bus_mute(0)
 		AudioServer.set_bus_mute(0,muted)
-		sound.text="Ton einschalten" if muted else "Ton ausschalten"
+		sound.text="Ton aus" if muted else "Ton an"
+	)
+	var light:=_menu_button(options,"Abend",func(): pass)
+	light.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	light.pressed.connect(func():
+		time_of_day=21.0 if light.text=="Abend" else (10.0 if light.text=="Nacht" else 16.3)
+		light.text="Nacht" if time_of_day==21 else ("Morgen" if time_of_day==10 else "Abend")
+		car.lights_on=time_of_day==21
 	)

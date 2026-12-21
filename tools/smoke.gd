@@ -30,7 +30,16 @@ func _run() -> void:
 	if not game.hud.menu_open or game.car.layers.size()!=6:
 		_fail("title screen or RPM sample bank missing")
 		return
+	game._select_car(15)
+	if game.car.spec.id!="district14":
+		_fail("vehicle selection")
+		return
+	await physics_frame
+	game._select_car(-15)
+	await physics_frame
 	game._start(true)
+	game._toggle_garage()
+	game._toggle_garage()
 	game.hud._press(1,game.hud._areas()[0].get_center()+Vector2.UP*96)
 	game.hud._drag(1,game.hud._areas()[0].get_center()+Vector2.RIGHT*96)
 	game.hud._press(2,game.hud._areas()[2].get_center())
@@ -65,6 +74,10 @@ func _run() -> void:
 	var moved: float=game.car.global_position.distance_to(initial)
 	if moved<0.7:
 		_fail("vehicle did not drive")
+		return
+	print("ROAD TEST rpm=",game.car.rpm," gear=",game.car.gear_index+1," kmh=",game.car.linear_velocity.length()*3.6)
+	if game.car.rpm<1000 or game.car.global_basis.y.y<0.92:
+		_fail("powertrain / stability")
 		return
 	print("HAFEN SMOKE OK movement=",moved," wheels=",game.car.wheel_nodes.size())
 	quit(0)

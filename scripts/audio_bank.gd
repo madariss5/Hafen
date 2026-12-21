@@ -22,7 +22,10 @@ static func stream(kind: String) -> AudioStreamWAV:
 		var phase:=TAU*hz*t+0.08*sin(TAU*2*t)
 		low=lerpf(low,rng.randf_range(-1,1),0.22)
 		var sample:=low*0.7
-		if kind!="road":
+		if kind=="skid":
+			var squeal:=TAU*925*t+3.1*sin(TAU*11*t)+0.4*low
+			sample=(sin(squeal)*0.32+sin(1.5*squeal)*0.16+low*0.68)*(0.77+0.22*sin(TAU*7*t))
+		elif kind!="road":
 			var pulse:=sin(phase)+0.4*sin(2*phase+0.7)+0.26*sin(3*phase)+0.17*sin(5*phase)+0.12*sin(7*phase)
 			sample=tanh((pulse+0.24*sin(phase*0.5)+low*0.21)*(0.86+0.12*sin(phase*0.25)))*0.72
 		pcm.encode_s16(i*2,int(sample*32000))
