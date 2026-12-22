@@ -484,10 +484,8 @@ func _process(_dt:float)->void:
 		return
 	if wheel_rigs.is_empty():
 		return
-	_capture_wheel_poses()
-	var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 	for i in range(wheel_rigs.size()):
-		wheel_rigs[i].transform=wheel_from[i].interpolate_with(wheel_to[i],fraction)
+		wheel_rigs[i].transform=wheel_to[i]
 		if i<brake_frames.size():
 			var rig:=wheel_rigs[i]
 			var axle:=rig.basis.x.normalized()
