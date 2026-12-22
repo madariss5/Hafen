@@ -158,3 +158,5 @@ jobs:
 # Rebuild: await asynchronous showroom switch in smoke tests
 
 # Rebuild: deferred parked vehicles 360eb5c
+
+# Rebuild: synchronize fleet and atlas tests 6ca424c
