@@ -406,8 +406,14 @@ func _apply_day() -> void:
 		car.lights_on = true
 
 func _traffic(dt: float) -> void:
+	world.tick_signals(dt)
 	for node in traffic:
-		var t := float(node.get_meta("t")) + dt * 11.0
+		var previous:=float(node.get_meta("t"))
+		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
+		var target_speed:=0.0 if world.traffic_must_stop(node.position,direction_now) else 11.0
+		var current_speed:=move_toward(float(node.get_meta("signal_speed",11.0)),target_speed,dt*(12.0 if target_speed==0.0 else 3.0))
+		node.set_meta("signal_speed",current_speed)
+		var t := previous + dt * current_speed
 		node.set_meta("t", t)
 		var lane := int(node.get_meta("lane"))
 		if node.has_meta("atlas_route"):
