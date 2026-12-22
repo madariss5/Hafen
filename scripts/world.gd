@@ -518,7 +518,9 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
 	node.position=c-Vector3(b.get_center().x,b.position.y,b.get_center().z)*factor+Vector3.UP*0.18
 	var size:=b.size*factor
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).visibility_range_end=210.0 if safe_mode else 420.0
+		var detail:=mesh as MeshInstance3D
+		detail.visibility_range_end=0.0
+		detail.lod_bias=2.0
 	return {"node":node,"size":size}
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
