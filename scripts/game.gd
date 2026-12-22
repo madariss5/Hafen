@@ -280,7 +280,7 @@ func _process(dt: float) -> void:
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	sky_timer+=dt
-	if sky_timer>=0.25 or not safe_mode:
+	if sky_timer>=0.25:
 		sky_timer=0
 		_apply_day()
 	_camera(dt)
