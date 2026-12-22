@@ -112,6 +112,36 @@ static func _spoke(parent:Node3D,angle:float,x:float,r0:float,r1:float,wide:floa
 		rows.append([c+tangent*w+Vector3.RIGHT*depth,c-tangent*w+Vector3.RIGHT*depth,c-tangent*w-Vector3.RIGHT*0.012,c+tangent*w-Vector3.RIGHT*0.012])
 	loft(parent,rows,mat,"Forged spoke",true)
 
+# Merge identical-material wheel surfaces in local wheel coordinates.
+static func _batch_wheel(root:Node3D)->void:
+	var groups:Dictionary={}
+	for child in root.get_children():
+		var part:=child as MeshInstance3D
+		if part==null or part.mesh==null or part.mesh.get_surface_count()!=1:
+			continue
+		var mat:=part.material_override
+		if mat==null:
+			continue
+		if not groups.has(mat):
+			groups[mat]=[]
+		groups[mat].append(part)
+	for mat in groups:
+		var parts:Array=groups[mat]
+		if parts.size()<2:
+			continue
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for part in parts:
+			st.append_from(part.mesh,0,part.transform)
+		var merged:=MeshInstance3D.new()
+		merged.name="BatchedWheelSurface"
+		merged.mesh=st.commit()
+		merged.material_override=mat
+		root.add_child(merged)
+		for part in parts:
+			root.remove_child(part)
+			part.queue_free()
+
 static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,finish:int,side:float)->Node3D:
 	var root:=Node3D.new()
 	root.name="AftermarketWheel"
@@ -174,6 +204,7 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 		var radial:=Vector3(0,cos(a+0.28),sin(a+0.28))*0.004
 		_quad(slot_mesh,point+tangent+radial,point+tangent-radial,point-tangent-radial,point-tangent+radial)
 	_add_mesh(root,slot_mesh,black,"Machined brake slots")
+	_batch_wheel(root)
 	return root
 
 static func brake_caliper(parent:Node3D,radius:float,width:float,side:float,color:int,diameter:int)->Node3D:
