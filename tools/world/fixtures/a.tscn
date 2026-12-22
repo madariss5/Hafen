@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_contact"]
+size = Vector3(200, 1, 200)
+
+[node name="TestTile" type="Node3D"]
+
+[node name="Collider" type="StaticBody3D" parent="."]
+
+[node name="Ground" type="CollisionShape3D" parent="Collider"]
+position = Vector3(0, -0.5, 0)
+shape = SubResource("BoxShape3D_contact")
