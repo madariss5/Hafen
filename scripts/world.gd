@@ -830,7 +830,9 @@ func _parked_tick(anchor:Vector3,dt:float)->bool:
 		parked_pending.pop_front()
 		if status==ResourceLoader.THREAD_LOAD_LOADED:
 			var packed:=ResourceLoader.load_threaded_get(record.path) as PackedScene
-			if packed:
+			if packed and anchor.distance_squared_to(record.center)>160.0*160.0:
+				parked_pending.append(record)
+			elif packed:
 				print("HAFEN_PARKED_INSTANTIATE ",record.path)
 				_place_parked(packed,record.center,record.slot)
 				print("HAFEN_PARKED_READY ",record.path)
