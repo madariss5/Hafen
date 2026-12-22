@@ -343,27 +343,22 @@ func _build_wheels() -> void:
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
 				var wheel := _new_wheel(center,radius,i<2)
-				if spec.get("real",false):
-					# Visible tires must not inherit the VehicleWheel3D reflection/scaling.
-					var rig := Node3D.new()
-					rig.name = names[i]+"VisualPivot"
-					add_child(rig)
-					rig.position=center
-					visual.reparent(rig,false)
-					visual.transform=Transform3D(relative.basis,Vector3.ZERO)
-					wheel_visuals.append(visual)
-					wheel_rigs.append(rig)
-					wheel_centers.append(center)
-					wheel_radii.append(radius)
-					var wb:=_node_bounds(visual)
-					wheel_widths.append(clampf(wb.size.x*relative.basis.x.length(),0.18,0.38))
-					wheel_from.append(rig.transform)
-					wheel_to.append(rig.transform)
-				else:
-					var correction := atan2(relative.basis.x.z,relative.basis.x.x)
-					visual.reparent(wheel,false)
-					visual.transform = Transform3D(Basis(Vector3.UP,correction)*relative.basis,Vector3.ZERO)
+				# Visible tires must not inherit the VehicleWheel3D reflection/scaling.
+				var rig := Node3D.new()
+				rig.name = names[i]+"VisualPivot"
+				add_child(rig)
+				rig.position=center
+				visual.reparent(rig,false)
+				visual.transform=Transform3D(relative.basis,Vector3.ZERO)
 				wheel_visuals.append(visual)
+				wheel_rigs.append(rig)
+				wheel_centers.append(center)
+				wheel_radii.append(radius)
+				var wb:=_node_bounds(visual)
+				wheel_widths.append(clampf(wb.size.x*relative.basis.x.length(),0.18,0.38))
+				wheel_from.append(rig.transform)
+				wheel_to.append(rig.transform)
+
 			return
 	var hx := clampf(body_bounds.size.x*0.40,0.45,1.4)
 	var radius := clampf(body_bounds.size.y*0.22,0.27,0.50)
@@ -399,7 +394,13 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 		var forward:=axle.cross(Vector3.UP).normalized()
 		if forward.length_squared()>0.9:
 			basis=Basis(forward,camber*signf(wheel_centers[index].x))*basis
-	return Transform3D(basis,raw.origin)
+	var origin:=raw.origin
+	if index>=0 and index<wheel_centers.size():
+		var center:=wheel_centers[index]
+		origin.x=center.x
+		origin.z=center.z
+		origin.y=clampf(origin.y,center.y-0.20,center.y+0.20)
+	return Transform3D(basis,origin)
 
 func reset_wheel_visuals()->void:
 	visual_physics_frame=-1
