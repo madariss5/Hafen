@@ -117,10 +117,10 @@ func _setup_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 82.0
-	sun.directional_shadow_blend_splits=true
+	sun.directional_shadow_blend_splits=not safe_mode
 	sun.shadow_normal_bias=1.1
 	sun.shadow_opacity=0.87
-	sun.shadow_blur=1.28
+	sun.shadow_blur=1.0 if safe_mode else 1.28
 	sun.light_angular_distance=0.42
 	add_child(sun)
 	world = HarborWorld.new()
@@ -640,7 +640,7 @@ func _leave_showroom()->void:
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	garage_stage.hide()
-	env.fog_enabled=true
+	env.fog_enabled=not safe_mode
 	world.show()
 	for npc in traffic:
 		npc.show()
@@ -866,7 +866,7 @@ func _start(parking:bool)->void:
 					if last_day:
 						env.sky=day_sky
 					break
-		sun.directional_shadow_max_distance=82
+		sun.directional_shadow_max_distance=58 if safe_mode else 82
 		await get_tree().process_frame
 		label.text="Nordhafen · Renderer …"
 		print("HAFEN_LOAD renderer")
