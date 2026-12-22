@@ -172,3 +172,5 @@ jobs:
 # Build trigger: tuning mesh cache and streaming optimizations 3157ce1
 
 # Retry after workshop aero part geometry fix
+
+# Build trigger: 720 degree steering and wheel interpolation ef7cfda
