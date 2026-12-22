@@ -78,6 +78,14 @@ jobs:
           godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          # Validate the combined-world loader without requiring the proprietary editor or downloaded map art.
+          python3 -m unittest discover -s tools/world -p 'test_*.py'
+          timeout 90 godot --headless --path . --script res://tools/world/stream_smoke.gd 2>&1 | tee /tmp/world-stream.log
+          if grep -E 'SCRIPT ERROR|Parse Error|WORLD STREAM FAILED' /tmp/world-stream.log; then exit 1; fi
+          grep -q 'WORLD STREAM ALL OK' /tmp/world-stream.log
+          timeout 90 godot --headless --path . --script res://tools/world/integration_smoke.gd 2>&1 | tee /tmp/world-integration.log
+          if grep -E 'SCRIPT ERROR|Parse Error|WORLD INTEGRATION FAILED' /tmp/world-integration.log; then exit 1; fi
+          grep -q 'WORLD INTEGRATION ALL OK' /tmp/world-integration.log
           timeout 90 godot --headless --path . --script res://tools/traffic_slope_smoke.gd 2>&1 | tee /tmp/traffic-slope.log
           if grep -E 'SCRIPT ERROR|TRAFFIC SLOPE FAILED|Parse Error' /tmp/traffic-slope.log; then exit 1; fi
           grep -q 'TRAFFIC SLOPE ALL OK' /tmp/traffic-slope.log
