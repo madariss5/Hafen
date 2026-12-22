@@ -705,7 +705,8 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float,height_limit:flo
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
 		var detail:=mesh as MeshInstance3D
 		detail.visibility_range_end=0.0
-		detail.lod_bias=2.0
+		detail.lod_bias=0.85 if safe_mode else 2.0
+		detail.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 	return {"node":node,"size":size}
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
