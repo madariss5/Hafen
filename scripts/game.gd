@@ -1,6 +1,8 @@
 extends Node3D
 
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
+const StagedLoad = preload("res://scripts/staged_load.gd")
+var car_switching:=false
 
 var probe:ReflectionProbe
 var world: HarborWorld
@@ -156,22 +158,20 @@ func _setup_world() -> void:
 	probe.update_mode=ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
 
-func _spawn_car() -> void:
+func _spawn_car(prepared:PackedScene=null) -> void:
 	if car:
 		car.collision_layer=0
 		car.collision_mask=0
-		if safe_mode:
-			# Remove the previous model before importing another high-detail mesh.
-			remove_child(car)
-			car.free()
-			car=null
-		else:
-			car.queue_free()
+		car.freeze=true
+		car.hide()
+		# Let the engine retire rendering resources at the end of the frame.
+		car.queue_free()
+
 	var spec: Dictionary = Catalog.CARS[car_index]
 	car = DriveVehicle.new()
 	add_child(car)
 	var saved: Dictionary = tune.get(spec.id, {})
-	car.setup(spec, saved)
+	car.setup(spec, saved, prepared)
 	for part in car.find_children("*","VisualInstance3D",true,false):
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
@@ -230,7 +230,11 @@ func _spawn_traffic(stream:=false) -> void:
 			continue
 		var node:=Node3D.new()
 		add_child(node)
-		var mesh:Node3D=load(path).instantiate()
+		var packed:=world.city_scene(path)
+		if packed==null:
+			node.queue_free()
+			continue
+		var mesh:Node3D=packed.instantiate()
 		node.add_child(mesh)
 		# Moving traffic does not contribute to baked global illumination.
 		for child in mesh.find_children("*","MeshInstance3D",true,false):
@@ -745,7 +749,7 @@ func _leave_showroom()->void:
 	_reset_look()
 
 func _open_garage()->void:
-	if loading_world or garage_open or relocating:
+	if loading_world or garage_open or relocating or car_switching:
 		return
 	_enter_showroom()
 	garage_open=true
@@ -762,6 +766,8 @@ func _open_garage()->void:
 	_camera(0.0)
 
 func _close_garage(to_home:bool)->void:
+	if car_switching:
+		return
 	if not to_home and not world_built:
 		_start(false)
 		return
@@ -875,7 +881,7 @@ func _save() -> void:
 			dir.rename("hafen_tune.json.tmp","hafen_tune.json")
 
 func _show_home()->void:
-	if relocating:
+	if relocating or car_switching:
 		return
 	if garage_open:
 		_close_garage(true)
@@ -893,7 +899,7 @@ func _show_home()->void:
 	_refresh()
 
 func _start(parking:bool)->void:
-	if loading_world or relocating:
+	if loading_world or relocating or car_switching:
 		return
 	if imported!=null and parking and world.park_spots.is_empty():
 		_notify_world_error("Dieses Kartenpaket enthält noch keine geprüften Parkplätze.")
@@ -956,7 +962,9 @@ func _start(parking:bool)->void:
 		for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
 			if ResourceLoader.exists(path):
 				var panorama:=PanoramaSkyMaterial.new()
-				panorama.panorama=load(path) as Texture2D
+				panorama.panorama=await StagedLoad.resource(get_tree(),path,"Texture2D") as Texture2D
+				if panorama.panorama==null:
+					continue
 				day_sky=Sky.new()
 				day_sky.radiance_size=Sky.RADIANCE_SIZE_128
 				day_sky.sky_material=panorama
@@ -984,11 +992,51 @@ func _start(parking:bool)->void:
 	print("HAFEN_GAMEPLAY_ENTER fps=",Engine.max_fps)
 
 func _select_car(delta_index:int)->void:
-	if loading_world:
+	if loading_world or car_switching or relocating:
 		return
-	car_index=posmod(car_index+delta_index,Catalog.CARS.size())
-	_spawn_car()
+	var next_index:=posmod(car_index+delta_index,Catalog.CARS.size())
+	if not safe_mode:
+		car_index=next_index
+		_spawn_car()
+		_refresh()
+		return
+	car_switching=true
+	var spec:Dictionary=Catalog.CARS[next_index]
+	# Keep the current car alive until the replacement was loaded. The
+	# overlay blocks repeated taps and exposes the actual progress phase.
+	var panel:=Panel.new()
+	hud.root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("08131df0")
+	panel.add_theme_stylebox_override("panel",style)
+	var label:=Label.new()
+	panel.add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.text=str(spec.name)+" wird geladen …"
+	label.add_theme_font_size_override("font_size",28)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("HAFEN_CAR_LOAD ",spec.id)
+	var packed:=await StagedLoad.resource(get_tree(),spec.path,"PackedScene") as PackedScene
+	if packed==null:
+		panel.queue_free()
+		car_switching=false
+		_notify_world_error("Fahrzeug konnte nicht geladen werden: "+str(spec.name))
+		return
+	label.text="Fahrzeug vorbereiten …"
+	await get_tree().process_frame
+	car_index=next_index
+	_spawn_car(packed)
+	await get_tree().process_frame
 	_refresh()
+	panel.queue_free()
+	car_switching=false
+	print("HAFEN_CAR_READY ",spec.id)
+
 
 func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false)->Button:
 	var b:=Button.new()
