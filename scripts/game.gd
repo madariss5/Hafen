@@ -48,6 +48,8 @@ var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user
 var world_built:=false
 var loading_world:=false
 var sky_timer:=0.0
+var sample_start_ms:=0
+var sample_frames:=0
 var camera_anchor:=Vector3.ZERO
 var camera_speed_filtered:=0.0
 var nav_timer:=0.0
@@ -61,9 +63,10 @@ var last_safe_pose:=Transform3D.IDENTITY
 
 func _ready() -> void:
 	print("HAFEN_START safe=",safe_mode," renderer=",RenderingServer.get_current_rendering_method())
-	Engine.max_fps = 30 if safe_mode else 60
-	if DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	_set_frame_budget(60)
+	if safe_mode:
+		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale=1.0
 	AudioBank.ensure()
 	_load_save()
 	_setup_world()
@@ -79,6 +82,16 @@ func _ready() -> void:
 	if not pack_notice.is_empty():
 		_notify_world_error.call_deferred(pack_notice)
 
+# Retain a paced 60 Hz showroom; driving always requests up to 120 Hz.
+# The operating system/thermal policy can still choose a lower display mode.
+func _set_frame_budget(target:int)->void:
+	Engine.max_fps=target
+	sample_start_ms=Time.get_ticks_msec()
+	sample_frames=0
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if safe_mode or target==120 else DisplayServer.VSYNC_ENABLED)
+		print("HAFEN_FRAME_BUDGET target=",target," refresh=",DisplayServer.screen_get_refresh_rate()," vsync=",DisplayServer.window_get_vsync_mode()," viewport=",get_viewport().get_visible_rect().size," window=",DisplayServer.window_get_size())
+
 func _setup_world() -> void:
 	var holder := WorldEnvironment.new()
 	env = Environment.new()
@@ -86,7 +99,8 @@ func _setup_world() -> void:
 	add_child(holder)
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky.radiance_size=Sky.RADIANCE_SIZE_128
+	sky.radiance_size=Sky.RADIANCE_SIZE_64 if safe_mode else Sky.RADIANCE_SIZE_128
+	sky.process_mode=Sky.PROCESS_MODE_INCREMENTAL if safe_mode else Sky.PROCESS_MODE_AUTOMATIC
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color=Color("427eae")
 	sky_mat.sky_horizon_color=Color("b8c8d7")
@@ -101,7 +115,8 @@ func _setup_world() -> void:
 			day_sky.sky_material=panorama
 			break
 	night_sky=Sky.new()
-	night_sky.radiance_size=Sky.RADIANCE_SIZE_128
+	night_sky.radiance_size=Sky.RADIANCE_SIZE_64 if safe_mode else Sky.RADIANCE_SIZE_128
+	night_sky.process_mode=Sky.PROCESS_MODE_INCREMENTAL if safe_mode else Sky.PROCESS_MODE_AUTOMATIC
 	var night:=ProceduralSkyMaterial.new()
 	night.sky_top_color=Color("081a32")
 	night.sky_horizon_color=Color("334253")
@@ -147,6 +162,10 @@ func _setup_world() -> void:
 		world_built=true
 	if safe_mode:
 		sun.directional_shadow_max_distance=58
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_blend_splits=false
+		sun.light_angular_distance=0.0
+		sun.sky_mode=DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		return
 	probe=ReflectionProbe.new()
 	probe.size=Vector3(105,34,105)
@@ -172,6 +191,8 @@ func _spawn_car(prepared:PackedScene=null) -> void:
 	add_child(car)
 	var saved: Dictionary = tune.get(spec.id, {})
 	car.setup(spec, saved, prepared)
+	if safe_mode:
+		car.cockpit.far=1050.0
 	for part in car.find_children("*","VisualInstance3D",true,false):
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
@@ -184,7 +205,7 @@ func _setup_camera() -> void:
 	chase = Camera3D.new()
 	chase.fov = 54
 	chase.near=0.08
-	chase.far = 1450
+	chase.far = 1050.0 if safe_mode else 1450.0
 	chase.current = true
 	add_child(chase)
 	chase.global_position = car.to_global(Vector3(0,1.85,-4.7))
@@ -240,6 +261,9 @@ func _spawn_traffic(stream:=false) -> void:
 		for child in mesh.find_children("*","MeshInstance3D",true,false):
 			var visual:=child as MeshInstance3D
 			visual.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+			if safe_mode:
+				visual.lod_bias=0.65
+				visual.visibility_range_end=155.0
 		var box:=world._bounds(mesh)
 		if box.size.x>box.size.z:
 			mesh.rotation.y+=PI/2
@@ -309,6 +333,21 @@ func _physics_process(dt: float) -> void:
 		_reset_car()
 
 func _process(dt: float) -> void:
+	if loading_world or car_switching:
+		sample_start_ms=Time.get_ticks_msec()
+		sample_frames=0
+	elif OS.has_feature("android"):
+		sample_frames+=1
+		var now:=Time.get_ticks_msec()
+		var elapsed:=now-sample_start_ms
+		if elapsed>=5000:
+			print("HAFEN_RENDER scene=", "garage" if showroom_active else "drive",
+				" fps=",roundi(1000.0*sample_frames/elapsed)," target=",Engine.max_fps,
+				" hz=",DisplayServer.screen_get_refresh_rate(),
+				" draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				" primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+			sample_frames=0
+			sample_start_ms=now
 	if showroom_active:
 		_camera(dt)
 		return
@@ -322,7 +361,7 @@ func _process(dt: float) -> void:
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	sky_timer+=dt
-	if sky_timer>=0.25 or not safe_mode:
+	if sky_timer>=0.75 or not safe_mode:
 		sky_timer=0
 		_apply_day()
 	_camera(dt)
@@ -388,7 +427,7 @@ func _camera(dt: float) -> void:
 		chase.global_position=at+direction*radius
 		chase.look_at(at,Vector3.UP)
 		return
-	chase.far=1450.0
+	chase.far=1050.0 if safe_mode else 1450.0
 	if hud.menu_open:
 		chase.current=true
 		orbit+=dt*0.13
@@ -711,9 +750,7 @@ func _enter_showroom()->void:
 	stream_waiting=false
 	showroom_active=true
 	if safe_mode:
-		Engine.max_fps=30
-		if DisplayServer.get_name()!="headless":
-			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+		_set_frame_budget(60)
 	world.hide()
 	if safe_mode:
 		env.fog_enabled=false
@@ -731,9 +768,7 @@ func _leave_showroom()->void:
 	if not showroom_active:
 		return
 	showroom_active=false
-	Engine.max_fps=120
-	if DisplayServer.get_name()!="headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_set_frame_budget(120)
 	garage_stage.hide()
 	env.fog_enabled=true
 	world.show()
@@ -744,7 +779,7 @@ func _leave_showroom()->void:
 		probe.show()
 	car.leave_showcase(garage_return_pose)
 	env.ambient_light_color=Color("cadbec")
-	chase.far=1450.0
+	chase.far=1050.0 if safe_mode else 1450.0
 	chase.h_offset=0
 	_reset_look()
 
@@ -966,12 +1001,13 @@ func _start(parking:bool)->void:
 				if panorama.panorama==null:
 					continue
 				day_sky=Sky.new()
-				day_sky.radiance_size=Sky.RADIANCE_SIZE_128
+				day_sky.radiance_size=Sky.RADIANCE_SIZE_64 if safe_mode else Sky.RADIANCE_SIZE_128
+				day_sky.process_mode=Sky.PROCESS_MODE_INCREMENTAL if safe_mode else Sky.PROCESS_MODE_AUTOMATIC
 				day_sky.sky_material=panorama
 				if last_day:
 					env.sky=day_sky
 				break
-		sun.directional_shadow_max_distance=82
+		sun.directional_shadow_max_distance=58.0 if safe_mode else 82.0
 		await get_tree().process_frame
 		garage_panel.surface_available=world_built and not world.street_choices().is_empty()
 		chase.cull_mask=old_mask

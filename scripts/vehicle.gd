@@ -58,6 +58,7 @@ static var geometry_checked:=false
 var geometry:Dictionary={}
 var scan_geometry:=true
 var wheel_lift:=0.0
+const STOCK_CLEARANCE:=0.045
 
 func setup(car_spec: Dictionary, saved: Dictionary, prepared:PackedScene=null, bake_geometry:=false) -> void:
 	spec = car_spec
@@ -210,7 +211,9 @@ func drive(dt: float) -> void:
 	# steering lock at motorway speed. Low-speed input range stays unchanged.
 	var low_lock:=0.59+0.075*int(tune.steer_lock)
 	var lateral_limit:=9.4*surface_grip*(1.0+0.07*int(tune.tires))
-	var speed_lock:=atan(wheelbase*lateral_limit/maxf(speed*speed,0.1))
+	# Sliding sideways must not unlock parking-speed steering.
+	var planar_sq:=linear_velocity.x*linear_velocity.x+linear_velocity.z*linear_velocity.z
+	var speed_lock:=atan(wheelbase*lateral_limit/maxf(planar_sq,0.1))
 	var aim:=minf(low_lock,speed_lock)*steer_in*(0.68+0.32*absf(steer_in))
 	steering=move_toward(steering,aim,dt*(3.25 if absf(aim)<absf(steering) else 1.65))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
@@ -253,7 +256,7 @@ func drive(dt: float) -> void:
 	var count:=0
 	for w in wheel_nodes:
 		if w.use_as_traction and w.is_in_contact():
-			spinning+=absf(w.get_rpm())*TAU*(w.wheel_radius-0.035)/60.0
+			spinning+=absf(w.get_rpm())*TAU*w.wheel_radius/60.0
 			count+=1
 	var reference:=spinning/float(maxi(1,count))
 	var target_slip:=maxf(0.0,(reference-speed)/maxf(4.0,speed)) if count>0 else 0.0
@@ -298,12 +301,14 @@ func drive(dt: float) -> void:
 	_update_audio()
 
 func _build_collision() -> void:
+	set_collision_mask_value(2,true)
+	continuous_cd=true
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	var size := body_bounds.size
-	box.size = Vector3(maxf(size.x*0.83,0.8),maxf(size.y*0.62,0.55),maxf(size.z*0.92,1.9))
+	box.size = Vector3(maxf(size.x*0.91,0.8),maxf(size.y*0.62,0.55),maxf(size.z*0.95,1.9))
 	shape.shape = box
-	shape.position = Vector3(0,box.size.y*0.5+0.29,0)
+	shape.position = Vector3(0,box.size.y*0.5+0.22,0)
 	add_child(shape)
 
 func _load_model(prepared:PackedScene=null) -> void:
@@ -349,10 +354,10 @@ func _load_model(prepared:PackedScene=null) -> void:
 func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	var wheel := VehicleWheel3D.new()
 	# Subtract static spring compression from the mount. Raising the mount lowers the chassis.
-	wheel.position = center+Vector3.UP*(0.24-9.81/(4.0*(43.0+4.0*int(tune.suspension)))-0.012)
+	wheel.position = center+Vector3.UP*(0.24-9.81/(4.0*(43.0+4.0*int(tune.suspension)))-STOCK_CLEARANCE)
 	wheel.use_as_traction = true
 	wheel.use_as_steering = front
-	wheel.wheel_radius = radius + 0.035
+	wheel.wheel_radius = radius
 	wheel.wheel_rest_length = 0.24
 	wheel.suspension_travel = 0.20
 	wheel.suspension_stiffness = 32.0
@@ -462,6 +467,10 @@ func _build_wheels() -> void:
 func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 	var raw:=wheel.transform
 	var axle:=raw.basis.x.normalized()
+	# The wheel's local +X always points to the same chassis side. A
+	# reflected physics basis must not turn a left wheel inside out.
+	if axle.x<0.0:
+		axle=-axle
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
 		return Transform3D(Basis.IDENTITY,raw.origin)
@@ -477,7 +486,13 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 		var center:=wheel_centers[index]
 		origin.x=center.x
 		origin.z=center.z
-		origin.y=clampf(origin.y,center.y-0.20,center.y+0.20)
+		if wheel.is_in_contact():
+			var hit:=to_local(wheel.get_contact_point())
+			var normal:=global_basis.inverse()*wheel.get_contact_normal()
+			if normal.y>0.65:
+				origin.y=hit.y+wheel_radii[index]/normal.y
+		var travel:=wheel.suspension_travel
+		origin.y=clampf(origin.y,center.y-travel,center.y+travel)
 	return Transform3D(basis,origin)
 
 func reset_wheel_visuals()->void:
@@ -558,7 +573,7 @@ func enter_showcase(floor_at:Vector3)->void:
 func _set_showcase_pose()->void:
 	if not showcase:
 		return
-	var height:=0.055+float(performance.get("rest",0.24))-0.24
+	var height:=STOCK_CLEARANCE+float(performance.get("rest",0.24))-0.24
 	global_transform=Transform3D(Basis.IDENTITY,showcase_floor+Vector3.UP*height)
 	for i in range(wheel_rigs.size()):
 		var center:=wheel_centers[i]
@@ -595,7 +610,7 @@ func _style_real_model()->void:
 		if not mesh.mesh:
 			continue
 		# Only the player model receives this close-up LOD bias.
-		mesh.lod_bias=8.0
+		mesh.lod_bias=2.0 if OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args() else 8.0
 		for i in range(mesh.mesh.get_surface_count()):
 			var src:=mesh.get_active_material(i) as StandardMaterial3D
 			if not src:
@@ -973,6 +988,8 @@ func _build_headlight_projectors(side:float,front:float)->void:
 		lamp.spot_range = 42.0
 		lamp.spot_angle = 33.0
 		lamp.light_energy = 0.0
+		lamp.visible=false
+		lamp.shadow_enabled=false
 		lamp.light_color = Color("fff1dc")
 		add_child(lamp)
 
@@ -1260,6 +1277,8 @@ func _update_lights() -> void:
 		lens.emission=lamp_color
 	head_l.light_color=lamp_color
 	head_r.light_color=lamp_color
+	head_l.visible=lights_on
+	head_r.visible=lights_on
 	head_l.light_energy = energy
 	head_r.light_energy = energy
 

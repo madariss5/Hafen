@@ -187,6 +187,8 @@ func _terrain(stream:=false) -> void:
 			var instance := MeshInstance3D.new()
 			instance.mesh = mesh
 			instance.material_override = ground_material
+			if safe_mode:
+				instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(instance)
 			var body := StaticBody3D.new()
 			body.set_meta("tire_grip",0.64)
@@ -207,6 +209,7 @@ func _water() -> void:
 	material.shader = preload("res://shaders/harbor_water.gdshader")
 	surface.material_override = material
 	surface.position = Vector3(0, -0.75, 520)
+	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(surface)
 
 func _mat(hex: String, rough: float, metallic: float = 0.0) -> StandardMaterial3D:
@@ -229,6 +232,38 @@ func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> vo
 	var basis := Basis(Vector3.UP, yaw).scaled_local(size)
 	groups[key].append(Transform3D(basis, p))
 
+# One static body per grid cell. Collision shapes are shared, independent of
+# visual LODs. Layer 2 blocks the chassis without pulling the chase camera
+# into the car each time a thin pole passes between it and the player.
+const PROP_LAYER:=2
+var prop_cells:Dictionary={}
+var prop_shapes:Dictionary={}
+
+func _obstacle(p:Vector3,size:Vector3,yaw:=0.0,round_post:=false)->void:
+	var cell:=Vector2i(floori(p.x/32.0),floori(p.z/32.0))
+	if not prop_cells.has(cell):
+		var body:=StaticBody3D.new()
+		body.position=Vector3(cell.x*32.0,0,cell.y*32.0)
+		body.collision_layer=PROP_LAYER
+		body.collision_mask=0
+		add_child(body)
+		prop_cells[cell]=body
+	var owner_body:StaticBody3D=prop_cells[cell]
+	var key:=[size,round_post]
+	if not prop_shapes.has(key):
+		if round_post:
+			var cylinder:=CylinderShape3D.new()
+			cylinder.radius=size.x*0.5
+			cylinder.height=size.y
+			prop_shapes[key]=cylinder
+		else:
+			var box:=BoxShape3D.new()
+			box.size=size
+			prop_shapes[key]=box
+	var id:=owner_body.create_shape_owner(owner_body)
+	owner_body.shape_owner_set_transform(id,Transform3D(Basis(Vector3.UP,yaw),p-owner_body.position))
+	owner_body.shape_owner_add_shape(id,prop_shapes[key])
+
 func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	_box(p, size, material)
 	var body := StaticBody3D.new()
@@ -248,25 +283,31 @@ func _flush(stream:=false) -> void:
 	var cube:=BoxMesh.new()
 	for key in groups:
 		var transforms: Array = groups[key]
-		var instance := MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = cube
-		mm.instance_count = transforms.size()
-		for i in range(transforms.size()):
-			mm.set_instance_transform(i, transforms[i])
-		instance.multimesh = mm
-		instance.material_override = key[1]
-		# Thin asphalt slabs cannot cast meaningful shadows onto the road.
-		if key[1]==asphalt:
-			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Flat surface markings do not need to be rendered into shadow maps.
+		var material:Material=key[1]
+		var instance:GeometryInstance3D
+		if safe_mode and material is StandardMaterial3D and material.uv1_world_triplanar:
+			var baked:=MeshInstance3D.new()
+			baked.mesh=Pbr.box_uv_mesh(transforms)
+			baked.material_override=Pbr.planar_material(material)
+			instance=baked
+		else:
+			var batch:=MultiMeshInstance3D.new()
+			var mm:=MultiMesh.new()
+			mm.transform_format=MultiMesh.TRANSFORM_3D
+			mm.mesh=cube
+			mm.instance_count=transforms.size()
+			for i in range(transforms.size()):
+				mm.set_instance_transform(i,transforms[i])
+			batch.multimesh=mm
+			batch.material_override=material
+			instance=batch
+		# Roads, tiny trim and thin flat markings don't need shadow passes.
 		var casts_shadow:=false
 		for transform in transforms:
-			if transform.basis.y.length()>0.04:
+			if transform.basis.y.length()>(0.65 if safe_mode else 0.04):
 				casts_shadow=true
 				break
-		if not casts_shadow:
+		if material==asphalt or not casts_shadow:
 			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 		count+=1
@@ -405,6 +446,7 @@ func _public_square(c:Vector3,market:bool)->void:
 			_tree(garden)
 			# Benches face the public paths rather than the road.
 			var seat:=c+Vector3(x*4.0,0.66,z*8.6)
+			_obstacle(seat+Vector3.UP*0.015,Vector3(0.55,0.99,2.4))
 			_box(seat,Vector3(0.52,0.10,2.4),timber)
 			_box(seat+Vector3(x*0.24,0.29,0),Vector3(0.09,0.44,2.4),timber)
 			for leg in [-1,1]:
@@ -420,6 +462,7 @@ func _public_square(c:Vector3,market:bool)->void:
 		_solid(c+Vector3.UP*0.64,Vector3(1.15,0.92,1.15),stone)
 		_box(c+Vector3.UP*1.17,Vector3(1.65,0.18,1.65),concrete)
 		var post:=c+Vector3(0,1.45,-14.5)
+		_obstacle(post-Vector3.UP*0.63,Vector3(0.10,1.28,0.10))
 		_box(post-Vector3.UP*0.63,Vector3(0.09,1.28,0.09),metal)
 		_box(post,Vector3(3.2,0.55,0.13),dark)
 		_sign(post+Vector3(0,0,-0.075),PI,"MARKTPLATZ",0.31)
@@ -461,6 +504,7 @@ func _connector(a: float,b: float) -> void:
 			for k in range(-22,24,4):
 				_box(edge+Vector3(k,0.4,side*4.5),Vector3(0.13,0.84,0.13),metal)
 			_box(edge+Vector3(0,0.71,side*4.5),Vector3(48,0.28,0.12),metal)
+			_obstacle(edge+Vector3(0,0.47,side*4.5),Vector3(48,0.82,0.14))
 			if i in [0,2]:
 				_building(c+Vector3(0,0,side*32),29,22,3,3)
 			else:
@@ -470,6 +514,7 @@ func _connector(a: float,b: float) -> void:
 			var frame:=c+Vector3(0,5.9,0)
 			for side in [-1,1]:
 				_box(c+Vector3(0,3,side*7.1),Vector3(0.24,6,0.24),metal)
+				_obstacle(c+Vector3(0,3,side*7.1),Vector3(0.24,6,0.24))
 			_box(frame,Vector3(0.32,0.28,14.4),metal)
 			for side in [-1,1]:
 				var sign_pos:=frame+Vector3(0,0,side*3.1)
@@ -485,8 +530,8 @@ func _connector(a: float,b: float) -> void:
 
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
 # Keep the entire road/collision map resident, but only nearby high-detail houses.
-const DETAIL_LIMIT:=24
-const DETAIL_RADIUS:=230.0
+const DETAIL_LIMIT:=12
+const DETAIL_RADIUS:=145.0
 var street_stream:Array[Dictionary]=[]
 var stream_pending:=-1
 var stream_clock:=0.0
@@ -494,12 +539,17 @@ var stream_failures:Dictionary={}
 
 func _proxy_box(parent:Node3D,p:Vector3,size:Vector3,mat:Material)->void:
 	var instance:=MeshInstance3D.new()
-	if not proxy_mesh_cache.has(size):
-		var mesh:=BoxMesh.new()
-		mesh.size=size
-		proxy_mesh_cache[size]=mesh
-	instance.mesh=proxy_mesh_cache[size]
-	instance.material_override=mat
+	var planar:bool=safe_mode and mat is StandardMaterial3D and mat.uv1_world_triplanar
+	var key:=[size,planar]
+	if not proxy_mesh_cache.has(key):
+		if planar:
+			proxy_mesh_cache[key]=Pbr.box_uv_mesh([Transform3D(Basis.IDENTITY.scaled(size),Vector3.ZERO)])
+		else:
+			var mesh:=BoxMesh.new()
+			mesh.size=size
+			proxy_mesh_cache[key]=mesh
+	instance.mesh=proxy_mesh_cache[key]
+	instance.material_override=Pbr.planar_material(mat) if planar else mat
 	instance.position=p
 	parent.add_child(instance)
 
@@ -572,6 +622,9 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	var details:=MultiMeshInstance3D.new()
 	details.multimesh=trim
 	details.material_override=concrete
+	if safe_mode:
+		details.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		details.visibility_range_end=100.0
 	proxy.add_child(details)
 	# The proxy is a solid opaque box, so its interior is a safe occluder.
 	var occluder:=OccluderInstance3D.new()
@@ -718,7 +771,7 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float,height_limit:flo
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
 		var detail:=mesh as MeshInstance3D
 		detail.visibility_range_end=0.0
-		detail.lod_bias=2.0
+		detail.lod_bias=0.8 if safe_mode else 2.0
 	return {"node":node,"size":size}
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
@@ -888,6 +941,7 @@ func _pedestrian_paving(c:Vector3)->void:
 		_box(c+Vector3(side*17.05,0.197,0),Vector3(0.18,0.008,34.0),accent)
 		_box(c+Vector3(0,0.197,side*17.05),Vector3(29.5,0.008,0.18),accent)
 		var planter:=c+Vector3(side*16.0,0.18,-side*7.5)
+		_obstacle(planter+Vector3.UP*0.19,Vector3(0.85,0.38,1.65))
 		_box(planter+Vector3.UP*0.19,Vector3(0.85,0.38,1.65),border)
 		_box(planter+Vector3.UP*0.39,Vector3(0.71,0.04,1.51),_mat("514637",0.96))
 		for j in [-1,0,1]:
@@ -897,6 +951,7 @@ func _furniture(c:Vector3)->void:
 	var timber:=_mat("9e7046",0.76)
 	for side in [-1,1]:
 		var place:=c+Vector3(16*side,0.18,6*side)
+		_obstacle(place+Vector3.UP*0.47,Vector3(0.49,0.94,1.98))
 		for dz in [-0.73,0.73]:
 			_box(place+Vector3(0,0.23,dz),Vector3(0.44,0.46,0.065),dark)
 			_box(place+Vector3(-0.2*side,0.64,dz),Vector3(0.06,0.59,0.06),dark)
@@ -905,14 +960,17 @@ func _furniture(c:Vector3)->void:
 			_box(place+Vector3(-0.16*side,0.6+0.096*k,0),Vector3(0.045,0.074,1.98),timber)
 		# Small cafe terrace, kept inside the pedestrian strip.
 		var cafe:=c+Vector3(side*15.65,0.18,side*10.0)
+		_obstacle(cafe+Vector3.UP*1.35,Vector3(0.09,2.7,0.09))
 		var wood:=_mat("79563d",0.82)
 		var fabric:=_mat("ded2b7",0.91)
 		for table_offset in [-1.25,1.25]:
 			var table_pos:=cafe+Vector3(0,0,float(table_offset))
+			_obstacle(table_pos+Vector3.UP*0.38,Vector3(0.66,0.76,0.66))
 			_box(table_pos+Vector3.UP*0.36,Vector3(0.08,0.72,0.08),metal)
 			_box(table_pos+Vector3.UP*0.74,Vector3(0.66,0.055,0.66),wood)
 			for chair_side in [-1,1]:
 				var chair:=table_pos+Vector3(0,0,chair_side*0.53)
+				_obstacle(chair+Vector3.UP*0.44,Vector3(0.36,0.88,0.36))
 				for leg_x in [-0.15,0.15]:
 					for leg_z in [-0.15,0.15]:
 						_box(chair+Vector3(leg_x,0.22,leg_z),Vector3(0.035,0.44,0.035),metal)
@@ -921,6 +979,7 @@ func _furniture(c:Vector3)->void:
 		_box(cafe+Vector3.UP*1.35,Vector3(0.055,2.7,0.055),metal)
 		_box(cafe+Vector3.UP*2.65,Vector3(1.65,0.075,3.8),fabric)
 		var post:=c+Vector3(side*16.72,0.18,-side*15.3)
+		_obstacle(post+Vector3.UP*1.54,Vector3(0.10,3.08,0.10))
 		_box(post+Vector3.UP*1.54,Vector3(0.065,3.08,0.065),metal)
 		_box(post+Vector3.UP*2.85,Vector3(2.42,0.46,0.087),_mat("16446b",0.6))
 		var street:String=["Fischmarkt","Am Speicher","Werftstraße","Am Kai","Hafenallee","Seetor","Fleetweg","Elbtor","Nordstraße"][posmod(roundi((post.z-8*side)/48),9)]
@@ -928,6 +987,7 @@ func _furniture(c:Vector3)->void:
 
 func _lamp(p: Vector3) -> void:
 	lamp_points.append(p+Vector3(0,5.04,1.0))
+	_obstacle(p+Vector3.UP*2.7,Vector3(0.15,5.4,0.15))
 	_box(p+Vector3.UP*2.7,Vector3(0.13,5.4,0.13),metal)
 	_box(p+Vector3(0,5.35,0.55),Vector3(0.16,0.15,1.2),metal)
 	_box(p+Vector3(0,5.25,1.0),Vector3(0.34,0.10,0.58),bulbs)
@@ -1021,6 +1081,7 @@ func _tree(p:Vector3)->void:
 	var tile:=Vector2i(floori(p.x/48),floori(p.z/48))
 	var kind:=rng.randi_range(0,3)
 	var foot:=p+Vector3.UP*0.16
+	_obstacle(foot+Vector3.UP*1.6,Vector3(0.42,3.2,0.42),0.0,true)
 	if _queue_authored_tree(kind,tile,foot,height,rot):
 		return
 	if not canopies.has(-1):
@@ -1037,8 +1098,8 @@ func _tree(p:Vector3)->void:
 		mat.metallic_specular=0.06
 		mat.albedo_color=[Color("527b36"),Color("648e40"),Color("3e692e"),Color("78994a")][kind]
 		var crown:=SphereMesh.new()
-		crown.radial_segments=24
-		crown.rings=16
+		crown.radial_segments=12 if safe_mode else 24
+		crown.rings=6 if safe_mode else 16
 		crown.material=mat
 		canopies[kind]=crown
 	for id in [-1,kind]:
@@ -1086,8 +1147,8 @@ func _flush_trees(stream:=false)->void:
 			multimesh.set_instance_transform(i,transforms[i])
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=multimesh
-		group.visibility_range_end=215.0
-		group.lod_bias=0.72 if safe_mode else 1.0
+		group.visibility_range_end=180.0 if safe_mode else 215.0
+		group.lod_bias=0.6 if safe_mode else 1.0
 		group.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(group)
 		count+=1
@@ -1104,7 +1165,7 @@ func _flush_trees(stream:=false)->void:
 			mesh.set_instance_transform(i,transforms[i])
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
-		group.visibility_range_end=215
+		group.visibility_range_end=180.0 if safe_mode else 215.0
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(group)
 		count+=1
@@ -1141,10 +1202,12 @@ func _harbor() -> void:
 		var p := Vector3(side*190,0,220)
 		for dx in [-4,4]:
 			_box(p+Vector3(dx,8,0),Vector3(0.8,16,0.8),metal)
+			_obstacle(p+Vector3(dx,8,0),Vector3(0.8,16,0.8))
 		_box(p+Vector3(0,16,0),Vector3(11,1.1,1.5),metal)
 		_box(p+Vector3(0,17,7),Vector3(1.0,0.7,16),_mat("a18a39",0.63,0.35))
 	for i in range(-18,19):
 		_box(Vector3(float(i)*11,0.55,224),Vector3(0.45,0.85,0.45),dark)
+		_obstacle(Vector3(float(i)*11,0.55,224),Vector3(0.45,0.85,0.45))
 
 func _container(p: Vector3, m: Material) -> void:
 	_solid(p,Vector3(2.44,2.59,6.06),m)
@@ -1240,6 +1303,7 @@ func change_surface(kind:String,button:Button)->void:
 		material.normal_texture=textures[1]
 		material.roughness_texture=textures[2]
 		material.albedo_color=Color.WHITE
+		Pbr.sync_planar(material)
 	surface_index[kind]=index
 	if is_instance_valid(button):
 		button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
@@ -1252,6 +1316,7 @@ func _add_signal_intersection(center:Vector3)->void:
 		for side in [-1,1]:
 			# Put each signal pole on the right-hand kerb of the approaching lane.
 			var pos:=center+(Vector3(side*9.0,0,-side*7.3) if axis==0 else Vector3(side*7.3,0,side*9.0))
+			_obstacle(pos+Vector3.UP*2.15,Vector3(0.15,4.3,0.15))
 			_box(pos+Vector3.UP*2.15,Vector3(0.13,4.3,0.13),metal)
 			var head:=Node3D.new()
 			add_child(head)

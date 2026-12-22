@@ -137,11 +137,16 @@ func build()->void:
 	visible=false
 
 func _box(p:Vector3,d:Vector3,mat:Material)->MeshInstance3D:
-	var mesh:=BoxMesh.new()
-	mesh.size=d
 	var node:=MeshInstance3D.new()
-	node.mesh=mesh
-	node.material_override=mat
+	if safe_mode and mat is StandardMaterial3D and mat.uv1_world_triplanar:
+		node.mesh=Pbr.box_uv_mesh([Transform3D(Basis.IDENTITY.scaled(d),Vector3.ZERO)])
+		node.material_override=Pbr.planar_material(mat)
+	else:
+		var mesh:=BoxMesh.new()
+		mesh.size=d
+		node.mesh=mesh
+		node.material_override=mat
 	node.position=p
 	add_child(node)
 	return node
+

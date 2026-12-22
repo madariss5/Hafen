@@ -145,6 +145,7 @@ func _road(line:PackedVector2Array,half:float)->void:
 				var q:=_v(p,0.0)
 				world._box(q+Vector3.UP*0.48,Vector3(0.10,0.96,0.12),world.metal)
 				world._box(q+Vector3.UP*0.73,Vector3(0.16,0.23,6.1),world.metal,atan2(t0.x,t0.y))
+				world._obstacle(q+Vector3.UP*0.47,Vector3(0.16,0.86,6.1),atan2(t0.x,t0.y))
 		if acc-last_lamp>67 and world.terrain_surface(a.x,a.y)<1.0 and i>12 and i<line.size()-12:
 			last_lamp=acc
 			world._lamp(_v(a+n0*(half+1.6),0.0))
@@ -219,6 +220,7 @@ func _rest_stop(p:Vector2,caption:String)->void:
 	var q:=p+Vector2(0,14)
 	world._box(_v(q,0.10),Vector3(18,0.20,8),world.concrete)
 	world._box(_v(q,0.55),Vector3(13,1.1,0.26),world.metal)
+	world._obstacle(_v(q,0.55),Vector3(13,1.1,0.26))
 	world._sign(_v(q,2.15),0,caption,0.54)
 	for dx in [-7,7]:
 		world._lamp(_v(q+Vector2(dx,2),0))
@@ -243,6 +245,7 @@ func _landscape()->void:
 	# Lighthouse on the far coastal ridge, distinct silhouette at night.
 	var center:=Vector2(706,385)
 	var foot:=_v(center,0.0)
+	world._obstacle(foot+Vector3.UP*2,Vector3(4.6,4,4.6),0.0,true)
 	_round_structure(foot+Vector3.UP*7.0,2.4,1.8,14.0,ivory,"Coast lighthouse")
 	for i in [3.0,8.5]:
 		_round_structure(foot+Vector3.UP*float(i),2.3-float(i)*0.043,2.25-float(i)*0.043,1.9,red,"Painted tower band")
@@ -256,6 +259,7 @@ func _landscape()->void:
 	for i in range(4):
 		var p:=Vector2(-385+i*123,-750+37*sin(i*1.6))
 		var at:=_v(p,0)
+		world._obstacle(at+Vector3.UP*2,Vector3(2.2,4,2.2),0.0,true)
 		_round_structure(at+Vector3.UP*15,1.15,0.49,30,ivory,"Wind turbine tower")
 		world._box(at+Vector3(0,30,0),Vector3(3.1,1.0,1.0),ivory)
 		var rotor:=Node3D.new()
@@ -316,3 +320,4 @@ func _near_road(p:Vector2,radius:float)->bool:
 			if line[i].distance_squared_to(p)<radius*radius:
 				return true
 	return false
+

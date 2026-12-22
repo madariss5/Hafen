@@ -39,6 +39,8 @@ var gas := 0.0
 var brake := 0.0
 var steer := 0.0
 var root: Control
+var redraw_elapsed:=0.0
+var redraw_in_menu:=false
 var rpm:=0.0
 var current_ratio:=1
 var speed := 0.0
@@ -230,7 +232,14 @@ func _process(dt: float) -> void:
 	gas=move_toward(gas,g,dt*12.0)
 	brake=move_toward(brake,b,dt*14.0)
 	steer=move_toward(steer,st,dt*8.0)
-	root.queue_redraw()
+	# 120 Hz input and vehicle control, but regenerate HUD draw commands at
+	# most 60 Hz. In the showroom the driving overlay is empty/static.
+	redraw_elapsed+=dt
+	var in_menu:=menu_open or workshop_open
+	if in_menu!=redraw_in_menu or (not in_menu and redraw_elapsed>=1.0/60.0):
+		redraw_elapsed=fmod(redraw_elapsed,1.0/60.0)
+		redraw_in_menu=in_menu
+		root.queue_redraw()
 
 var panel_styles:Dictionary={}
 

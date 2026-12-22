@@ -14,7 +14,7 @@ func go()->void:
 	if not game.safe_mode or game.world_built or not game.traffic.is_empty() or is_instance_valid(game.probe) or is_instance_valid(game.garage_stage.reflection):
 		fail("menu must not allocate city or probes")
 		return
-	if Engine.max_fps!=30 or not game.car.showcase:
+	if Engine.max_fps!=60 or not game.car.showcase:
 		fail("menu fps or pose")
 		return
 	var initial_buses:=AudioServer.bus_count
