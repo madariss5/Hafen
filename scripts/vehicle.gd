@@ -839,8 +839,7 @@ func _rebuild_aero()->void:
 	TuningMesh.tow_ring(parts_root,front_profile,int(tune.tow_hook))
 	TuningMesh.plate(parts_root,front_profile,rear_profile,int(tune.plate),body_bounds.size.y)
 	TuningMesh.underglow(parts_root,body_bounds,int(tune.underglow))
-	# Batch only generated direct children, not authored replacement scenes or lights.
-	TuningMesh._batch_wheel(parts_root)
+	# Preserve individual aero parts for workshop inspection and replacement.
 	_layer_parts(parts_root)
 
 func _node_bounds(node: Node3D) -> AABB:
