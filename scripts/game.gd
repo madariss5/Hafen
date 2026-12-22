@@ -411,6 +411,21 @@ func _traffic(dt: float) -> void:
 		var previous:=float(node.get_meta("t"))
 		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
 		var target_speed:=0.0 if world.traffic_must_stop(node.position,direction_now) else 11.0
+		# Follow vehicles in the same lane, including queues at signals.
+		for other in traffic:
+			if other==node:
+				continue
+			var separation:Vector3=other.position-node.position
+			var ahead:=separation.dot(direction_now)
+			if ahead<=0.0 or ahead>22.0:
+				continue
+			var lateral:Vector3=separation-direction_now*ahead
+			if lateral.length()>1.9:
+				continue
+			var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
+			if direction_now.dot(other_direction)<0.8:
+				continue
+			target_speed=minf(target_speed,clampf((ahead-6.0)*1.5,0.0,11.0))
 		var current_speed:=move_toward(float(node.get_meta("signal_speed",11.0)),target_speed,dt*(12.0 if target_speed==0.0 else 3.0))
 		node.set_meta("signal_speed",current_speed)
 		var t := previous + dt * current_speed
