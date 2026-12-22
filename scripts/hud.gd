@@ -44,7 +44,7 @@ const LOOK_ROLE := 13
 var font := ThemeDB.fallback_font
 var muted := Color("bdc9ce")
 var accent := Color("ffbd61")
-var background := Color("08121dce")
+var background := Color("29313b66")
 
 func _ready() -> void:
 	root=Control.new()
@@ -62,15 +62,15 @@ func _areas() -> Array[Rect2]:
 	var s := root.size
 	return [
 		Rect2(30,s.y-259,232,232) if wheel_mode else Rect2(30,s.y-104,270,72),
-		Rect2(s.x-211,s.y-211,78,179),
-		Rect2(s.x-111,s.y-254,81,222),
-		Rect2(s.x-376,24,80,54),
-		Rect2(s.x-286,24,80,54),
-		Rect2(s.x-196,24,80,54),
-		Rect2(s.x-106,24,80,54),
+		Rect2(s.x-318,s.y-118,135,94),
+		Rect2(s.x-150,s.y-224,92,200),
+		Rect2(s.x-460,24,80,54),
+		Rect2(s.x-370,24,80,54),
+		Rect2(s.x-460,88,80,54),
+		Rect2(s.x-370,88,80,54),
 		Rect2(30,s.y-325,80,56),
 		Rect2(124,s.y-325,80,56),
-		Rect2(215,s.y-325,85,56),Rect2(s.x-292,s.y-218,65,186),Rect2(24,22,92,54),Rect2(s.x-292,s.y-290,65,58)
+		Rect2(215,s.y-325,85,56),Rect2(s.x-120,s.y-428,65,186),Rect2(24,22,92,54),Rect2(s.x-250,s.y-205,65,58)
 	]
 
 func _input(e: InputEvent) -> void:
@@ -252,13 +252,13 @@ func _center(r: Rect2,t: String,size: int,color: Color=Color.WHITE) -> void:
 
 func _wheel(center:Vector2)->void:
 	root.draw_circle(center,108,Color("101c2644"))
-	root.draw_arc(center,99,0,TAU,90,Color("101920ed"),25,true)
+	root.draw_arc(center,99,0,TAU,90,Color("d9e1e34d"),25,true)
 	root.draw_arc(center,110,0,TAU,90,Color("a7b3bb"),2,true)
 	for angle in [0.15,PI-0.15,PI/2]:
 		var tip:=center+Vector2.RIGHT.rotated(angle+steering_angle)*96
-		root.draw_line(center,tip,Color("172029"),22,true)
+		root.draw_line(center,tip,Color("d9e1e344"),22,true)
 		root.draw_line(center,tip,Color("899499"),5,true)
-	root.draw_circle(center,35,Color("24343f"))
+	root.draw_circle(center,35,Color("d9e1e344"))
 	root.draw_arc(center,99,steering_angle-1.65,steering_angle-1.49,10,accent,20,true)
 
 # Both maps are rendered from the actual road network, including curved
@@ -417,14 +417,17 @@ func _draw_hud() -> void:
 	var areas:=_areas()
 	_panel(Rect2(127,23,395,52),background,10)
 	_text(Vector2(144,56),info,18,muted)
-	var r:=Rect2(s.x*0.5-105,s.y-105,210,77)
-	_panel(r,background,17)
-	_text(r.position+Vector2(18,54),"%03d" % roundi(speed),43)
-	_text(r.position+Vector2(116,34),"km/h",16,muted)
-	_text(r.position+Vector2(119,57),("D%d"%current_ratio if gear=="D" else gear),21,accent)
-	for j in range(24):
-		var tint:=Color("fc6044") if j>19 else accent
-		root.draw_rect(Rect2(r.position+Vector2(12+j*7.8,66),Vector2(6,4)),tint if rpm>j*290 else Color("506173"))
+	var dial:=Vector2(s.x-125,118)
+	root.draw_circle(dial,100,Color("20283366"))
+	root.draw_arc(dial,99,-PI*1.25,PI*0.25,64,Color("ffffff88"),2,true)
+	for j in range(31):
+		var angle:float=-PI*1.25+PI*1.5*j/30.0
+		var direction:=Vector2.RIGHT.rotated(angle)
+		root.draw_line(dial+direction*(84 if j%5==0 else 91),dial+direction*98,Color("e5eeeeaa"),2,true)
+	root.draw_arc(dial,96,-PI*1.25,-PI*1.25+PI*1.5*clampf(rpm/8000.0,0.0,1.0),48,Color("69df9e"),4,true)
+	_center(Rect2(dial-Vector2(70,42),Vector2(140,60)),str(roundi(speed)),42)
+	_center(Rect2(dial-Vector2(50,-19),Vector2(100,25)),"KM/H",14,muted)
+	_center(Rect2(dial-Vector2(50,-44),Vector2(100,25)),gear,18)
 	for i in range(areas.size()):
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
@@ -458,7 +461,7 @@ func _draw_hud() -> void:
 			var bar:=Rect2(a.position+Vector2(8,9),Vector2(a.size.x-16,a.size.y-18))
 			for n in range(12):
 				root.draw_rect(Rect2(bar.position+Vector2(3,n*bar.size.y/12),Vector2(bar.size.x-6,3)),Color("92a6b45e"))
-			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff513baa") if i==1 else Color("efa22caa"))
+			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff7566aa") if i==1 else Color("61e59baa"))
 			_center(a,"GAS" if i==2 else "BREMSE",15)
 		else:
 			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Tasten" if wheel_mode else ("Slider" if buttons else "Rad"),gear][i-3],15 if i<7 or i==9 else 27)
