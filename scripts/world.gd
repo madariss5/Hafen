@@ -585,19 +585,27 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 		return
 	stream_clock=0.0
 	var ranked:Array[Dictionary]=[]
+	var eligible_count:=0
 	for i in range(street_stream.size()):
 		var record:Dictionary=street_stream[i]
 		var dist:float=anchor.distance_squared_to(record.center)
 		if dist<DETAIL_RADIUS*DETAIL_RADIUS and not stream_failures.has(record.path):
-			ranked.append({"i":i,"distance":dist})
-	ranked.sort_custom(func(a,b):return a.distance<b.distance)
+			eligible_count+=1
+			if ranked.size()>=DETAIL_LIMIT and dist>=float(ranked.back().distance):
+				continue
+			var slot:=ranked.size()
+			while slot>0 and dist<float(ranked[slot-1].distance):
+				slot-=1
+			ranked.insert(slot,{"i":i,"distance":dist})
+			if ranked.size()>DETAIL_LIMIT:
+				ranked.pop_back()
 	var wanted:Dictionary={}
 	for i in range(mini(DETAIL_LIMIT,ranked.size())):
 		wanted[ranked[i].i]=true
 	for i in range(street_stream.size()):
 		var record:Dictionary=street_stream[i]
 		var distance_sq:=anchor.distance_squared_to(record.center)
-		if is_instance_valid(record.model) and not wanted.has(i) and distance_sq>55.0*55.0 and (distance_sq>pow(DETAIL_RADIUS+32.0,2) or ranked.size()>=DETAIL_LIMIT):
+		if is_instance_valid(record.model) and not wanted.has(i) and distance_sq>55.0*55.0 and (distance_sq>pow(DETAIL_RADIUS+32.0,2) or eligible_count>=DETAIL_LIMIT):
 			record.model.queue_free()
 			record.model=null
 			record.proxy.show()
