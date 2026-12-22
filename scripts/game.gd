@@ -44,6 +44,7 @@ var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user
 var world_built:=false
 var loading_world:=false
 var sky_timer:=0.0
+var camera_anchor:=Vector3.ZERO
 var nav_timer:=0.0
 var nav_last_target:=Vector2(INF,INF)
 
@@ -355,16 +356,19 @@ func _camera(dt: float) -> void:
 	if camera_reset:
 		follow_angle=car.rotation.y
 		camera_height=car.global_position.y
+		camera_anchor=car.global_position
 		camera_distance=wanted_distance
 		chase.fov=target_fov
 	else:
-		follow_angle=lerp_angle(follow_angle,car.rotation.y,1-exp(-dt*7.0))
+		camera_anchor=camera_anchor.lerp(car.global_position,1.0-exp(-dt*22.0))
+		var yaw:=atan2(car.global_basis.z.x,car.global_basis.z.z)
+		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
 		camera_height=lerpf(camera_height,car.global_position.y,1-exp(-dt*14.0))
 		chase.fov=lerpf(chase.fov,target_fov,1-exp(-dt*5.0))
 	var angle:=follow_angle+look_yaw
 	var direction:=Vector3(sin(angle),0,cos(angle))
 	var pitch:=clampf((0.20 if close else 0.48)+look_pitch,0.045,1.14)
-	var pivot:=Vector3(car.global_position.x,camera_height+car_height*0.63,car.global_position.z)
+	var pivot:=Vector3(camera_anchor.x,camera_height+car_height*0.63,camera_anchor.z)
 	var offset:Vector3=(-direction*cos(pitch)+Vector3.UP*sin(pitch))
 	# Pull in immediately at a wall and restore the usual distance gradually.
 	# Only the world's physics colliders are queried, not the player chassis.
