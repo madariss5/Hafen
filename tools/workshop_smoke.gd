@@ -123,14 +123,14 @@ func go()->void:
 		fail("garage return")
 		return
 	var data=JSON.parse_string(FileAccess.get_file_as_string("user://hafen_tune.json"))
-	if not data is Dictionary or not data.has("_profiles") or data["_profiles"].size()!=4:
+	if not data is Dictionary or not data.has("_profiles") or data["_profiles"].size()!=Catalog.CARS.size():
 		fail("save format")
 		return
 	var malformed:=TuningData.normalize({"engine":1000,"rim":-1,"drive":"invalid","paint":"efefef","painted":true})
 	if malformed.engine!=3 or malformed.rim!=0 or malformed.drive!=0 or not malformed.painted:
 		fail("old malformed save normalization")
 		return
-	print("WORKSHOP ALL OK, four cars, original and tuned road tests, profiles and showroom")
+	print("WORKSHOP ALL OK, whole fleet, original and tuned road tests, profiles and showroom")
 	game.queue_free()
 	await process_frame
 	await process_frame

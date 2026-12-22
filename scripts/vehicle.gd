@@ -45,6 +45,8 @@ var front_profile:Array=[]
 var rear_profile:Array=[]
 var rear_deck_y:=0.8
 var showcase:=false
+var dyno_time:=0.0
+var dyno_enabled:=false
 var showcase_floor:=Vector3.ZERO
 var premium := false
 var spoiler_level := -1
@@ -75,16 +77,26 @@ func apply_tune() -> void:
 	tune=TuningData.normalize(tune)
 	performance=TuningData.performance(spec,tune)
 	mass=performance.mass
+	drive_layout=int(spec.get("stock_drive",3)) if int(tune.drive)==0 else int(tune.drive)
+	ratios=spec.get("gear_ratios",RATIOS)
+	axle_ratio=float(spec.get("axle_ratio",3.5))
+	engine_limit=float(spec.get("rpm_limit",6900.0))
+	if int(tune.swap)>0:
+		engine_limit=[6900.0,6900.0,7200.0,7100.0,7600.0,6800.0][int(tune.swap)]
+	gear_index=clampi(gear_index,0,ratios.size()-1)
 	center_of_mass=Vector3(0,0.12-0.008*int(tune.weight),0.04)
 	var susp:=0.12+0.025*int(tune.suspension)
 	for i in range(wheel_nodes.size()):
 		var w:=wheel_nodes[i]
 		w.suspension_travel=susp
 		w.wheel_friction_slip=performance.friction
-		w.suspension_stiffness=43.0+float(tune.suspension)*4.0
+		w.suspension_stiffness=(43.0+float(tune.suspension)*4.0)*([1.0,1.11,0.91][int(tune.spring_bias)] if i<2 else [1.0,0.91,1.11][int(tune.spring_bias)])
+		w.wheel_roll_influence=[0.065,0.047,0.032,0.115][int(tune.antiroll)]
+		w.damping_relaxation=[5.2,6.1,7.0,4.7][int(tune.damping)]
+		w.damping_compression=[3.6,4.2,4.9,3.0][int(tune.damping)]
 		w.wheel_rest_length=performance.rest
 		w.suspension_max_force=mass*9.81
-		w.use_as_traction=(int(tune.drive) in [0,3]) or (i>=2 if int(tune.drive)==1 else i<2)
+		w.use_as_traction=drive_layout==3 or (i>=2 if drive_layout==1 else i<2)
 	set_meta("power",performance.power)
 	_switch_engine_bank()
 	if spec.get("real",false):
@@ -96,6 +108,12 @@ func apply_tune() -> void:
 		_set_showcase_pose()
 
 var gear_index:=0
+var ratios:Array=RATIOS
+var drive_layout:=3
+var engine_limit:=6900.0
+var axle_ratio:=3.5
+var clutch_rpm:=850.0
+var wheel_slip:=0.0
 var rpm:=850.0
 var shift_time:=0.0
 var load_level:=0.0
@@ -147,38 +165,76 @@ func _ground_shadow()->void:
 func drive(dt: float) -> void:
 	var spd:=linear_velocity.length()
 	var speed:=absf(linear_velocity.dot(global_basis.z))
-	var aim:=0.59/(1+speed*speed*0.009)*steer_in*(0.68+0.32*absf(steer_in))
+	var aim:=(0.59+0.075*int(tune.steer_lock))/(1+speed*speed*0.009)*steer_in*(0.68+0.32*absf(steer_in))
 	steering=move_toward(steering,aim,dt*(2.45 if absf(aim)<absf(steering) else 1.65))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
 	shift_time=maxf(0,shift_time-dt)
-	var axle:=speed*104.0*float(performance.get("final_ratio",1.0))
-	if reverse or speed<1:
+	# Wheel radius, real per-model gear ratios, final drive and a slipping
+	# launch clutch establish audible RPM without a fixed speed multiplier.
+	var radius:=wheel_radii[0] if not wheel_radii.is_empty() else 0.34
+	var axle:=speed*60.0/(TAU*radius)*axle_ratio*float(performance.final_ratio)
+	var idle:=870.0
+	if reverse or speed<0.7:
 		gear_index=0
 	elif shift_time<=0:
 		var old:=gear_index
-		var engine:=axle*float(RATIOS[gear_index])
-		if engine>3300+3200*load_level and gear_index<5:
+		var engine:=axle*float(ratios[gear_index])
+		var shift_up:=lerpf(2900.0,engine_limit*0.94,load_level)
+		var shift_down:=lerpf(1450.0,engine_limit*0.42,load_level)
+		if engine>shift_up and gear_index<ratios.size()-1:
 			gear_index+=1
-		elif engine<1380+1040*load_level and gear_index>0:
+		elif engine<shift_down and gear_index>0 and axle*float(ratios[gear_index-1])<engine_limit*0.90:
 			gear_index-=1
 		if old!=gear_index:
 			shift_time=float(performance.get("shift_seconds",0.23))
-	var ratio:=float(RATIOS[gear_index])
-	rpm=lerpf(rpm,clampf(maxf(850+load_level*1570,axle*ratio),850,6900),1-exp(-dt*12))
+	var ratio:=float(ratios[gear_index])
+	var coupled_rpm:=axle*ratio
+	var launch_rpm:=idle+load_level*(1550.0+350.0*int(tune.turbo))
+	clutch_rpm=lerpf(clutch_rpm,maxf(launch_rpm,coupled_rpm),1.0-exp(-dt*(9.0 if shift_time<=0 else 6.0)))
+	rpm=lerpf(rpm,clampf(clutch_rpm,idle,engine_limit),1-exp(-dt*12.0))
 	# Low gears are traction limited; in higher gears extra engine power
 	# actually increases acceleration rather than being clipped before gearing.
 	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,float(performance.friction)-2.5))
-	var raw_push:=float(get_meta("power"))*2.35*load_level*pow(ratio/3.56,0.83)*float(performance.final_ratio)
-	var redline:=1.0-clampf((axle*ratio-6650.0)/750.0,0.0,1.0)
+	var throttle_curve:float=[1.0,1.28,0.78][int(tune.throttle_map)]
+	var peak:=float(spec.get("torque_peak",3500.0))
+	if int(tune.swap)>0:
+		peak=engine_limit*0.48
+	var torque_curve:=clampf(1.0-0.31*pow((rpm-peak)/maxf(peak,engine_limit-peak),2.0),0.61,1.0)
+	var raw_push:=float(get_meta("power"))*2.55*pow(load_level,throttle_curve)*pow(ratio/float(ratios[0]),0.83)*float(performance.final_ratio)*torque_curve
+	# Predict tire slip from the driven wheel rotational speed. Ease torque
+	# smoothly rather than instantly removing all throttle at a loss of grip.
+	var spinning:=0.0
+	var count:=0
+	for w in wheel_nodes:
+		if w.use_as_traction and w.is_in_contact():
+			spinning+=absf(w.get_rpm())*TAU*(w.wheel_radius-0.035)/60.0
+			count+=1
+	var reference:=spinning/float(maxi(1,count))
+	var target_slip:=maxf(0.0,(reference-speed)/maxf(4.0,speed)) if count>0 else 0.0
+	wheel_slip=lerpf(wheel_slip,clampf(target_slip,0.0,2.0),1.0-exp(-dt*10.0))
+	if drive_layout==3 or int(tune.differential) in [1,2]:
+		raw_push*=1.0-clampf((wheel_slip-0.20)*0.43,0.0,0.35)
+	# Differential aid acts only along the lateral axis and is bounded.
+	var lateral:=linear_velocity.dot(global_basis.x)
+	if int(tune.differential)>0 and spd>1.0:
+		apply_central_force(-global_basis.x*lateral*mass*[0.0,0.34,0.70,0.13][int(tune.differential)])
+	if int(tune.aero_balance)>0:
+		apply_central_force(-global_basis.y*minf(spd*spd*[0.0,0.38,0.67,1.0][int(tune.aero_balance)],mass*2.8))
+	var redline:=1.0-clampf((coupled_rpm-engine_limit*0.96)/(engine_limit*0.1),0.0,1.0)
 	var push:=minf(raw_push,tractive_limit)*redline*(0.26 if shift_time>0.055 else 1.0)
 	if reverse:
 		push*=-0.52*clampf((11-speed)/2,0,1)
-	engine_force=0.0 if handbrake or brake_in>0.04 else push*(0.5 if int(tune.drive) in [1,2] else 0.25)
+	engine_force=0.0 if handbrake or brake_in>0.04 else push*(0.5 if drive_layout in [1,2] else 0.25)
 	brake=brake_in*float(performance.brake)*1.45
 	if handbrake:
-		brake=float(performance.brake)*1.75
+		brake=float(performance.brake)*1.15
+		for i in range(wheel_nodes.size()):
+			wheel_nodes[i].brake=float(performance.brake)*(1.95 if i>=2 else 0.35)
+	else:
+		for i in range(wheel_nodes.size()):
+			wheel_nodes[i].brake=brake*(1.12 if i<2 else 0.88)
 	if spd>0.15:
-		apply_central_force(-linear_velocity.normalized()*(mass*0.13+0.42*spd*spd+mass*0.37*(1-load_level)))
+		apply_central_force(-linear_velocity.normalized()*(mass*0.13+float(spec.get("drag",0.42))*spd*spd+mass*0.30*(1-load_level)))
 	if global_basis.y.y>0.6:
 		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
 	_ground_shadow()
@@ -335,7 +391,14 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
 		return Transform3D(Basis.IDENTITY,raw.origin)
-	return Transform3D(Basis(axle,up,axle.cross(up).normalized()),raw.origin)
+	var basis:=Basis(axle,up,axle.cross(up).normalized())
+	var index:=wheel_nodes.find(wheel)
+	if index>=0 and index<wheel_centers.size():
+		var camber:float=float(tune.camber_front if index<2 else tune.camber_rear)*0.024
+		var forward:=axle.cross(Vector3.UP).normalized()
+		if forward.length_squared()>0.9:
+			basis=Basis(forward,camber*signf(wheel_centers[index].x))*basis
+	return Transform3D(basis,raw.origin)
 
 func reset_wheel_visuals()->void:
 	visual_physics_frame=-1
@@ -354,6 +417,13 @@ func _capture_wheel_poses()->void:
 
 func _process(_dt:float)->void:
 	if showcase:
+		if dyno_enabled:
+			dyno_time+=_dt
+			load_level=0.25+0.68*sin(minf(dyno_time/3.5,1.0)*PI)
+			rpm=lerpf(rpm,950+5250*pow(maxf(0.0,sin(minf(dyno_time/3.5,1.0)*PI)),1.6),1-exp(-_dt*8.0))
+			_update_audio()
+			if dyno_time>4.1:
+				stop_dyno()
 		return
 	if wheel_rigs.is_empty():
 		return
@@ -366,6 +436,21 @@ func _process(_dt:float)->void:
 			var axle:=rig.basis.x.normalized()
 			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
 			brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),rig.position)
+
+func run_dyno()->void:
+	if not showcase:
+		return
+	dyno_enabled=true
+	dyno_time=0.0
+	rpm=950.0
+
+func stop_dyno()->void:
+	dyno_enabled=false
+	rpm=850.0
+	load_level=0.0
+	for i in range(layers.size()):
+		layers[i].volume_db=-65
+		sound_mix[i]=0.0
 
 func enter_showcase(floor_at:Vector3)->void:
 	showcase=true
@@ -390,7 +475,8 @@ func _set_showcase_pose()->void:
 	for i in range(wheel_rigs.size()):
 		var center:=wheel_centers[i]
 		center.y=wheel_radii[i]-height
-		wheel_rigs[i].transform=Transform3D(Basis.IDENTITY,center)
+		var camber:float=float(tune.camber_front if i<2 else tune.camber_rear)*0.024
+		wheel_rigs[i].transform=Transform3D(Basis(Vector3.BACK,camber*signf(center.x)),center)
 		if i<brake_frames.size():
 			brake_frames[i].transform=wheel_rigs[i].transform
 	if shadow_patch:
@@ -398,6 +484,7 @@ func _set_showcase_pose()->void:
 		shadow_patch.global_transform=Transform3D(Basis.IDENTITY,showcase_floor+Vector3.UP*0.009)
 
 func leave_showcase(pose:Transform3D)->void:
+	stop_dyno()
 	showcase=false
 	global_transform=pose
 	linear_velocity=Vector3.ZERO
@@ -442,7 +529,7 @@ func _apply_real_tuning()->void:
 	if wheels!=wheel_signature:
 		wheel_signature=wheels
 		_rebuild_custom_wheels()
-	var aero:=str([tune.front,tune.rear,tune.skirts,tune.fenders,tune.spoiler,tune.exhaust_tip])
+	var aero:=str([tune.front,tune.rear,tune.skirts,tune.fenders,tune.spoiler,tune.exhaust_tip,tune.canards,tune.tow_hook,tune.plate,tune.underglow])
 	if aero!=aero_signature:
 		aero_signature=aero
 		_rebuild_aero()
@@ -500,7 +587,7 @@ func _layer_parts(node:Node3D)->void:
 func _rebuild_custom_wheels()->void:
 	_clear_parts(custom_wheels)
 	_clear_parts(brake_frames)
-	var custom:bool=int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id=="mazda_rx7" and int(tune.rim)>0)
+	var custom:bool=int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id in ["mazda_rx7","bmw_m2"] and int(tune.rim)>0)
 	for v in wheel_visuals:
 		v.visible=not custom
 	if not custom:
@@ -592,7 +679,7 @@ func _rebuild_aero()->void:
 		remove_child(parts_root)
 		parts_root.queue_free()
 		parts_root=null
-	if int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)==0:
+	if int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)+int(tune.canards)+int(tune.tow_hook)+int(tune.plate)+int(tune.underglow)==0:
 		return
 	if wheel_centers.size()!=4:
 		return
@@ -607,6 +694,10 @@ func _rebuild_aero()->void:
 	TuningMesh.wing(parts_root,Vector3(0,rear_deck_y+0.018,body_bounds.position.z+0.40),body_bounds.size.x,int(tune.spoiler))
 	var mid:Vector3=rear_profile[rear_profile.size()/2]
 	TuningMesh.exhaust(parts_root,Vector3(0,clampf(mid.y,0.18,0.29),mid.z-0.015),body_bounds.size.x,int(tune.exhaust_tip))
+	TuningMesh.canards(parts_root,front_profile,int(tune.canards))
+	TuningMesh.tow_ring(parts_root,front_profile,int(tune.tow_hook))
+	TuningMesh.plate(parts_root,front_profile,rear_profile,int(tune.plate),body_bounds.size.y)
+	TuningMesh.underglow(parts_root,body_bounds,int(tune.underglow))
 	_layer_parts(parts_root)
 
 func _node_bounds(node: Node3D) -> AABB:
@@ -849,33 +940,41 @@ func _build_interior() -> void:
 	add_child(cockpit)
 
 func _sound_bank(kind:String)->String:
+	var recording:String=str(spec.get("recording",spec.id)) if int(tune.swap)==0 else str({"v8":"v8","v6":"nissan_gtr","i6":"bmw_m4","i4t":"four","i4":"four","rotary":"mazda_rx7"}.get(kind,"bmw_m4"))
+	if ResourceLoader.exists("res://assets/audio/engines/rec_%s_0.wav"%recording):
+		return "rec_"+recording
 	return str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four","rotary":"four","i6":"six"}.get(kind,"six"))
+
+func _set_sample_rpms(bank:String)->void:
+	sample_rpms=[950.0,1750.0,2700.0,3700.0,4850.0,6250.0] if bank.begins_with("rec_") else ([800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0])
+
+func _loop_wave(bank:String,i:int)->AudioStreamWAV:
+	var wave_path:="res://assets/audio/engines/%s_%d.wav"%[bank,i]
+	var wav:=load(wave_path) as AudioStreamWAV
+	wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin=0
+	wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
+	return wav
 
 func _switch_engine_bank()->void:
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	if layers.is_empty() or active_audio_bank==bank:
 		return
 	active_audio_bank=bank
+	_set_sample_rpms(bank)
 	for i in range(layers.size()):
-		var wav:=load("res://assets/audio/engines/%s_%d.wav"%[bank,i]) as AudioStreamWAV
-		if wav:
-			wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
-			wav.loop_begin=0
-			wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
-			layers[i].stream=wav
-			layers[i].play()
+		layers[i].stream=_loop_wave(bank,i)
+		layers[i].volume_db=-65
+		sound_mix[i]=0.0
+		layers[i].play()
 
 func _build_audio() -> void:
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	active_audio_bank=bank
-	sample_rpms=[800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0]
+	_set_sample_rpms(bank)
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
-		var wav:=load("res://assets/audio/engines/%s_%d.wav"%[bank,i]) as AudioStreamWAV
-		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
-		wav.loop_begin=0
-		wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
-		player.stream=wav
+		player.stream=_loop_wave(bank,i)
 		player.volume_db=-65
 		add_child(player)
 		player.play()
@@ -1042,6 +1141,11 @@ func _update_lights() -> void:
 		signal_click.play()
 	blink_was_on=blink
 	var energy := 4.5 if lights_on else 0.0
+	var lamp_color:Color=[Color("fff1dc"),Color("e7f2ff"),Color("cddfff")][int(tune.headlights)]
+	for lens in front_leds:
+		lens.emission=lamp_color
+	head_l.light_color=lamp_color
+	head_r.light_color=lamp_color
 	head_l.light_energy = energy
 	head_r.light_energy = energy
 
@@ -1062,14 +1166,14 @@ func _update_audio() -> void:
 		low+=1
 	var upper:=low+1
 	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
-	var gain:=(0.24+0.74*pow(load_level,0.7))*(0.46 if shift_time>0.09 else 1.0)*(1.0+0.08*int(tune.exhaust))
+	var gain:=(0.34+0.60*pow(load_level,0.65))*(0.42 if shift_time>0.09 else 1.0)*(1.0+0.09*int(tune.exhaust))
 	for i in range(layers.size()):
 		var weight:float=0.0
 		if i==low:
 			weight=cos(blend*PI*0.5)
 		elif i==upper:
 			weight=sin(blend*PI*0.5)
-		sound_mix[i]=lerpf(sound_mix[i],weight*gain,0.24)
+		sound_mix[i]=lerpf(sound_mix[i],weight*gain,0.19)
 		layers[i].pitch_scale=clampf(target/sample_rpms[i],0.66,1.56)
 		layers[i].volume_db=linear_to_db(maxf(0.0001,sound_mix[i]))
 	if last_audio_gear!=gear_index:

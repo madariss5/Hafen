@@ -1,0 +1,92 @@
+extends SceneTree
+
+func _initialize()->void:
+	call_deferred("go")
+
+func fail(reason:String)->void:
+	printerr("ATLAS TEST FAILED: ",reason)
+	quit(1)
+
+func go()->void:
+	var game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	game._start(false)
+	await physics_frame
+	if game.world.atlas.route_lines.size()!=8 or game.world.atlas.total_length<6000 or game.world.landmarks.size()!=8:
+		fail("road network or destinations")
+		return
+	var space:PhysicsDirectSpaceState3D=game.world.get_world_3d().direct_space_state
+	var road_hits:=0
+	for line in game.world.atlas.route_lines:
+		for j in [0.2,0.5,0.8]:
+			var p:Vector2=line[int((line.size()-1)*j)]
+			var h:float=game.world.terrain_surface(p.x,p.y)
+			var q:=PhysicsRayQueryParameters3D.create(Vector3(p.x,h+3,p.y),Vector3(p.x,h-2,p.y),1,[game.car.get_rid()])
+			var hit:=space.intersect_ray(q)
+			if hit.is_empty() or absf(hit.position.y-h)>0.42:
+				fail("missing physical road "+str(p))
+				return
+			if hit.position.y>h+0.045:
+				road_hits+=1
+	if road_hits<20:
+		fail("road ribbon mostly buried "+str(road_hits))
+		return
+	print("ATLAS ROAD COLLISION OK ",road_hits," of 24")
+	for i in range(8):
+		game._travel(i)
+		for frame in range(80):
+			await physics_frame
+		var place:Vector2=game.world.landmarks[i].point
+		var contacts:=0
+		for wheel in game.car.wheel_nodes:
+			if wheel.is_in_contact():
+				contacts+=1
+		var h:float=game.world.terrain_surface(game.car.position.x,game.car.position.z)
+		print("ATLAS DESTINATION ",i," contacts=",contacts," elevation=",game.car.position.y-h)
+		if contacts<3 or absf(game.car.position.y-h)>0.9 or Vector2(game.car.position.x,game.car.position.z).distance_to(place)>7:
+			fail("destination touchdown "+str(i))
+			return
+	var car:DriveVehicle=game.car
+	game._open_garage()
+	game.garage_panel._set_section("Motor")
+	game.garage_panel.dyno_requested.emit()
+	for i in range(70):
+		await process_frame
+		await physics_frame
+	if not car.dyno_enabled or car.rpm<1900 or not car.motor.playing:
+		fail("recorded sound preview "+str(car.rpm))
+		return
+	car.stop_dyno()
+	for i in range(Catalog.CARS.size()):
+		car=game.car
+		var id:String=str(car.spec.get("recording",car.spec.id))
+		if car._sound_bank(car.spec.sound)!="rec_"+id:
+			fail("recorded source "+id)
+			return
+		for j in range(6):
+			var wave:AudioStreamWAV=car.layers[j].stream
+			if not wave or wave.mix_rate!=48000 or wave.get_length()<1.0 or wave.loop_mode!=AudioStreamWAV.LOOP_FORWARD:
+				fail("loop "+id+" "+str(j))
+				return
+		car.tune.wheel_style=9
+		car.tune.canards=2
+		car.tune.plate=2
+		car.tune.tow_hook=1
+		car.tune.underglow=1
+		car.tune.camber_front=2
+		car.tune.damping=2
+		car.tune.antiroll=2
+		car.apply_tune()
+		if car.custom_wheels.size()!=4 or not is_instance_valid(car.parts_root) or car.wheel_nodes[0].damping_relaxation<6.9:
+			fail("new options "+id)
+			return
+		print("ATLAS CAR AUDIO AND TUNING OK ",car.spec.id)
+		game.garage_panel.reset_requested.emit()
+		game._select_car(1)
+	print("ATLAS ALL OK")
+	game.queue_free()
+	await process_frame
+	AudioBank.loops.clear()
+	Pbr._cache.clear()
+	quit(0)

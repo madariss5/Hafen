@@ -26,4 +26,6 @@ Motor loops 0–5, CC0 racing car engine sound loops https://opengameart.org/con
 
 
 ## Neuer Fahrzeugbestand
-Die früheren Kenney-, Rgsdev-, Mint-, Harbor GT- und Spectral-/Classic-Fahrzeuge werden in dieser Version nicht mehr als Fahrzeuge exportiert. Die vier neuen Modelle, Quellen und CC BY 4.0-Nachweise sind in [REAL-VEHICLE-ASSETS.md](REAL-VEHICLE-ASSETS.md) dokumentiert. Stadt, Natur, Streckengeometrie und 4K-Oberflächen bleiben bestehen.
+Die früheren Kenney-, Rgsdev-, Mint-, Harbor GT- und Spectral-/Classic-Fahrzeuge werden in dieser Version nicht mehr als Fahrzeuge exportiert. Die fünf neuen Modelle, Quellen und CC BY 4.0-Nachweise sind in [REAL-VEHICLE-ASSETS.md](REAL-VEHICLE-ASSETS.md) dokumentiert. Stadt, Natur, Streckengeometrie und 4K-Oberflächen bleiben bestehen.
+
+Atlas expansion: original curved road network, scenery and collision, see ATLAS.md. New recorded sound banks replace simulated engine loops when available; sources in RECORDED-AUDIO.md.

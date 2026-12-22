@@ -17,12 +17,12 @@ func _capture()->void:
 		car.tune.fenders=1
 		car.tune.spoiler=1 if k==0 else 2
 		car.tune.exhaust_tip=2
-		car.tune.wheel_style=[4,2,3,5][k]
+		car.tune.wheel_style=[4,2,3,5,8][k]
 		car.tune.rim_diameter=2
-		car.tune.rim=[2,1,0,3][k]
+		car.tune.rim=[2,1,0,3,4][k]
 		car.tune.caliper=2
 		car.tune.ride=1
-		car.tune.paint=["286777","b12430","909da6","d3c3a2"][k]
+		car.tune.paint=["286777","b12430","909da6","d3c3a2","374e72"][k]
 		car.tune.painted=true
 		car.tune.finish=1
 		car.apply_tune()
@@ -41,6 +41,17 @@ func _capture()->void:
 	game._close_garage(false)
 	game._reset_car()
 	await _shot("04_freie_fahrt")
+	game.hud.map_open=true
+	await _shot("05_atlas_karte")
+	game.hud.map_open=false
+	game._travel(4)
+	for i in range(60):
+		await physics_frame
+	await _shot("06_flugplatz")
+	game._travel(3)
+	for i in range(60):
+		await physics_frame
+	await _shot("07_panoramapass")
 	game.set_process(false)
 	game.set_physics_process(false)
 	game.queue_free()

@@ -10,6 +10,7 @@ signal orbit_dragged(delta:Vector2)
 signal camera_set(angle:float)
 signal zoom_changed(step:float)
 signal lights_requested
+signal dyno_requested
 signal reset_requested
 signal profile_requested(slot:int,save:bool)
 signal surface_requested(kind:String,button:Button)
@@ -217,7 +218,7 @@ func _refresh_values()->void:
 		return
 	title_label.text=str(vehicle.spec.name)
 	var p:=vehicle.performance
-	stats_label.text="%d PS*   ·   %d kg   ·   Grip %.2f   ·   %s"%[int(p.ps),int(p.mass),float(p.friction),["AWD","RWD","FWD","AWD"][int(vehicle.tune.drive)]]
+	stats_label.text="%d PS*   ·   %d kg   ·   Grip %.2f   ·   %s"%[int(p.ps),int(p.mass),float(p.friction),["AWD","RWD","FWD","AWD"][vehicle.drive_layout]]
 	for key in options:
 		var opt:OptionButton=options[key]
 		opt.select(clampi(int(vehicle.tune.get(key,0)),0,opt.item_count-1))
@@ -262,7 +263,9 @@ func _set_section(new_section:String)->void:
 		for row in TuningData.ROWS.get(section,[]):
 			_add_option(str(row[0]),str(row[1]),row[2])
 	if section=="Motor":
-		var note:=_label("*Leistung ist ein berechneter Spielwert. Motorumbauten verwenden die vorhandenen Soundklassen.",13,MUTED)
+		var dyno:=_button("Motor anhören · 4 Sek.",func():dyno_requested.emit(),true)
+		content.add_child(dyno)
+		var note:=_label("*Leistung ist ein berechneter Spielwert. Klang aus Aufnahmen echter Autos, drehzahlabhängig bearbeitet.",13,MUTED)
 		note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(note)
 	if section=="Lack & Folie":
@@ -368,7 +371,7 @@ func _add_profiles()->void:
 			var kind:String=pair[1]
 			btn.pressed.connect(func():surface_requested.emit(kind,btn))
 			content.add_child(btn)
-	var credit:=_label("Fahrzeugmodelle: SRT Performance, Tanvir.Ahmed, Aditya Voxel, danok98 · CC BY 4.0. Sound: CryHam / Stunt Rally 3 · CC BY 4.0.",12,MUTED)
+	var credit:=_label("Fahrzeugmodelle: SRT Performance, Tanvir.Ahmed, Aditya Voxel, danok98, Manuel Contento · CC BY 4.0. Soundaufnahmen: Andreabarata, Jonas Jocys, FiExhaust, Taz Ringer, TheLittleCrow, marcelweiss. Quellen und Lizenzen in RECORDED-AUDIO.md.",12,MUTED)
 	credit.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(credit)
 	profile_requested.emit(-1,false)

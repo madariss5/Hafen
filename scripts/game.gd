@@ -146,6 +146,9 @@ func _setup_hud() -> void:
 	hud = DriveHud.new()
 	add_child(hud)
 	hud.menu_requested.connect(_show_home)
+	hud.map_routes=world.map_lines
+	hud.places=world.landmarks
+	hud.travel_requested.connect(_travel)
 	hud.shift.connect(func(mode:String):
 		if car.linear_velocity.length()<1.0:
 			car.reverse=mode=="R"
@@ -166,7 +169,7 @@ func _setup_hud() -> void:
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
 func _spawn_traffic() -> void:
-	for i in range(10):
+	for i in range(18):
 		var path: String = Catalog.CARS[i % Catalog.CARS.size()].traffic
 		if not ResourceLoader.exists(path):
 			continue
@@ -183,20 +186,32 @@ func _spawn_traffic() -> void:
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
 		node.set_meta("lane", i)
 		node.set_meta("t", float(i) * 105.0)
+		if i>=10:
+			node.set_meta("atlas_route", (i-10)%world.atlas.route_lines.size())
+		# Low-cost moving vehicle collider attached to the street LOD.
+		var collider:=AnimatableBody3D.new()
+		collider.sync_to_physics=false
+		var shape:=CollisionShape3D.new()
+		var bounds:=BoxShape3D.new()
+		bounds.size=box.size*Vector3(0.88,0.83,0.92)
+		shape.shape=bounds
+		shape.position=Vector3(0,box.size.y*0.49,0)
+		collider.add_child(shape)
+		node.add_child(collider)
 		traffic.append(node)
 
 func _physics_process(dt: float) -> void:
 	if car == null or showroom_active:
 		return
 	car.steer_in = -hud.steer
-	car.throttle_in = 0.0 if garage_open or hud.menu_open or parked_gear else hud.gas
-	car.brake_in = 1.0 if garage_open else hud.brake
-	car.handbrake = hud.menu_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
+	car.throttle_in = 0.0 if garage_open or hud.menu_open or hud.map_open or parked_gear else hud.gas
+	car.brake_in = 1.0 if garage_open or hud.map_open else hud.brake
+	car.handbrake = hud.menu_open or hud.map_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
 	car.drive(dt)
 	_traffic(dt)
 	if hud.parking_mode and not hud.menu_open:
 		_parking(dt)
-	if car.global_position.y < -2.0 or absf(car.global_position.x)>1100 or absf(car.global_position.z)>850:
+	if car.global_position.y < -2.0 or absf(car.global_position.x)>1140 or absf(car.global_position.z)>900:
 		_reset_car()
 
 func _process(dt: float) -> void:
@@ -218,7 +233,13 @@ func _process(dt: float) -> void:
 		hud.map_pos=car.position
 		hud.heading=car.rotation.y
 		hud.destination=spot
-		hud.set_readout(kmh, "%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt", "P" if parked_gear else ("R" if car.reverse else "D"))
+		var description: String="%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt"
+		if not hud.parking_mode and hud.waypoint is Vector2:
+			var distance:=Vector2(car.position.x,car.position.z).distance_to(hud.waypoint as Vector2)
+			description="Ziel  ·  %d m"%roundi(distance)
+			if distance<12:
+				hud.waypoint=null
+		hud.set_readout(kmh,description,"P" if parked_gear else ("R" if car.reverse else "D"))
 	if Input.is_key_pressed(KEY_Z):
 		pass
 
@@ -340,6 +361,18 @@ func _traffic(dt: float) -> void:
 		var t := float(node.get_meta("t")) + dt * 11.0
 		node.set_meta("t", t)
 		var lane := int(node.get_meta("lane"))
+		if node.has_meta("atlas_route"):
+			var line:PackedVector2Array=world.atlas.route_lines[int(node.get_meta("atlas_route"))]
+			var length:=float(line.size()-1)
+			var progress:=fmod(t/3.0,length*2.0)
+			var forward:=1.0 if progress<length else -1.0
+			var index:=clampf(progress if forward>0 else length*2.0-progress,0,length-0.001)
+			var a:=clampi(floori(index),0,line.size()-2)
+			var direction:Vector2=(line[a+1]-line[a]).normalized()*forward
+			var p:=line[a].lerp(line[a+1],index-a)+Vector2(-direction.y,direction.x)*2.7
+			node.position=Vector3(p.x,world.terrain_surface(p.x,p.y)+0.126,p.y)
+			node.rotation.y=atan2(direction.x,direction.y)
+			continue
 		var x := fmod(t, 1100.0) - 550.0
 		if lane%2==1:
 			x=-x
@@ -356,6 +389,23 @@ func _parking(dt: float) -> void:
 			park_hold = 0.0
 	else:
 		park_hold = 0.0
+
+func _travel(index:int)->void:
+	if index<0 or index>=world.landmarks.size() or showroom_active:
+		return
+	var place:Dictionary=world.landmarks[index]
+	var p:Vector2=place.point
+	car.linear_velocity=Vector3.ZERO
+	car.angular_velocity=Vector3.ZERO
+	car.rotation=Vector3(0,float(place.yaw),0)
+	car.global_position=Vector3(p.x,world.terrain_surface(p.x,p.y)+0.40,p.y)
+	car.reverse=false
+	parked_gear=false
+	hud.parking_mode=false
+	hud.waypoint=null
+	hud.cancel_touches()
+	car.reset_wheel_visuals()
+	_reset_look()
 
 func _reset_car() -> void:
 	car.global_position = Vector3(-3.2,0.24,-72.0)
@@ -460,6 +510,7 @@ func _setup_garage() -> void:
 		garage_angle=wrapf(garage_angle-delta.x*0.0065,-PI,PI)
 		garage_pitch=clampf(garage_pitch-delta.y*0.0040,0.04,0.63)
 	)
+	garage_panel.dyno_requested.connect(func():car.run_dyno())
 	garage_panel.lights_requested.connect(func():
 		car.lights_on=not car.lights_on
 		car._update_lights()
@@ -478,9 +529,9 @@ func _change_tune(key:String,value:Variant)->void:
 	_commit_tune()
 	if key in ["rear","exhaust_tip","spoiler"]:
 		garage_angle=PI+0.74
-	elif key=="front":
+	elif key in ["front","canards","tow_hook","plate","headlights"]:
 		garage_angle=0.86
-	elif key in ["wheel_style","rim","rim_diameter","tire_width","caliper","skirts","fenders","ride"]:
+	elif key in ["wheel_style","rim","rim_diameter","tire_width","caliper","skirts","fenders","ride","camber_front","camber_rear"]:
 		garage_angle=PI*0.5
 
 func _commit_tune()->void:
@@ -532,6 +583,7 @@ func _show_home()->void:
 	if garage_open:
 		_close_garage(true)
 		return
+	hud.map_open=false
 	_enter_showroom()
 	home.show()
 	hud.cancel_touches()

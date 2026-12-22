@@ -1,9 +1,9 @@
 """Re-rig licensed authored car models for Hafenkurve. +Z forward in Godot."""
-import bpy,bmesh,sys,math,re
+import bpy,bmesh,sys,math,re,os
 from mathutils import Vector,Matrix
 from pathlib import Path
 src,dst=map(Path,sys.argv[-2:]);dst.mkdir(parents=True,exist_ok=True)
-SPECS={'bmw_m4':4.794,'nissan_gtr':4.71,'audi_r8':4.43,'mazda_rx7':4.28}
+SPECS={'bmw_m4':4.794,'nissan_gtr':4.71,'audi_r8':4.43,'mazda_rx7':4.28,'bmw_m2':4.468}
 
 def bounds(objects):
     vs=[v.co for o in objects for v in o.data.vertices]
@@ -49,7 +49,7 @@ def prep(name,length):
     obs=[o for o in bpy.context.scene.objects if o.type=='MESH']
     rot=Matrix.Rotation(math.pi/2,4,'Z') if name=='mazda_rx7' else Matrix.Identity(4)
     for o in obs[:]:
-        if 'floor' in o.name.lower() or (name=='bmw_m4' and o.name in ('Object_14','Object_26')):
+        if 'floor' in o.name.lower() or (name=='bmw_m2' and (o.name in ('defaultMaterial.074','defaultMaterial.070','defaultMaterial.072','defaultMaterial.075') or any(m and m.name=='Piano' for m in o.data.materials))) or (name=='bmw_m4' and o.name in ('Object_14','Object_26')):
             obs.remove(o);bpy.data.objects.remove(o,do_unlink=True)
     # Bake world transforms, including rotated meshes, before evaluating bounds.
     transforms=[(o,rot@o.matrix_world.copy()) for o in obs]
@@ -75,6 +75,15 @@ def prep(name,length):
             m=m.copy();m.name='Rim alloy BMW' if n=='Object_33' else 'Tire rubber BMW';o.data.materials[0]=m
         if name=='audi_r8' and n.startswith(('Object051','Object055','Object057','Object060')) and m:
             m=m.copy();m.name='Rim alloy Audi';o.data.materials[0]=m
+        if name=='bmw_m2' and key.startswith('mat_rim1'):
+            if m:
+                m=m.copy();m.name='Rim alloy and tyre M2';o.data.materials[0]=m
+            for x,f,p in split(o,lambda c,x,f:(c.x>0)==(x>0) and (c.y<0)==f):wheelgroups[x,f].append(p)
+            continue
+        if name=='bmw_m2' and n in ['defaultMaterial.062','defaultMaterial.063'] and m:
+            rename_paint(m,'BMW M2')
+        if name=='bmw_m2' and n in ['defaultMaterial.039','defaultMaterial.040','defaultMaterial.041'] and m:
+            m=m.copy();m.name='Window';o.data.materials[0]=m
         if (name=='bmw_m4' and n in ['Object_33','Object_34']) or (name=='mazda_rx7' and n.startswith('Cylinder.026_')) or (name=='audi_r8' and n.startswith(('Circle005','Cylinder011'))):
             for x,f,p in split(o,lambda c,x,f:(c.x>0)==(x>0) and (c.y<0)==f):wheelgroups[x,f].append(p)
             continue
@@ -85,6 +94,11 @@ def prep(name,length):
             rename_paint(m,name)
         def lamp(c):
             side='L' if c.x>0 else 'R'
+            if name=='bmw_m2':
+                if n in ('defaultMaterial.019','defaultMaterial.033','defaultMaterial.034') and abs(c.x)>.63:return 'Indicator'+side
+                if n in ('defaultMaterial.014','defaultMaterial.016','defaultMaterial.022','defaultMaterial.026','defaultMaterial.028','defaultMaterial.030'):return 'Headlight'
+                if n in ('defaultMaterial.002','defaultMaterial.003','defaultMaterial.005','defaultMaterial.066','defaultMaterial.067'):
+                    return 'Indicator'+side if abs(c.x)>.69 else 'Brakelight'
             if name=='nissan_gtr':
                 if 'indicator_' in key:return 'Indicator'+side
                 if key in ['taillight2s','tail_light_lod0','detail_glass_red']:return 'Brakelight'
@@ -114,7 +128,7 @@ def prep(name,length):
                 p.material_index=mapping[kind]
         if len(o.data.polygons)>18000:
             bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.80
+            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.62 if name=='bmw_m2' else .80
             bpy.ops.object.modifier_apply(modifier=mod.name)
         shell.append(o)
     # Preserve tire/rim geometry and centered independent wheel pivots.
@@ -125,7 +139,7 @@ def prep(name,length):
         for o in pieces:
             if len(o.data.polygons)>12000:
                 bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.60
+                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.40 if name=='bmw_m2' else .60
                 bpy.ops.object.modifier_apply(modifier=mod.name)
         group=bpy.data.objects.new('Wheel'+('Front' if f else 'Rear')+('L' if x>0 else 'R'),None)
         bpy.context.collection.objects.link(group);group.location=pivot
@@ -187,4 +201,5 @@ def prep(name,length):
     bpy.ops.export_scene.gltf(filepath=str(lod_dir/(name+'.glb')),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
     print('TRAFFIC LOD',name,sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'),flush=True)
 
-for name,length in SPECS.items():prep(name,length)
+for name,length in SPECS.items():
+    if not os.getenv("HAFEN_ONLY") or os.getenv("HAFEN_ONLY")==name:prep(name,length)

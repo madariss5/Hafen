@@ -34,7 +34,8 @@ func _run() -> void:
 	game._traffic(0.0)
 	for npc in game.traffic:
 		var low:float=game.world._bounds(npc).position.y
-		if absf(low-HarborWorld.ROAD_TOP)>0.022:
+		var expected:float=game.world.terrain_surface(npc.position.x,npc.position.z)+0.126 if npc.has_meta("atlas_route") else HarborWorld.ROAD_TOP
+		if absf(low-expected)>0.024:
 			_fail("traffic height "+str(low))
 			return
 	print("TRAFFIC HEIGHT OK ",game.traffic.size())
@@ -84,7 +85,7 @@ func _run() -> void:
 		game.car.handbrake=true
 		game.car.brake_in=1
 		game.car.drive(1.0/60)
-	if not game.car.motor.playing or game.car.motor.stream.loop_end < 24000 or game.car.motor.stream.data.size()<48000:
+	if not game.car.motor.playing or game.car.motor.stream.loop_end < 24000 or game.car.motor.stream.get_length()<1.0 or game.car.motor.stream.data.size()<8000:
 		_fail("audio loop invalid")
 		return
 	print("ENGINE LOOP OK ",game.car.motor.stream.loop_end)

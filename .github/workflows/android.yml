@@ -17,12 +17,15 @@ jobs:
           python3 tools/high_quality_assets.py
           python3 tools/city_pack.py
           python3 tools/engine_samples.py
+          python3 -c 'import numpy, scipy' || python3 -m pip install numpy scipy
+          python3 tools/recorded_engines.py
+          test -s assets/audio/engines/recording_receipt.json
           curl -fL --retry 3 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender
           tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
           python3 tools/real_car_sources.py /tmp/hafen-car-src
           /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/real_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/real"
-          for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7; do
+          for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7 bmw_m2; do
             test -s "assets/vehicles/real/$model.glb"
             test -s "assets/vehicles/real_traffic/$model.glb"
           done
@@ -72,6 +75,9 @@ jobs:
           XDG_DATA_HOME=/tmp/hafen-workshop-ci timeout 240 godot --headless --path . --script res://tools/workshop_smoke.gd 2>&1 | tee /tmp/workshop-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|WORKSHOP TEST FAILED' /tmp/workshop-smoke.log; then exit 1; fi
           grep -q 'WORKSHOP ALL OK' /tmp/workshop-smoke.log
+          XDG_DATA_HOME=/tmp/hafen-atlas-ci timeout 240 godot --headless --path . --script res://tools/atlas_smoke.gd 2>&1 | tee /tmp/atlas-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ATLAS TEST FAILED' /tmp/atlas-smoke.log; then exit 1; fi
+          grep -q 'ATLAS ALL OK' /tmp/atlas-smoke.log
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk

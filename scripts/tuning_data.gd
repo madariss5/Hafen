@@ -6,6 +6,8 @@ extends RefCounted
 const DEFAULTS := {
 	"engine":0,"turbo":0,"brakes":0,"suspension":0,"rim":0,"spoiler":0,"kit":0,"vinyl":0,
 	"front":0,"rear":0,"skirts":0,"fenders":0,"exhaust_tip":0,
+	"canards":0,"tow_hook":0,"plate":0,"underglow":0,"headlights":0,
+	"camber_front":0,"camber_rear":0,"antiroll":0,"damping":0,"spring_bias":0,"steer_lock":0,"throttle_map":0,"differential":0,"aero_balance":0,
 	"wheel_style":0,"rim_diameter":0,"tire_width":0,"caliper":0,"ride":0,"finish":0,
 	"paint":"c43b2b","painted":false,"stripe_color":0,"tint":0,
 	"swap":0,"intake":0,"ecu":0,"fuel":0,"exhaust":0,"tires":0,"gearbox":0,"ratio":0,"weight":0,"drive":0
@@ -13,7 +15,9 @@ const DEFAULTS := {
 const LIMITS := {
 	"engine":3,"turbo":3,"brakes":3,"suspension":3,"rim":7,"spoiler":3,"kit":0,"vinyl":3,
 	"front":3,"rear":3,"skirts":3,"fenders":2,"exhaust_tip":3,
-	"wheel_style":5,"rim_diameter":3,"tire_width":3,"caliper":5,"ride":3,"finish":3,
+	"canards":3,"tow_hook":3,"plate":3,"underglow":5,"headlights":2,
+	"camber_front":4,"camber_rear":4,"antiroll":3,"damping":3,"spring_bias":2,"steer_lock":3,"throttle_map":2,"differential":3,"aero_balance":3,
+	"wheel_style":9,"rim_diameter":3,"tire_width":3,"caliper":5,"ride":3,"finish":3,
 	"stripe_color":5,"tint":3,"swap":5,"intake":3,"ecu":3,"fuel":3,"exhaust":3,"tires":3,
 	"gearbox":3,"ratio":3,"weight":3,"drive":3
 }
@@ -33,29 +37,41 @@ const ROWS := {
 		["skirts","Seitenschweller",["Serie","Street","Sport","Track"]],
 		["fenders","Kotflügel-Aufsätze",["Serie","Sport","Wide"]],
 		["spoiler","Zusatz-Heckflügel",["Serie","Ducktail","GT","Track"]],
-		["exhaust_tip","Endrohr-Blenden",["Serie","Doppel rund","Titan","Vier rund"]]],
+		["exhaust_tip","Endrohr-Blenden",["Serie","Doppel rund","Titan","Vier rund"]],
+		["canards","Luftleitflügel",["Keine","Street","Sport","Doppelflügel"]],
+		["tow_hook","Abschleppöse",["Keine","Rot","Gelb","Titan"]],
+		["plate","Kennzeichen",["Original","HH · 081","HK · 204","HAFEN"]]],
 	"Räder":[
-		["wheel_style","Felgenmodell",["Original","5-Speiche","10-Speiche","6-Speiche","Y-Speiche","Mehrspeiche"]],
+		["wheel_style","Felgenmodell",["Original","5-Speiche","10-Speiche","6-Speiche","Y-Speiche","Mehrspeiche","Mesh 20","Doppel-6","Turbine 15","Classic 8"]],
 		["rim","Felgenfinish",["Silber / Serie","Schwarz","Bronze","Titan","Weiß","Kupfer","Blau","Rot"]],
 		["rim_diameter","Felgendurchmesser",["Serie","Groß","Sport","Track"]],
 		["tire_width","Reifenbreite",["Serie","105 %","110 %","115 %"]],
-		["caliper","Bremssattel",["Silber","Rot","Gelb","Blau","Schwarz","Weiß"]]],
+		["caliper","Bremssattel",["Silber","Rot","Gelb","Blau","Schwarz","Weiß"]],
+		["camber_front","Sturz vorn (Optik)",["Serie","-1,4°","-2,8°","-4,1°","-5,5°"]],
+		["camber_rear","Sturz hinten (Optik)",["Serie","-1,4°","-2,8°","-4,1°","-5,5°"]]],
 	"Lack & Folie":[
 		["finish","Lack-Finish",["Glanz","Metallic","Seidenmatt","Matt"]],
 		["vinyl","Rennfolierung",["Keine","Doppelstreifen","Versatzstreifen","Mittelstreifen"]],
 		["stripe_color","Folienfarbe",["Schwarz","Weiß","Rot","Blau","Gold","Grau"]],
-		["tint","Scheibentönung",["Serie","Leicht","Mittel","Dunkel"]]],
+		["tint","Scheibentönung",["Serie","Leicht","Mittel","Dunkel"]],
+		["headlights","Lichtfarbe",["Warmweiß","Neutralweiß","Kaltweiß"]],
+		["underglow","Unterbodenlicht",["Aus","Türkis","Blau","Rot","Violett","Weiß"]]],
 	"Motor":[
 		["swap","Motorumbau",SWAPS],["engine","Motor intern",STAGES],["turbo","Aufladung",STAGES],
-		["intake","Ansaugung",STAGES],["ecu","Steuergerät",STAGES],["fuel","Kraftstoffsystem",STAGES],["exhaust","Abgasanlage",STAGES]],
+		["intake","Ansaugung",STAGES],["ecu","Steuergerät",STAGES],["fuel","Kraftstoffsystem",STAGES],["exhaust","Abgasanlage",STAGES],["throttle_map","Gaspedalkennlinie",["Normal","Dosierbar","Sport"]]],
 	"Fahrwerk":[
 		["ride","Bodenfreiheit",["Serie","Tief (-25 mm)","Hoch (+30 mm)","Sehr hoch (+60 mm)"]],
 		["suspension","Federung",STAGES],["brakes","Bremsanlage",STAGES],["tires","Reifenmischung",["Straße","Sport","Semi-Slick","Track"]],
-		["weight","Gewicht",["Serie","-4 %","-8 %","-12 %"]]],
+		["weight","Gewicht",["Serie","-4 %","-8 %","-12 %"]],
+		["antiroll","Stabilisatoren",["Serie","Sport","Track","Komfort"]],
+		["damping","Dämpfer",["Serie","Sport","Track","Komfort"]],
+		["spring_bias","Federbalance",["Neutral","Vorn härter","Hinten härter"]],
+		["steer_lock","Lenkwinkel",["Serie","+4°","+9°","+13°"]],
+		["aero_balance","Abtrieb",["Serie","Street","Sport","Track"]]],
 	"Antrieb":[
-		["drive","Antriebsart",["Serie (AWD)","Heckantrieb","Frontantrieb","Allrad"]],
+		["drive","Antriebsart",["Serie","Heckantrieb","Frontantrieb","Allrad"]],
 		["gearbox","Schaltgeschwindigkeit",["Serie","Sport","Schnell","Renngetriebe"]],
-		["ratio","Achsübersetzung",["Serie","Kurz","Sehr kurz","Lang"]]]
+		["ratio","Achsübersetzung",["Serie","Kurz","Sehr kurz","Lang"]],["differential","Querstabilität",["Serie","Sport","Grip","Drift"]]]
 }
 
 static func normalize(saved:Dictionary)->Dictionary:
@@ -76,7 +92,7 @@ static func performance(spec:Dictionary,t:Dictionary)->Dictionary:
 	var power:float=float(spec.power)*multiplier
 	var friction:float=2.5+0.22*t.suspension+0.34*t.tires
 	var final_ratio:float=[1.0,1.13,1.26,0.87][int(t.ratio)]
-	var base_ps:float={"bmw_m4":510.0,"nissan_gtr":570.0,"audi_r8":430.0,"mazda_rx7":280.0}.get(spec.id,400.0)
+	var base_ps:float={"bmw_m4":510.0,"nissan_gtr":570.0,"audi_r8":430.0,"mazda_rx7":280.0,"bmw_m2":370.0}.get(spec.id,400.0)
 	return {"mass":mass,"power":power,"ps":roundi(base_ps*multiplier),"brake":float(spec.brake)*(1.0+0.12*t.brakes),
 		"friction":friction,"final_ratio":final_ratio,"shift_seconds":[0.23,0.18,0.135,0.09][int(t.gearbox)],
 		"rest":[0.24,0.215,0.27,0.30][int(t.ride)],"sound":str(spec.sound) if swap==0 else SOUND[swap],

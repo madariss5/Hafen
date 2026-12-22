@@ -25,3 +25,9 @@ common/physics_ticks_per_second=60
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
+
+
+[importer_defaults]
+wav={
+"compress/mode": 0
+}

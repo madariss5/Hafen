@@ -10,7 +10,7 @@ accounts, network access or purchases.
   fender extensions, additional wing and hollow exhaust tips. The components
   are original parametric meshes following the licensed vehicle silhouette.
   They are additions, not bespoke replacement bumper/hood meshes.
-- Räder: five accessory alloy geometries, eight finishes, three larger alloy
+- Räder: nine accessory alloy geometries, eight finishes, three larger alloy
   diameters (constant outer tyre diameter), width, six caliper colours, rounded
   tyre carcass and tread grooves. The custom disc rotates while the caliper
   follows the steering frame. Original wheels remain available.
@@ -22,7 +22,10 @@ accounts, network access or purchases.
   for engine, turbo, intake, ECU, fuel, exhaust, brakes, spring rates, ride
   height, tyre grip, weight, drivetrain, shift delay, final gearing. Simulation
   power figures are not certified manufacturer specifications. Engine swaps
-  re-use the existing licensed engine sound classes, not new recordings.
+  select from six recorded vehicle sound banks. The M2 shares the M4 recording.
+  Motor audition, headlights, underglow, plate presets, canards, tow ring, visual camber,
+  front/rear spring bias, damping, anti-roll, steering lock, throttle response,
+  grip assist and aero settings are now available.
 - Garage: three persistent setup slots per vehicle, reset to stock, existing
   optional 4K city surface choices and model credits.
 
@@ -33,6 +36,6 @@ camera or original model is removed. No multiplayer, account system, character
 editor or real-money store is introduced.
 
 Regression: tools/workshop_smoke.gd tests native control signals, the workshop
-camera, all four cars' body parts, paint, tires, powertrain, original/tuned
+camera, all five cars' body parts, paint, tires, powertrain, original/tuned
 road contact, save/reset and profile restoration. The other existing smoke
 tests still check city, lights, driving and multi-touch camera controls.

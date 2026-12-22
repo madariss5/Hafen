@@ -134,15 +134,15 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 	var outer:=w*0.90
 	revolve(root,[Vector2(-w*0.79,rr*0.96),Vector2(-w*0.79,rr*0.82),Vector2(outer-0.022,rr*0.84),Vector2(outer,rr*0.96),Vector2(outer,rr*0.999),Vector2(-w*0.79,rr*0.96)],80,black,"Deep alloy barrel")
 	revolve(root,[Vector2(outer-0.022,rr*0.90),Vector2(outer,rr*0.90),Vector2(outer+0.005,rr*0.97),Vector2(outer-0.006,rr),Vector2(outer-0.023,rr*0.99),Vector2(outer-0.022,rr*0.90)],96,cut,"Machined rim lip")
-	var count:int=[5,5,10,6,5,12][style]
-	var width_scale:float=[0.050,0.050,0.023,0.042,0.029,0.018][style]
+	var count:int=[5,5,10,6,5,12,10,6,15,8][style]
+	var width_scale:float=[0.050,0.050,0.023,0.042,0.029,0.018,0.014,0.022,0.018,0.037][style]
 	for k in range(count):
 		var a:=TAU*float(k)/count
-		if style==4:
+		if style in [4,6,7]:
 			_spoke(root,a-0.085,outer-0.018,rr*0.22,rr*0.92,width_scale,-0.075,alloy)
 			_spoke(root,a+0.085,outer-0.018,rr*0.22,rr*0.92,width_scale,0.075,alloy)
 		else:
-			_spoke(root,a,outer-0.018,rr*0.20,rr*0.93,width_scale,0.06 if style==5 else 0.02,alloy)
+			_spoke(root,a,outer-0.018,rr*0.20,rr*0.93,width_scale,0.14 if style==8 else (0.06 if style==5 else 0.02),alloy)
 	revolve(root,[Vector2(outer-0.024,0.012),Vector2(outer-0.024,rr*0.25),Vector2(outer+0.003,rr*0.25),Vector2(outer+0.01,rr*0.18),Vector2(outer+0.01,0.012),Vector2(outer-0.024,0.012)],48,alloy,"Hub")
 	for k in range(5):
 		var a:=TAU*k/5.0
@@ -295,3 +295,86 @@ static func exhaust(parent:Node3D,center:Vector3,width:float,level:int)->void:
 			var r:=0.047 if level==3 else 0.055
 			revolve(pipe,[Vector2(-0.095,r*0.83),Vector2(-0.02,r*1.04),Vector2(0.015,r*1.03),Vector2(0.024,r*0.93),Vector2(0.018,r*0.79),Vector2(-0.07,r*0.79),Vector2(-0.095,r*0.83)],40,mat,"Rolled exhaust tip")
 			revolve(pipe,[Vector2(-0.075,0.001),Vector2(-0.075,r*0.79),Vector2(-0.065,r*0.79),Vector2(-0.065,0.001)],36,inner,"Dark exhaust bore")
+
+# Small genuine three dimensional accessories, sized to measured front outline.
+static func canards(parent:Node3D,profile:Array,level:int)->void:
+	if level==0:
+		return
+	for side in [-1,1]:
+		var edge:Vector3=profile[-1] if side==1 else profile[0]
+		for j in range(2 if level==3 else 1):
+			var y:=edge.y+0.13+float(j)*0.105
+			var sections:Array=[]
+			for i in range(8):
+				var t:=float(i)/7.0
+				var x:float=edge.x+side*(0.015+0.13*t)
+				var z:=edge.z-0.22+0.15*t
+				var thick:=0.014+0.007*sin(t*PI)
+				var chord:=lerpf(0.20,0.065,t)*(1.0+0.1*level)
+				sections.append([Vector3(x,y+0.035*t,z-chord),Vector3(x,y+0.035*t+thick,z-chord*0.78),Vector3(x,y+0.035*t+thick,z),Vector3(x,y+0.035*t,z+0.006)])
+			loft(parent,sections,carbon(),"Layered front canard",true)
+
+static func tow_ring(parent:Node3D,profile:Array,level:int)->void:
+	if level==0:
+		return
+	var edge:Vector3=profile[profile.size()/2+2]
+	var holder:=Node3D.new()
+	parent.add_child(holder)
+	holder.position=edge+Vector3(0.0,0.14,0.038)
+	var mat:=material([Color.WHITE,Color("b72e32"),Color("dfbf37"),Color("aebac7")][level],0.72,0.25)
+	var tor:=TorusMesh.new()
+	tor.inner_radius=0.025
+	tor.outer_radius=0.038
+	tor.rings=32
+	tor.ring_segments=12
+	var mesh:=MeshInstance3D.new()
+	mesh.mesh=tor
+	mesh.material_override=mat
+	mesh.rotation.x=PI/2
+	holder.add_child(mesh)
+	var stem:=MeshInstance3D.new()
+	var box:=BoxMesh.new()
+	box.size=Vector3(0.019,0.03,0.065)
+	stem.mesh=box
+	stem.material_override=mat
+	stem.position=Vector3(0,0.026,-0.021)
+	holder.add_child(stem)
+
+static func plate(parent:Node3D,front:Array,rear:Array,level:int,height:float)->void:
+	if level==0:
+		return
+	for side in [-1,1]:
+		var profile:Array=front if side>0 else rear
+		var mid:Vector3=profile[profile.size()/2]
+		var at:=Vector3(0,clampf(height*0.30,0.33,0.49),mid.z+side*0.055)
+		var frame:=MeshInstance3D.new()
+		var box:=BoxMesh.new()
+		box.size=Vector3(0.49,0.125,0.022)
+		frame.mesh=box
+		frame.material_override=material(Color("dfe3dd"),0.08,0.4)
+		frame.position=at
+		parent.add_child(frame)
+		var label:=Label3D.new()
+		label.text=["","HH · 081","HK · 204","HAFEN"][level]
+		label.font_size=42
+		label.pixel_size=0.002
+		label.outline_size=0
+		label.modulate=Color("202b34")
+		label.rotation.y=0.0 if side>0 else PI
+		label.position=at+Vector3(0,0,side*0.013)
+		parent.add_child(label)
+
+static func underglow(parent:Node3D,bounds:AABB,level:int)->void:
+	if level==0:
+		return
+	var tint:Color=[Color.WHITE,Color("3cf6e1"),Color("4283ff"),Color("ef343c"),Color("bc53ff"),Color("e6f4fd")][level]
+	# Actual localized lights with capped range; no screen-wide fake glow.
+	for side in [-1,1]:
+		var lamp:=OmniLight3D.new()
+		lamp.position=Vector3(side*bounds.size.x*0.36,0.10,0)
+		lamp.light_color=tint
+		lamp.light_energy=0.65
+		lamp.omni_range=1.65
+		lamp.omni_attenuation=1.4
+		lamp.shadow_enabled=false
+		parent.add_child(lamp)

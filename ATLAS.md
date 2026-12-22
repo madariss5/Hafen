@@ -1,0 +1,6 @@
+# Hafenkurve Atlas
+The original city and coastline are retained. The expansion builds eight original connected curved routes with approximately 6.35 km of additional roads, road markings, physical road surfaces, a coastal viewpoint, shipyard, mountain pass, airfield with marked runway and hangars, drift/test area, lighthouse, wind turbines and forest clusters. Eight destinations are shared with the minimap and map interface. Select a destination to set a waypoint or fast travel. Guidance is distance and bearing, not a turn-by-turn route planner. Extended traffic follows sampled curved routes; this is not a full traffic-junction AI.
+ 
+Each car has a separate approximate gearbox, redline, drive layout and torque curve. Wheel-contact physics, axle-aware braking and traction, suspension, grip and drag are simulated. Tuning alters physical settings and visible parts; camber is visual only, the differential setting changes lateral grip assist rather than simulating a mechanical LSD. These are game simulation values, not certified real-car performance data.
+ 
+Regression: tools/atlas_smoke.gd covers actual road colliders, destination touchdown, six recorded samples per car, new tuning controls and the garage sound preview.

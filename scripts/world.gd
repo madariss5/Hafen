@@ -3,6 +3,10 @@ extends Node3D
 # Original coastal city. Geometry is measured in metres; street and collision
 # layouts use one grid rather than placing randomly rotated buildings on roads.
 var park_spots: Array[Vector3] = []
+var map_lines:Array[PackedVector2Array]=[]
+var landmarks:Array[Dictionary]=[]
+var atlas:CoastalExpansion
+var rotors:Array[Node3D]=[]
 var road_points: Array[Vector3] = []
 var rng := RandomNumberGenerator.new()
 var groups := {}
@@ -52,6 +56,8 @@ func build() -> void:
 	_connector(192.0, 384.0)
 	_harbor()
 	_parking()
+	atlas=CoastalExpansion.new()
+	atlas.build(self)
 	_flush()
 	_flush_trees()
 	road_points = [Vector3(0, 0, -144), Vector3(0, 0, 0), Vector3(480, 0, 0)]
@@ -61,7 +67,25 @@ func height_at(x: float, z: float) -> float:
 	var edge := maxf(absf(x) - 620.0, absf(z) - 270.0)
 	var hill := smoothstep(0.0, 220.0, edge)
 	var wave := 24.0 + 14.0 * sin(x * 0.009 + z * 0.003) + 10.0 * cos(z * 0.013 - x * 0.004)
-	return hill * maxf(wave, 3.0) - coast * 6.0
+	var natural:=hill * maxf(wave, 3.0) - coast * 6.0
+	# Level the runway, apron and test area with broad graded shoulders.
+	var air:=maxf(absf(x-992.0)-110.0,absf(z+40.0)-168.0)
+	var drift:=maxf(absf(x+935.0)-73.0,absf(z+112.0)-103.0)
+	natural=lerpf(9.0,natural,smoothstep(0.0,95.0,air))
+	natural=lerpf(11.0,natural,smoothstep(0.0,90.0,drift))
+	return natural
+
+# Existing terrain triangles use diagonal a-c on a 10m grid.
+func terrain_surface(x:float,z:float)->float:
+	var bx:=floorf(x/10.0)*10.0
+	var bz:=floorf(z/10.0)*10.0
+	var u:float=(x-bx)/10.0
+	var v:float=(z-bz)/10.0
+	var a:=height_at(bx,bz)
+	var c:=height_at(bx+10.0,bz+10.0)
+	if u>=v:
+		return a*(1-u)+height_at(bx+10.0,bz)*(u-v)+c*v
+	return a*(1-v)+height_at(bx,bz+10.0)*(v-u)+c*u
 
 func _terrain() -> void:
 	var cell := 240.0
@@ -155,6 +179,8 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 	var extent := float(rings) * GRID
 	for i in range(-rings, rings+1):
 		var q := float(i) * GRID
+		map_lines.append(PackedVector2Array([Vector2(origin.x+q,origin.z-extent-ROAD_HALF),Vector2(origin.x+q,origin.z+extent+ROAD_HALF)]))
+		map_lines.append(PackedVector2Array([Vector2(origin.x-extent-ROAD_HALF,origin.z+q),Vector2(origin.x+extent+ROAD_HALF,origin.z+q)]))
 		_solid(origin+Vector3(q,0.023,0), Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2), asphalt)
 		_solid(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
 		for j in range(-rings,rings):
@@ -208,6 +234,7 @@ func _mark_segment(c: Vector3, horizontal: bool) -> void:
 		_box(p,Vector3(3.1,0.014,0.12) if horizontal else Vector3(0.12,0.014,3.1),paint)
 
 func _connector(a: float,b: float) -> void:
+	map_lines.append(PackedVector2Array([Vector2(a,0),Vector2(b,0)]))
 	_solid(Vector3((a+b)*0.5,0.024,0),Vector3(b-a+12,0.048,13),asphalt)
 	for i in range(int((b-a)/48.0)):
 		var c := Vector3(a+24+float(i)*48.0,0.061,0)
@@ -249,7 +276,10 @@ func _connector(a: float,b: float) -> void:
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
 func _street_model(c:Vector3,w:float,d:float)->bool:
 	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),BLOCKS.size())
-	var packed:=load("res://assets/district/"+str(BLOCKS[index])+".glb") as PackedScene
+	var path:="res://assets/district/"+str(BLOCKS[index])+".glb"
+	if not ResourceLoader.exists(path):
+		return false
+	var packed:=load(path) as PackedScene
 	if not packed:
 		return false
 	var node:=packed.instantiate() as Node3D
@@ -368,6 +398,11 @@ var bulbs:StandardMaterial3D
 var lit_glass:StandardMaterial3D
 var last_anchor:=Vector3(9999,9999,9999)
 var night_active:=false
+func _process(dt:float)->void:
+	if visible:
+		for rotor in rotors:
+			rotor.rotate_z(dt*0.48)
+
 func lights(anchor:Vector3,night:bool)->void:
 	if night==night_active and (not night or last_anchor.distance_to(anchor)<7):
 		return
@@ -448,16 +483,20 @@ func _tree(p:Vector3)->void:
 		canopies[-1]=trunk
 	if not canopies.has(kind):
 		var mat:=StandardMaterial3D.new()
-		mat.albedo_texture=load("res://assets/canopy/leaves%d.png"%kind)
+		var path:="res://assets/canopy/leaves%d.png"%kind
+		if ResourceLoader.exists(path):
+			mat.albedo_texture=load(path)
+		else:
+			mat.albedo_color=Color("59934b")
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		mat.alpha_scissor_threshold=0.42
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.roughness=0.94
 		mat.emission_enabled=true
 		mat.emission_texture=mat.albedo_texture
-		mat.emission=Color("b8f4a1")
+		mat.emission=Color("9bf078")
 		mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
-		mat.emission_energy_multiplier=0.37
+		mat.emission_energy_multiplier=0.46
 		mat.metallic_specular=0.06
 		var quad:=QuadMesh.new()
 		quad.material=mat

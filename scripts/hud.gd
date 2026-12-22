@@ -10,6 +10,12 @@ signal garage_pressed
 signal blink(dir: int)
 signal shift(mode: String)
 signal menu_requested
+signal travel_requested(index:int)
+var map_open:=false
+var map_selected:=0
+var waypoint:Variant=null
+var map_routes:Array[PackedVector2Array]=[]
+var places:Array[Dictionary]=[]
 var menu_open:=false
 var workshop_open:=false
 var wheel_mode:=true
@@ -71,6 +77,10 @@ func _input(e: InputEvent) -> void:
 		return
 	if root==null or menu_open or workshop_open:
 		return
+	if map_open:
+		if e is InputEventScreenTouch and e.pressed or e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			_map_press(e.position)
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed and not e.canceled:
 			_press(e.index,e.position)
@@ -105,6 +115,10 @@ func _drag(id:int,p:Vector2)->void:
 
 func _press(id: int,p: Vector2) -> void:
 	var areas := _areas()
+	if Rect2(24,86,158,146).has_point(p) and controls_enabled:
+		map_open=true
+		cancel_touches()
+		return
 	if not controls_enabled:
 		if areas[5].has_point(p):
 			garage_pressed.emit()
@@ -179,7 +193,7 @@ func _process(dt: float) -> void:
 	var g := 0.0
 	var b := 0.0
 	var st := clampf(steering_angle/2.28,-1,1) if wheel_mode else 0.0
-	if controls_enabled:
+	if controls_enabled and not map_open:
 		for id in touches:
 			var role: int=touches[id]
 			if role>=areas.size():
@@ -235,23 +249,124 @@ func _wheel(center:Vector2)->void:
 	root.draw_circle(center,35,Color("24343f"))
 	root.draw_arc(center,99,steering_angle-1.65,steering_angle-1.49,10,accent,20,true)
 
-func _map()->void:
-	var c:=Vector2(103,159)
-	_panel(Rect2(c-Vector2(78,73),Vector2(156,146)),Color("101b26d9"))
-	for i in range(-12,13):
-		var x:float=(float(i)*48.0-map_pos.x)*0.82
-		var z:float=(float(i)*48.0-map_pos.z)*0.82
-		if absf(x)<72 and (abs(i)<=4 or abs(i)>=8):
-			root.draw_line(c+Vector2(x,-68),c+Vector2(x,68),Color("60727f"),5)
-		if absf(z)<68 and abs(i)<=4:
-			root.draw_line(c+Vector2(-72,z),c+Vector2(72,z),Color("60727f"),5)
-	if parking_mode:
-		root.draw_circle(c+(Vector2(destination.x-map_pos.x,destination.z-map_pos.z)*0.82).limit_length(64),6,Color("ffb55a"))
+# Both maps are rendered from the actual road network, including curved
+# outer roads; no fictitious grid surrounds the vehicle.
+func _clip_line(a:Vector2,b:Vector2,rect:Rect2)->PackedVector2Array:
+	var delta:=b-a
+	var lo:=0.0
+	var hi:=1.0
+	for k in range(4):
+		var p:float=[-delta.x,delta.x,-delta.y,delta.y][k]
+		var q:float=[a.x-rect.position.x,rect.end.x-a.x,a.y-rect.position.y,rect.end.y-a.y][k]
+		if absf(p)<0.00001:
+			if q<0:
+				return PackedVector2Array()
+		else:
+			var ratio:=q/p
+			if p<0:
+				lo=maxf(lo,ratio)
+			else:
+				hi=minf(hi,ratio)
+			if lo>hi:
+				return PackedVector2Array()
+	return PackedVector2Array([a+delta*lo,a+delta*hi])
+
+func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
+	for path in map_routes:
+		# Simplify the baked 3m road to roughly 12m on map. Straight city
+		# lines remain intact; curved roads are still accurately drawn.
+		var step:=4 if path.size()>8 else 1
+		var prev:=center+(path[0]-origin)*scale_factor
+		for i in range(step,path.size()+step-1,step):
+			var next:=center+(path[mini(i,path.size()-1)]-origin)*scale_factor
+			if maxf(prev.x,next.x)>=rect.position.x and minf(prev.x,next.x)<=rect.end.x and maxf(prev.y,next.y)>=rect.position.y and minf(prev.y,next.y)<=rect.end.y:
+				var p:=_clip_line(prev,next,rect)
+				if p.size()==2:
+					root.draw_line(p[0],p[1],Color("82929d"),width,true)
+			prev=next
+
+func _arrow(c:Vector2)->void:
 	var forward:=Vector2(sin(heading),cos(heading))
 	root.draw_colored_polygon(PackedVector2Array([c+forward*13,c+forward.rotated(2.5)*10,c+forward.rotated(-2.5)*10]),accent)
 
+func _map()->void:
+	var c:=Vector2(103,159)
+	_panel(Rect2(c-Vector2(78,73),Vector2(156,146)),Color("101b26ed"))
+	var current:=Vector2(map_pos.x,map_pos.z)
+	_draw_routes(c,current,0.65,Rect2(c-Vector2(73,68),Vector2(146,136)),4)
+	if parking_mode or waypoint is Vector2:
+		var goal:Vector2=Vector2(destination.x,destination.z) if parking_mode else waypoint
+		root.draw_circle(c+((goal-current)*0.65).limit_length(61),6,Color("65d9c8"))
+	_arrow(c)
+	_text(Vector2(32,224),"KARTE  ↗",12,Color("c7d7e0"))
+
+func _atlas_rect()->Rect2:
+	return Rect2(24,76,root.size.x-322,root.size.y-105)
+
+func _atlas_scale()->float:
+	var rect:=_atlas_rect()
+	return minf(rect.size.x/2240.0,rect.size.y/1430.0)
+
+func _atlas_point(p:Vector2)->Vector2:
+	return _atlas_rect().get_center()+(p-Vector2(0,-195))*_atlas_scale()
+
+func _draw_atlas()->void:
+	var full:=Rect2(Vector2.ZERO,root.size)
+	root.draw_rect(full,Color("0c1923f8"))
+	_text(Vector2(30,48),"NORDHAFEN  /  KARTE",27,Color("73d6c6"))
+	var rect:=_atlas_rect()
+	_panel(rect,Color("172e31"),10)
+	var water:=Rect2(_atlas_point(Vector2(-248,226)),Vector2(496,455)*_atlas_scale())
+	root.draw_rect(water,Color("21465a"))
+	_draw_routes(rect.get_center(),Vector2(0,-195),_atlas_scale(),rect.grow(-6),3.7)
+	for i in range(places.size()):
+		var p:Vector2=_atlas_point(places[i].point)
+		var col:=accent if i==map_selected else Color("75d7c6")
+		root.draw_circle(p,7 if i==map_selected else 5,col)
+		var label:=str(places[i].name)
+		_text(p+Vector2(9,-9),label,13,Color.WHITE)
+	_arrow(_atlas_point(Vector2(map_pos.x,map_pos.z)))
+	if waypoint is Vector2:
+		root.draw_circle(_atlas_point(waypoint),10,Color("ffb55a"),false,2.0)
+	var side:=root.size.x-282
+	_panel(Rect2(side,76,258,root.size.y-105),background)
+	_text(Vector2(side+14,105),"ZIELE",18,Color("b5d7d2"))
+	for i in range(places.size()):
+		var r:=Rect2(side+10,117+i*42,238,38)
+		_panel(r,Color("28625e") if i==map_selected else Color("263844"),6)
+		_text(r.position+Vector2(12,25),str(places[i].name),16)
+	var bottom:=root.size.y-120
+	for i in range(2):
+		var r:=Rect2(side+10,bottom+i*41,238,37)
+		_panel(r,Color("73d6c6") if i==1 else Color("354d58"),7)
+		_center(r,"Hierher fahren" if i==0 else "Schnellreise",16,Color("122a2c") if i==1 else Color.WHITE)
+	var close:=Rect2(root.size.x-150,17,125,43)
+	_panel(close,Color("334856"),7)
+	_center(close,"Schließen",18)
+
+func _map_press(p:Vector2)->void:
+	if Rect2(root.size.x-150,17,125,43).has_point(p):
+		map_open=false
+		return
+	var side:=root.size.x-282
+	for i in range(places.size()):
+		if Rect2(side+10,117+i*42,238,38).has_point(p) or p.distance_to(_atlas_point(places[i].point))<14:
+			map_selected=i
+			return
+	var bottom:=root.size.y-120
+	if map_selected>=0 and map_selected<places.size():
+		if Rect2(side+10,bottom,238,37).has_point(p):
+			waypoint=places[map_selected].point
+			map_open=false
+		elif Rect2(side+10,bottom+41,238,37).has_point(p):
+			map_open=false
+			travel_requested.emit(map_selected)
+
 func _draw_hud() -> void:
 	if menu_open or workshop_open:
+		return
+	if map_open:
+		_draw_atlas()
 		return
 	if not controls_enabled:
 		_panel(_areas()[5],background)
