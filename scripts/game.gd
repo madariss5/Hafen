@@ -219,6 +219,9 @@ func _spawn_traffic(stream:=false) -> void:
 		mesh.scale*=factor
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
 		node.set_meta("lane", i)
+		var cruise:=9.6+float((i*7)%5)*0.82 # 35-46 km/h in the city.
+		node.set_meta("cruise_speed",cruise)
+		node.set_meta("signal_speed",cruise)
 		node.set_meta("t", float(i) * 105.0)
 		if i>=(5 if safe_mode else 10):
 			node.set_meta("atlas_route", (i-(5 if safe_mode else 10))%world.atlas.route_lines.size())
@@ -396,17 +399,23 @@ func _camera(dt: float) -> void:
 
 func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5
-	var solar_pitch:= -maxf(5.0, sin(ang)*67.0)
+	var solar_elevation:=sin(ang)
+	var day:=smoothstep(-0.15,0.28,solar_elevation)
+	var solar_pitch:=-solar_elevation*67.0
 	# Avoid tiny direction changes that destabilize the shadow projection.
 	var stable_pitch:=snappedf(solar_pitch,0.1)
 	if absf(sun.rotation_degrees.x-stable_pitch)>0.05 or absf(sun.rotation_degrees.y-35.0)>0.05:
 		sun.rotation_degrees=Vector3(stable_pitch,35.0,0)
-	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
-	sun.light_energy = 0.15 + day * 1.33
-	sun.light_color = Color("ffae77").lerp(Color("fff3e5"),smoothstep(0.08,0.83,day))
-	env.fog_light_color=Color("405779").lerp(Color("ccdbe4"),day)
-	env.fog_sun_scatter=0.24
-	env.ambient_light_energy = 0.28 + day * 0.58
+	# Twilight gradually loses direct sunlight. Night no longer has a bright
+	# sun casting daytime shadows; atmospheric/sky lighting remains.
+	sun.light_energy=day*(0.50+maxf(0.0,solar_elevation)*1.12)
+	var cast_sun_shadows:=solar_elevation>0.025
+	if sun.shadow_enabled!=cast_sun_shadows:
+		sun.shadow_enabled=cast_sun_shadows
+	sun.light_color=Color("ffb07a").lerp(Color("fff3e5"),smoothstep(0.02,0.72,solar_elevation))
+	env.fog_sun_scatter=0.24*day
+	env.ambient_light_color=Color("8da5d2").lerp(Color("cadbec"),day)
+	env.ambient_light_energy=0.26+day*0.58
 	world.lights(car.position,day<0.39)
 	var is_day:=day>0.30
 	if is_day!=last_day:
@@ -421,14 +430,17 @@ func _traffic(dt: float) -> void:
 	for node in traffic:
 		var previous:=float(node.get_meta("t"))
 		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
-		var target_speed:=0.0 if world.traffic_must_stop(node.position,direction_now) else 11.0
+		var cruise:=float(node.get_meta("cruise_speed",11.0))
+		var current_speed:=float(node.get_meta("signal_speed",cruise))
+		var target_speed:=world.traffic_speed_limit(node.position,direction_now,cruise)
+		var emergency:=false
 		# Follow vehicles in the same lane, including queues at signals.
 		for other in traffic:
 			if other==node:
 				continue
 			var separation:Vector3=other.position-node.position
 			var ahead:=separation.dot(direction_now)
-			if ahead<=0.0 or ahead>22.0:
+			if ahead<=0.0 or ahead>35.0 or absf(separation.y)>2.0:
 				continue
 			var lateral:Vector3=separation-direction_now*ahead
 			if lateral.length()>1.9:
@@ -436,8 +448,27 @@ func _traffic(dt: float) -> void:
 			var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
 			if direction_now.dot(other_direction)<0.8:
 				continue
-			target_speed=minf(target_speed,clampf((ahead-6.0)*1.5,0.0,11.0))
-		var current_speed:=move_toward(float(node.get_meta("signal_speed",11.0)),target_speed,dt*(12.0 if target_speed==0.0 else 3.0))
+			var lead_speed:=float(other.get_meta("signal_speed",0.0))
+			var following_speed:=clampf(lead_speed+(ahead-6.0-current_speed*0.55)*0.65,0.0,cruise)
+			var safe_speed:=sqrt(lead_speed*lead_speed+2.0*4.8*maxf(0.0,ahead-6.0))
+			target_speed=minf(target_speed,minf(following_speed,safe_speed))
+			if ahead<7.5:
+				emergency=true
+		# The real player participates in traffic. Stop for a parked or slow
+		# car ahead, including one crossing the lane.
+		if is_instance_valid(car) and not showroom_active:
+			var to_player:=car.position-node.position
+			var gap:=to_player.dot(direction_now)
+			var side_gap:=to_player-direction_now*gap
+			if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length()<2.3:
+				var player_speed:=maxf(0.0,car.linear_velocity.dot(direction_now))
+				var safe_gap:=maxf(5.7,car.body_bounds.size.z*0.5+3.0)
+				var safe_speed:=sqrt(player_speed*player_speed+2.0*4.8*maxf(0.0,gap-safe_gap))
+				target_speed=minf(target_speed,minf(safe_speed,clampf(player_speed+(gap-safe_gap-current_speed*0.48)*0.7,0.0,cruise)))
+				if gap<safe_gap+1.5:
+					emergency=true
+		var rate:=7.4 if emergency else (4.8 if target_speed<current_speed else 2.2)
+		current_speed=move_toward(current_speed,target_speed,dt*rate)
 		node.set_meta("signal_speed",current_speed)
 		var t := previous + dt * current_speed
 		node.set_meta("t", t)
@@ -457,7 +488,8 @@ func _traffic(dt: float) -> void:
 		var x := fmod(t, 1100.0) - 550.0
 		if lane%2==1:
 			x=-x
-		node.position = Vector3(x, HarborWorld.ROAD_TOP+0.006, -3.2 if lane%2==0 else 3.2)
+		# Match the right-hand lane convention on the curved coastal roads.
+		node.position = Vector3(x, HarborWorld.ROAD_TOP+0.006, 3.2 if lane%2==0 else -3.2)
 		node.rotation.y = PI*0.5 if lane%2==0 else -PI*0.5
 
 func _parking(dt: float) -> void:
