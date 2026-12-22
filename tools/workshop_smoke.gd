@@ -116,7 +116,7 @@ func go()->void:
 		if car.custom_wheels.size()!=0 or not car.wheel_visuals[0].visible or is_instance_valid(car.parts_root):
 			fail("restore stock "+str(car.spec.id))
 			return
-		game._select_car(1)
+		await game._select_car(1)
 	await process_frame
 	game._close_garage(true)
 	if not game.hud.menu_open or game.garage_open or not game.car.showcase or game.world.visible or game.car.position.distance_to(spawn)>1.0:
@@ -137,3 +137,4 @@ func go()->void:
 	AudioBank.loops.clear()
 	Pbr._cache.clear()
 	quit()
+
