@@ -43,6 +43,16 @@ or terrain meshes.
    collision. Choose about 450–512m square cells after splitting the large
    source tiles. Visually check textures, building scale, wheel contact and
    road seams. Avoid saving the entire 200+ km² as one mesh.
+   The Blender splitter automates cell clipping for a pre-exported map
+   and its simplified collision source:
+   ```sh
+   blender -b --python-exit-code 1 --python tools/world/split_tiles.py -- \
+     exported_map.fbx exported_collision.fbx /path/to/empty/output --size 500
+   ```
+   It preserves metre-space placement, clips cross-boundary geometry and
+   emits matching GLB cells plus a hash/coordinate roster. Inspect custom
+   normals, materials and vegetation after export; this is not an Unreal
+   level extractor.
 3. Put the reviewed sources under `res://assets/world/<region>/` only after
    approval. Import into Godot. Bake a tile with dedicated collision:
    ```sh
