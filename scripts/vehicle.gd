@@ -469,8 +469,10 @@ func enter_showcase(floor_at:Vector3)->void:
 	for player in layers:
 		player.volume_db=-65
 		player.stream_paused=true
-	road_sound.stream_paused=true
-	skid.stream_paused=true
+	if is_instance_valid(road_sound):
+		road_sound.stream_paused=true
+	if is_instance_valid(skid):
+		skid.stream_paused=true
 	_set_showcase_pose()
 
 func _set_showcase_pose()->void:
@@ -494,8 +496,10 @@ func leave_showcase(pose:Transform3D)->void:
 	showcase=false
 	for player in layers:
 		player.stream_paused=false
-	road_sound.stream_paused=false
-	skid.stream_paused=false
+	if is_instance_valid(road_sound):
+		road_sound.stream_paused=false
+	if is_instance_valid(skid):
+		skid.stream_paused=false
 	global_transform=pose
 	linear_velocity=Vector3.ZERO
 	angular_velocity=Vector3.ZERO
@@ -831,11 +835,12 @@ func _build_lights() -> void:
 		_build_generic_plate(rear)
 	# The original vehicle carries its own plate housing, no floating blocks.
 	_build_headlight_projectors(side,front)
-	skid=AudioStreamPlayer.new()
-	skid.stream=AudioBank.stream("skid")
-	skid.volume_db=-70
-	add_child(skid)
-	skid.play()
+	if not OS.has_feature("android"):
+		skid=AudioStreamPlayer.new()
+		skid.stream=AudioBank.stream("skid")
+		skid.volume_db=-70
+		add_child(skid)
+		skid.play()
 
 
 func _build_generic_plate(rear:float)->void:
@@ -983,6 +988,9 @@ func _switch_engine_bank()->void:
 		layers[i].stream_paused=showcase and not dyno_enabled
 
 func _build_audio() -> void:
+	if OS.has_feature("android"):
+		print("HAFEN_AUDIO_SAFE: vehicle playback disabled for crash isolation")
+		return
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	active_audio_bank=bank
 	_set_sample_rpms(bank)
