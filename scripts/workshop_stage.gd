@@ -5,6 +5,7 @@ extends Node3D
 # The same drivable car is frozen here for a live preview, never a fake image.
 const ORIGIN:=Vector3(-1600,12,0)
 var reflection:ReflectionProbe
+var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 
 func build()->void:
 	position=ORIGIN
@@ -110,7 +111,7 @@ func build()->void:
 	key.light_energy=3.0
 	key.spot_range=11
 	key.spot_angle=57
-	key.shadow_enabled=true
+	key.shadow_enabled=not safe_mode
 	add_child(key)
 	key.look_at(to_global(Vector3(0,0.35,0)))
 	var fill:=SpotLight3D.new()
@@ -121,6 +122,9 @@ func build()->void:
 	fill.spot_angle=62
 	add_child(fill)
 	fill.look_at(to_global(Vector3(0,0.3,0)))
+	if safe_mode:
+		visible=false
+		return
 	reflection=ReflectionProbe.new()
 	reflection.position=Vector3(0,2.5,0)
 	reflection.size=Vector3(17.0,5.4,19.5)

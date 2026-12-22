@@ -24,6 +24,8 @@ const ROAD_TOP:=0.048
 const GRID := 48.0
 const ROAD_HALF := 6.5
 
+var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
+
 func build() -> void:
 	rng.seed = 783
 	asphalt = Pbr.material("asphalt", Color("92989f"))
@@ -302,7 +304,7 @@ func _street_model(c:Vector3,w:float,d:float)->bool:
 	body.position=c+Vector3.UP*(size.y*0.5+0.18)
 	add_child(body)
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).visibility_range_end=420.0
+		(mesh as MeshInstance3D).visibility_range_end=210.0 if safe_mode else 420.0
 	return true
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
@@ -521,8 +523,8 @@ func _flush_trees()->void:
 			mesh.set_instance_transform(i,transforms[i])
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
-		group.visibility_range_end=215
-		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		group.visibility_range_end=160 if safe_mode else 215
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if safe_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		add_child(group)
 	foliage_groups.clear()
 
@@ -587,7 +589,7 @@ func street_choices() -> Array:
 	return surface_sets
 
 func change_surface(kind:String,button:Button)->void:
-	if pending:
+	if pending or asphalt==null:
 		return
 	var choices: Array=[]
 	for entry in street_choices():
@@ -615,6 +617,9 @@ func change_surface(kind:String,button:Button)->void:
 				button.text="Ladefehler"
 			pending=false
 			return
+		if safe_mode and maxi(im.get_width(),im.get_height())>2048:
+			var factor:=2048.0/float(maxi(im.get_width(),im.get_height()))
+			im.resize(roundi(im.get_width()*factor),roundi(im.get_height()*factor),Image.INTERPOLATE_LANCZOS)
 		im.convert(Image.FORMAT_RGB8)
 		if i==2:
 			im.convert(Image.FORMAT_L8)

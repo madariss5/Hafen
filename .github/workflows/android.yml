@@ -72,7 +72,13 @@ jobs:
         run: |
           godot --headless --editor --path . --import 2>&1 | tee /tmp/godot-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then exit 1; fi
+          python3 tools/mobile_imports.py
+          godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          XDG_DATA_HOME=/tmp/hafen-stability-ci timeout 240 godot --headless --path . --script res://tools/stability_smoke.gd -- --safe-mode 2>&1 | tee /tmp/stability.log
+          if grep -E 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/stability.log; then exit 1; fi
+          grep -q 'STABILITY ALL OK' /tmp/stability.log
           timeout 180 godot --headless --path . --script res://tools/real_fleet_smoke.gd 2>&1 | tee /tmp/real-fleet.log
           grep -q 'REAL FLEET ALL OK' /tmp/real-fleet.log
           timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
@@ -86,6 +92,11 @@ jobs:
           XDG_DATA_HOME=/tmp/hafen-atlas-ci timeout 240 godot --headless --path . --script res://tools/atlas_smoke.gd 2>&1 | tee /tmp/atlas-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|ATLAS TEST FAILED' /tmp/atlas-smoke.log; then exit 1; fi
           grep -q 'ATLAS ALL OK' /tmp/atlas-smoke.log
+          if command -v xvfb-run; then
+            XDG_DATA_HOME=/tmp/hafen-render-ci timeout 240 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x640 --path . --script res://tools/render_stability.gd -- --safe-mode 2>&1 | tee /tmp/render-stability.log
+            if grep -E 'SCRIPT ERROR|RENDER STABILITY FAILED|Parse Error' /tmp/render-stability.log; then exit 1; fi
+            grep -q 'RENDER STABILITY OK' /tmp/render-stability.log
+          fi
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk

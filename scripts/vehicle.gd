@@ -441,6 +441,8 @@ func run_dyno()->void:
 	if not showcase:
 		return
 	dyno_enabled=true
+	for player in layers:
+		player.stream_paused=false
 	dyno_time=0.0
 	rpm=950.0
 
@@ -450,6 +452,7 @@ func stop_dyno()->void:
 	load_level=0.0
 	for i in range(layers.size()):
 		layers[i].volume_db=-65
+		layers[i].stream_paused=showcase
 		sound_mix[i]=0.0
 
 func enter_showcase(floor_at:Vector3)->void:
@@ -465,6 +468,9 @@ func enter_showcase(floor_at:Vector3)->void:
 	load_level=0.0
 	for player in layers:
 		player.volume_db=-65
+		player.stream_paused=true
+	road_sound.stream_paused=true
+	skid.stream_paused=true
 	_set_showcase_pose()
 
 func _set_showcase_pose()->void:
@@ -486,6 +492,10 @@ func _set_showcase_pose()->void:
 func leave_showcase(pose:Transform3D)->void:
 	stop_dyno()
 	showcase=false
+	for player in layers:
+		player.stream_paused=false
+	road_sound.stream_paused=false
+	skid.stream_paused=false
 	global_transform=pose
 	linear_velocity=Vector3.ZERO
 	angular_velocity=Vector3.ZERO
@@ -970,24 +980,14 @@ func _switch_engine_bank()->void:
 		layers[i].volume_db=-65
 		sound_mix[i]=0.0
 		layers[i].play()
+		layers[i].stream_paused=showcase and not dyno_enabled
 
-var intake_filter:AudioEffectLowPassFilter
-var engine_bus:StringName
 func _build_audio() -> void:
-	engine_bus=StringName("Motor_"+str(get_instance_id()))
-	AudioServer.add_bus()
-	var bus:=AudioServer.bus_count-1
-	AudioServer.set_bus_name(bus,engine_bus)
-	intake_filter=AudioEffectLowPassFilter.new()
-	intake_filter.resonance=0.1
-	intake_filter.cutoff_hz=3400.0
-	AudioServer.add_bus_effect(bus,intake_filter)
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	active_audio_bank=bank
 	_set_sample_rpms(bank)
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
-		player.bus=engine_bus
 		player.stream=_loop_wave(bank,i)
 		player.volume_db=-65
 		add_child(player)
@@ -1180,8 +1180,6 @@ func _update_audio() -> void:
 		low+=1
 	var upper:=low+1
 	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
-	var brightness:=clampf(0.60*load_level+0.32*target/engine_limit+0.065*int(tune.exhaust),0,1)
-	intake_filter.cutoff_hz=lerpf(intake_filter.cutoff_hz,lerpf(1650,10800,brightness),0.14)
 	var gain:=(0.34+0.60*pow(load_level,0.65))*(0.42 if shift_time>0.09 else 1.0)*(1.0+0.09*int(tune.exhaust))
 	for i in range(layers.size()):
 		var weight:float=0.0
@@ -1224,9 +1222,6 @@ func _collect(node: Node, xf: Transform3D, boxes: Array[AABB]) -> void:
 		_collect(child, next, boxes)
 
 func _exit_tree()->void:
-	var bus:=AudioServer.get_bus_index(engine_bus)
-	if bus>0:
-		AudioServer.remove_bus(bus)
 	for child in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()

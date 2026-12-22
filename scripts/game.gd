@@ -40,21 +40,28 @@ var showroom_active:=false
 var day_sky: Sky
 var night_sky: Sky
 var last_day := true
+var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
+var world_built:=false
+var loading_world:=false
+var sky_timer:=0.0
 
 func _ready() -> void:
-	Engine.max_fps = 120
+	print("HAFEN_START safe=",safe_mode," renderer=",RenderingServer.get_current_rendering_method())
+	Engine.max_fps = 30 if safe_mode else 60
 	if DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	AudioBank.ensure()
 	_load_save()
 	_setup_world()
 	_spawn_car()
 	_setup_camera()
 	_setup_hud()
-	_spawn_traffic()
+	if not safe_mode:
+		_spawn_traffic()
 	_setup_garage()
 	_build_home()
 	_show_home()
+	print("HAFEN_MENU_READY world=",world_built)
 
 func _setup_world() -> void:
 	var holder := WorldEnvironment.new()
@@ -63,6 +70,7 @@ func _setup_world() -> void:
 	add_child(holder)
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
+	sky.radiance_size=Sky.RADIANCE_SIZE_128
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color=Color("427eae")
 	sky_mat.sky_horizon_color=Color("b8c8d7")
@@ -70,27 +78,28 @@ func _setup_world() -> void:
 	sky.sky_material = sky_mat
 	day_sky=sky
 	for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
-		if ResourceLoader.exists(path):
+		if not safe_mode and ResourceLoader.exists(path):
 			var panorama := PanoramaSkyMaterial.new()
 			panorama.panorama=load(path) as Texture2D
 			day_sky=Sky.new()
 			day_sky.sky_material=panorama
 			break
 	night_sky=Sky.new()
+	night_sky.radiance_size=Sky.RADIANCE_SIZE_128
 	var night:=ProceduralSkyMaterial.new()
 	night.sky_top_color=Color("081a32")
 	night.sky_horizon_color=Color("334253")
 	night.ground_horizon_color=Color("23313d")
 	night_sky.sky_material=night
 	env.sky=day_sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution=0.48
 	env.ambient_light_color=Color("cadbec")
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
+	env.glow_enabled = not safe_mode
 	env.glow_intensity = 0.23
 	env.ssr_enabled = false
-	env.fog_enabled = true
+	env.fog_enabled = not safe_mode
 	env.fog_density = 0.00063
 	env.fog_sky_affect=0.18
 	env.tonemap_exposure=0.93
@@ -106,7 +115,13 @@ func _setup_world() -> void:
 	add_child(sun)
 	world = HarborWorld.new()
 	add_child(world)
-	world.build()
+	world.safe_mode=safe_mode
+	if not safe_mode:
+		world.build()
+		world_built=true
+	if safe_mode:
+		sun.directional_shadow_max_distance=58
+		return
 	probe=ReflectionProbe.new()
 	probe.size=Vector3(105,34,105)
 	probe.max_distance=98.0
@@ -121,7 +136,13 @@ func _spawn_car() -> void:
 	if car:
 		car.collision_layer=0
 		car.collision_mask=0
-		car.queue_free()
+		if safe_mode:
+			# Remove the previous model before importing another high-detail mesh.
+			remove_child(car)
+			car.free()
+			car=null
+		else:
+			car.queue_free()
 	var spec: Dictionary = Catalog.CARS[car_index]
 	car = DriveVehicle.new()
 	add_child(car)
@@ -150,7 +171,8 @@ func _setup_hud() -> void:
 	add_child(hud)
 	hud.menu_requested.connect(_show_home)
 	hud.map_routes=world.map_lines
-	hud.nav.build(world.map_lines)
+	if world_built:
+		hud.nav.build(world.map_lines)
 	hud.places=world.landmarks
 	hud.travel_requested.connect(_travel)
 	hud.shift.connect(func(mode:String):
@@ -173,7 +195,7 @@ func _setup_hud() -> void:
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
 func _spawn_traffic() -> void:
-	for i in range(18):
+	for i in range(8 if safe_mode else 18):
 		var path: String = Catalog.CARS[i % Catalog.CARS.size()].traffic
 		if not ResourceLoader.exists(path):
 			continue
@@ -190,8 +212,8 @@ func _spawn_traffic() -> void:
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
 		node.set_meta("lane", i)
 		node.set_meta("t", float(i) * 105.0)
-		if i>=10:
-			node.set_meta("atlas_route", (i-10)%world.atlas.route_lines.size())
+		if i>=(5 if safe_mode else 10):
+			node.set_meta("atlas_route", (i-(5 if safe_mode else 10))%world.atlas.route_lines.size())
 		# Low-cost moving vehicle collider attached to the street LOD.
 		var collider:=AnimatableBody3D.new()
 		collider.sync_to_physics=false
@@ -222,10 +244,13 @@ func _process(dt: float) -> void:
 	if showroom_active:
 		_camera(dt)
 		return
-	if probe.position.distance_to(car.position)>39:
+	if is_instance_valid(probe) and probe.position.distance_to(car.position)>39:
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
-	_apply_day()
+	sky_timer+=dt
+	if sky_timer>=0.25 or not safe_mode:
+		sky_timer=0
+		_apply_day()
 	_camera(dt)
 	if car and hud:
 		var kmh := car.linear_velocity.length() * 3.6
@@ -434,11 +459,14 @@ func _enter_showroom()->void:
 		return
 	garage_return_pose=car.global_transform
 	showroom_active=true
+	if safe_mode:
+		Engine.max_fps=30
 	world.hide()
 	for npc in traffic:
 		npc.hide()
 	sun.hide()
-	probe.hide()
+	if is_instance_valid(probe):
+		probe.hide()
 	env.ambient_light_color=Color("d9e3ed")
 	env.ambient_light_energy=0.64
 	garage_stage.show()
@@ -448,12 +476,14 @@ func _leave_showroom()->void:
 	if not showroom_active:
 		return
 	showroom_active=false
+	Engine.max_fps=60
 	garage_stage.hide()
 	world.show()
 	for npc in traffic:
 		npc.show()
 	sun.show()
-	probe.show()
+	if is_instance_valid(probe):
+		probe.show()
 	car.leave_showcase(garage_return_pose)
 	env.ambient_light_color=Color("cadbec")
 	chase.far=1450.0
@@ -478,6 +508,9 @@ func _open_garage()->void:
 	_camera(0.0)
 
 func _close_garage(to_home:bool)->void:
+	if not to_home and not world_built:
+		_start(false)
+		return
 	if not garage_open:
 		return
 	garage_open=false
@@ -497,9 +530,10 @@ func _close_garage(to_home:bool)->void:
 func _setup_garage() -> void:
 	garage_stage=WorkshopStage.new()
 	add_child(garage_stage)
+	garage_stage.safe_mode=safe_mode
 	garage_stage.build()
 	garage_panel=WorkshopUI.new()
-	garage_panel.surface_available=not world.street_choices().is_empty()
+	garage_panel.surface_available=world_built and not world.street_choices().is_empty()
 	hud.root.add_child(garage_panel)
 	garage_panel.hide()
 	garage_panel.close_requested.connect(func():_close_garage(false))
@@ -603,6 +637,39 @@ func _show_home()->void:
 	_refresh()
 
 func _start(parking:bool)->void:
+	if loading_world:
+		return
+	if not world_built:
+		loading_world=true
+		var overlay:=Panel.new()
+		hud.root.add_child(overlay)
+		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var style:=StyleBoxFlat.new()
+		style.bg_color=Color("08131d")
+		overlay.add_theme_stylebox_override("panel",style)
+		var label:=Label.new()
+		label.text="Nordhafen wird geladen …"
+		label.add_theme_font_size_override("font_size",32)
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		overlay.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# Let the player see the loading screen before expensive imports.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("HAFEN_WORLD_LOADING")
+		world.build()
+		world_built=true
+		hud.map_routes=world.map_lines
+		hud.nav.build(world.map_lines)
+		hud.places=world.landmarks
+		_spawn_traffic()
+		for npc in traffic:
+			npc.hide()
+		garage_panel.surface_available=world_built and not world.street_choices().is_empty()
+		overlay.queue_free()
+		loading_world=false
+		print("HAFEN_WORLD_READY")
 	if garage_open:
 		_close_garage(false)
 	_leave_showroom()
@@ -616,6 +683,8 @@ func _start(parking:bool)->void:
 	chase.position=car.to_global(Vector3(0,1.85,-4.7))
 
 func _select_car(delta_index:int)->void:
+	if loading_world:
+		return
 	car_index=posmod(car_index+delta_index,Catalog.CARS.size())
 	_spawn_car()
 	_refresh()
