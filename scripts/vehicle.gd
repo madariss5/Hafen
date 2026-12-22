@@ -471,6 +471,11 @@ func _capture_wheel_poses()->void:
 		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
 		wheel_to[i]=next
 		wheel_rigs[i].transform=next
+		if i<brake_frames.size():
+			var axle:=next.basis.x.normalized()
+			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
+			if up.length_squared()>0.5:
+				brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),next.origin)
 	visual_physics_frame=frame
 
 func _process(_dt:float)->void:
@@ -485,12 +490,7 @@ func _process(_dt:float)->void:
 		return
 	if wheel_rigs.is_empty():
 		return
-	for i in range(wheel_rigs.size()):
-		if i<brake_frames.size():
-			var rig:=wheel_rigs[i]
-			var axle:=rig.basis.x.normalized()
-			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
-			brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),rig.position)
+
 
 func run_dyno()->void:
 	if not showcase:
