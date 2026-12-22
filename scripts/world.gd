@@ -412,6 +412,13 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	details.multimesh=trim
 	details.material_override=concrete
 	proxy.add_child(details)
+	# The proxy is a solid opaque box, so its interior is a safe occluder.
+	var occluder:=OccluderInstance3D.new()
+	var core:=BoxOccluder3D.new()
+	core.size=Vector3(w*0.94,h*0.94,d*0.94)
+	occluder.occluder=core
+	occluder.position=Vector3.UP*(h*0.5+0.18)
+	proxy.add_child(occluder)
 	var body:=StaticBody3D.new()
 	var shape:=CollisionShape3D.new()
 	var block:=BoxShape3D.new()
