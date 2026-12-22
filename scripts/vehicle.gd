@@ -52,15 +52,30 @@ var premium := false
 var spoiler_level := -1
 var body_bounds := AABB(Vector3(-0.9,0,-2.1),Vector3(1.8,1.3,4.2))
 
-func setup(car_spec: Dictionary, saved: Dictionary) -> void:
+const GEOMETRY_PATH := "res://assets/vehicles/geometry.json"
+static var geometry_records:Dictionary={}
+static var geometry_checked:=false
+var geometry:Dictionary={}
+var scan_geometry:=true
+var wheel_lift:=0.0
+
+func setup(car_spec: Dictionary, saved: Dictionary, prepared:PackedScene=null, bake_geometry:=false) -> void:
 	spec = car_spec
+	if not geometry_checked:
+		geometry_checked=true
+		if FileAccess.file_exists(GEOMETRY_PATH):
+			var data=JSON.parse_string(FileAccess.get_file_as_string(GEOMETRY_PATH))
+			if data is Dictionary:
+				geometry_records=data
+	geometry={} if bake_geometry else geometry_records.get(str(spec.id),{})
+	scan_geometry=bake_geometry or (geometry.is_empty() and not OS.has_feature("android") and "--mobile-load-test" not in OS.get_cmdline_user_args())
 	premium = bool(spec.get("premium", false))
 	tune=TuningData.normalize(saved)
 	performance=TuningData.performance(spec,tune)
 	mass = float(spec.mass)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, 0.12, 0.04)
-	_load_model()
+	_load_model(prepared)
 	_build_collision()
 	_build_wheels()
 	if wheel_nodes.size()==4:
@@ -291,7 +306,7 @@ func _build_collision() -> void:
 	shape.position = Vector3(0,box.size.y*0.5+0.29,0)
 	add_child(shape)
 
-func _load_model() -> void:
+func _load_model(prepared:PackedScene=null) -> void:
 	if spec.has("coach"):
 		model=preload("res://scripts/coachwork.gd").new().make(spec.coach=="wagon")
 		add_child(model)
@@ -301,7 +316,7 @@ func _load_model() -> void:
 	if not ResourceLoader.exists(path):
 		push_error("Missing car: " + path)
 		path = str(Catalog.CARS[0].path)
-	var packed := load(path) as PackedScene
+	var packed := prepared if prepared!=null else load(path) as PackedScene
 	if packed == null:
 		push_error("Cannot instantiate car " + path)
 		return
@@ -363,19 +378,22 @@ func _build_wheels() -> void:
 			# bounding box includes empty corners and overstates tyre radius.
 			if spec.id=="harbor_gt" or spec.get("refined",false):
 				var pivot:=to_local(found[0].global_position)
-				var radius_y:=0.0
-				for part in found[0].find_children("*","MeshInstance3D",true,false):
-					var mi:=part as MeshInstance3D
-					if not mi.mesh:
-						continue
-					var xf:=global_transform.affine_inverse()*mi.global_transform
-					for i in range(mi.mesh.get_surface_count()):
-						var points:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
-						for p in points:
-							radius_y=maxf(radius_y,absf((xf*p).y-pivot.y))
-				if radius_y>0.20 and radius_y<0.7:
-					model.position.y+=radius_y-pivot.y
-				print("GT wheel radius=",radius_y," original pivot=",pivot.y)
+				if geometry.has("wheel_lift"):
+					wheel_lift=float(geometry.wheel_lift)
+				elif scan_geometry:
+					var radius_y:=0.0
+					for part in found[0].find_children("*","MeshInstance3D",true,false):
+						var mi:=part as MeshInstance3D
+						if not mi.mesh:
+							continue
+						var xf:=global_transform.affine_inverse()*mi.global_transform
+						for i in range(mi.mesh.get_surface_count()):
+							var points:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+							for p in points:
+								radius_y=maxf(radius_y,absf((xf*p).y-pivot.y))
+					if radius_y>0.20 and radius_y<0.7:
+						wheel_lift=radius_y-pivot.y
+				model.position.y+=wheel_lift
 			for i in range(4):
 				var visual := found[i]
 				var relative := global_transform.affine_inverse() * visual.global_transform
@@ -383,17 +401,23 @@ func _build_wheels() -> void:
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
 				var measured_radius:=0.0
+				var baked_radii: Array=geometry.get("wheel_radii",[])
+				if baked_radii.size()==4:
+					measured_radius=float(baked_radii[i])
+				elif scan_geometry:
+					for part in visual.find_children("*","MeshInstance3D",true,false):
+						var mi:=part as MeshInstance3D
+						mi.lod_bias=8.0
+						if not mi.mesh:
+							continue
+						var xf:=global_transform.affine_inverse()*mi.global_transform
+						for surface in range(mi.mesh.get_surface_count()):
+							var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+							for vertex in vertices:
+								var offset:Vector3=xf*vertex-center
+								measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length())
 				for part in visual.find_children("*","MeshInstance3D",true,false):
-					var mi:=part as MeshInstance3D
-					mi.lod_bias=8.0
-					if not mi.mesh:
-						continue
-					var xf:=global_transform.affine_inverse()*mi.global_transform
-					for surface in range(mi.mesh.get_surface_count()):
-						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-						for vertex in vertices:
-							var offset:Vector3=xf*vertex-center
-							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length())
+					(part as MeshInstance3D).lod_bias=8.0
 				if measured_radius>=0.24 and measured_radius<=0.7:
 					radius=measured_radius
 				var wheel := _new_wheel(center,radius,i<2)
@@ -680,6 +704,13 @@ func _rebuild_custom_wheels()->void:
 func _measure_aero()->void:
 	if not front_profile.is_empty():
 		return
+	if geometry.has("front_profile") and geometry.has("rear_profile"):
+		for point in geometry.front_profile:
+			front_profile.append(Vector3(float(point[0]),float(point[1]),float(point[2])))
+		for point in geometry.rear_profile:
+			rear_profile.append(Vector3(float(point[0]),float(point[1]),float(point[2])))
+		rear_deck_y=float(geometry.rear_deck_y)
+		return
 	var count:=15
 	var half:=minf(body_bounds.size.x*0.43,absf(wheel_centers[0].x)+wheel_widths[0]*0.26)
 	for i in range(count):
@@ -689,38 +720,39 @@ func _measure_aero()->void:
 	var rear_edge:=body_bounds.position.z
 	var front_edge:=body_bounds.end.z
 	rear_deck_y=0.52
-	for n in model.find_children("*","MeshInstance3D",true,false):
-		var mi:=n as MeshInstance3D
-		if not mi.mesh:
-			continue
-		var xf:=global_transform.affine_inverse()*mi.global_transform
-		for k in range(mi.mesh.get_surface_count()):
-			var pts:PackedVector3Array=mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
-			for vertex in pts:
-				var p:=xf*vertex
-				if p.z<rear_edge+0.55 and absf(p.x)<half*0.80 and p.y<body_bounds.size.y*0.79:
-					rear_deck_y=maxf(rear_deck_y,p.y)
-				if absf(p.x)>half+0.09 or p.y<0.08 or p.y>0.43:
-					continue
-				var i:=clampi(roundi((p.x+half)/(half*2.0)*(count-1)),0,count-1)
-				if p.z>front_edge-0.65:
-					var f:Vector3=front_profile[i]
-					if p.z>f.z+0.075:
-						f.y=p.y
-						f.z=p.z
-					elif p.z>f.z-0.075:
-						f.y=minf(f.y,p.y)
-						f.z=maxf(f.z,p.z)
-					front_profile[i]=f
-				if p.z<rear_edge+0.65:
-					var r:Vector3=rear_profile[i]
-					if p.z<r.z-0.075:
-						r.y=p.y
-						r.z=p.z
-					elif p.z<r.z+0.075:
-						r.y=minf(r.y,p.y)
-						r.z=minf(r.z,p.z)
-					rear_profile[i]=r
+	if scan_geometry:
+		for n in model.find_children("*","MeshInstance3D",true,false):
+			var mi:=n as MeshInstance3D
+			if not mi.mesh:
+				continue
+			var xf:=global_transform.affine_inverse()*mi.global_transform
+			for k in range(mi.mesh.get_surface_count()):
+				var pts:PackedVector3Array=mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+				for vertex in pts:
+					var p:=xf*vertex
+					if p.z<rear_edge+0.55 and absf(p.x)<half*0.80 and p.y<body_bounds.size.y*0.79:
+						rear_deck_y=maxf(rear_deck_y,p.y)
+					if absf(p.x)>half+0.09 or p.y<0.08 or p.y>0.43:
+						continue
+					var i:=clampi(roundi((p.x+half)/(half*2.0)*(count-1)),0,count-1)
+					if p.z>front_edge-0.65:
+						var f:Vector3=front_profile[i]
+						if p.z>f.z+0.075:
+							f.y=p.y
+							f.z=p.z
+						elif p.z>f.z-0.075:
+							f.y=minf(f.y,p.y)
+							f.z=maxf(f.z,p.z)
+						front_profile[i]=f
+					if p.z<rear_edge+0.65:
+						var r:Vector3=rear_profile[i]
+						if p.z<r.z-0.075:
+							r.y=p.y
+							r.z=p.z
+						elif p.z<r.z+0.075:
+							r.y=minf(r.y,p.y)
+							r.z=minf(r.z,p.z)
+						rear_profile[i]=r
 	for i in range(count):
 		var f:Vector3=front_profile[i]
 		var r:Vector3=rear_profile[i]
@@ -834,27 +866,31 @@ func _bind_lenses()->void:
 				else:
 					lens.emission=Color("d9efff")
 					front_leds.append(lens)
-					var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
-					var sum_l:=Vector3.ZERO
-					var sum_r:=Vector3.ZERO
-					var num_l:=0
-					var num_r:=0
-					for v in vertices:
-						var at:=to_local(mi.to_global(v))
-						if at.z<0:
-							continue
-						if at.x>0:
-							sum_l+=at
-							num_l+=1
-						else:
-							sum_r+=at
-							num_r+=1
-					if num_l>0:
-						head_positions.append(sum_l/num_l)
-					if num_r>0:
-						head_positions.append(sum_r/num_r)
+					if scan_geometry:
+						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+						var sum_l:=Vector3.ZERO
+						var sum_r:=Vector3.ZERO
+						var num_l:=0
+						var num_r:=0
+						for v in vertices:
+							var at:=to_local(mi.to_global(v))
+							if at.z<0:
+								continue
+							if at.x>0:
+								sum_l+=at
+								num_l+=1
+							else:
+								sum_r+=at
+								num_r+=1
+						if num_l>0:
+							head_positions.append(sum_l/num_l)
+						if num_r>0:
+							head_positions.append(sum_r/num_r)
 				mi.set_surface_override_material(i,lens)
-	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
+	if geometry.has("head_positions"):
+		for point in geometry.head_positions:
+			head_positions.append(Vector3(float(point[0]),float(point[1]),float(point[2])))
+	print("Lens groups ",rear_leds.size()," / ",front_leds.size()," baked=",not scan_geometry)
 
 func _build_lights() -> void:
 	var rear := body_bounds.position.z
@@ -891,7 +927,7 @@ func _build_lights() -> void:
 		_build_generic_plate(rear)
 	# The original vehicle carries its own plate housing, no floating blocks.
 	_build_headlight_projectors(side,front)
-	if not OS.has_feature("android"):
+	if not OS.has_feature("android") and "--mobile-load-test" not in OS.get_cmdline_user_args():
 		skid=AudioStreamPlayer.new()
 		skid.stream=AudioBank.stream("skid")
 		skid.volume_db=-70
@@ -1044,7 +1080,7 @@ func _switch_engine_bank()->void:
 		layers[i].stream_paused=showcase and not dyno_enabled
 
 func _build_audio() -> void:
-	if OS.has_feature("android"):
+	if OS.has_feature("android") or "--mobile-load-test" in OS.get_cmdline_user_args():
 		print("HAFEN_AUDIO_SAFE: vehicle playback disabled for crash isolation")
 		return
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
@@ -1291,4 +1327,5 @@ func _exit_tree()->void:
 			child.stop()
 			child.stream=null
 	layers.clear()
+
 
