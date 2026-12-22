@@ -76,6 +76,7 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 		_paint_model()
 
 func apply_tune() -> void:
+	last_light_state=-1
 	tune=TuningData.normalize(tune)
 	performance=TuningData.performance(spec,tune)
 	mass=performance.mass
@@ -1194,7 +1195,14 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 	mi.position=pos
 	return mi
 
+var last_light_state:int=-1
+
 func _update_lights() -> void:
+	var phase:=Time.get_ticks_msec()%800<400
+	var state:=int(brake_in>0.04 or handbrake) | (int(reverse)<<1) | (int(lights_on)<<2) | ((signal_dir+1)<<3) | (int(phase and signal_dir!=0)<<5) | (int(tune.headlights)<<6)
+	if state==last_light_state:
+		return
+	last_light_state=state
 	for lens in rear_leds:
 		lens.emission_energy_multiplier=5.5 if brake_in>0.04 or handbrake else (1.95 if lights_on else 0.79)
 	for lens in reverse_leds:
@@ -1217,12 +1225,10 @@ func _update_lights() -> void:
 		lens.emission_energy_multiplier=4.2 if left_on else 0.04
 	for lens in indicator_right:
 		lens.emission_energy_multiplier=4.2 if right_on else 0.04
-	if signal_dir<0:
-		for lens in rear_turn_left:
-			lens.emission_energy_multiplier=5.0 if left_on else 0.05
-	if signal_dir>0:
-		for lens in rear_turn_right:
-			lens.emission_energy_multiplier=5.0 if right_on else 0.05
+	for lens in rear_turn_left:
+		lens.emission_energy_multiplier=5.0 if left_on else 0.05
+	for lens in rear_turn_right:
+		lens.emission_energy_multiplier=5.0 if right_on else 0.05
 	var active:=left_on or right_on
 	if signal_dir!=0 and blink!=blink_was_on and signal_click:
 		signal_click.pitch_scale=1.10 if active else 0.86
