@@ -520,12 +520,7 @@ func _position_traffic(node:Node3D,distance:float)->void:
 		var a:=clampi(floori(index),0,line.size()-2)
 		var direction:Vector2=(line[a+1]-line[a]).normalized()*forward
 		var point:=line[a].lerp(line[a+1],index-a)+Vector2(-direction.y,direction.x)*2.7
-		var height:=world.terrain_surface(point.x,point.y)
-		var ahead:=point+direction*1.3
-		var behind:=point-direction*1.3
-		var slope:=world.terrain_surface(ahead.x,ahead.y)-world.terrain_surface(behind.x,behind.y)
-		node.position=Vector3(point.x,height+0.126,point.y)
-		node.rotation=Vector3(-atan2(slope,2.6),atan2(direction.x,direction.y),0)
+		node.transform=StreetTraffic.surface_pose(point,direction,world.terrain_surface)
 
 func _parking(dt: float) -> void:
 	var spot: Vector3 = world.park_spots[park_index]
@@ -919,4 +914,5 @@ func _build_home()->void:
 		light.text="Nacht" if time_of_day==21 else ("Morgen" if time_of_day==10 else "Abend")
 		car.lights_on=time_of_day==21
 	)
+
 
