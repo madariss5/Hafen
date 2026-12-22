@@ -877,9 +877,9 @@ func lights(anchor:Vector3,night:bool)->void:
 	night_active=night
 	bulbs.emission_energy_multiplier=3.0 if night else 0.05
 	lit_glass.emission_energy_multiplier=0.82 if night else 0.035
-	for lamp in light_pool:
-		lamp.visible=false
 	if not night:
+		for lamp in light_pool:
+			lamp.visible=false
 		return
 	var near:Array[Vector3]=[]
 	var distances:Array[float]=[]
@@ -905,8 +905,11 @@ func lights(anchor:Vector3,night:bool)->void:
 			lamp.shadow_enabled=false
 			add_child(lamp)
 			light_pool.append(lamp)
-		light_pool[i].position=near[i]
+		if light_pool[i].position!=near[i]:
+			light_pool[i].position=near[i]
 		light_pool[i].visible=true
+	for i in range(near.size(),light_pool.size()):
+		light_pool[i].visible=false
 
 func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
 	var label:=Label3D.new()
