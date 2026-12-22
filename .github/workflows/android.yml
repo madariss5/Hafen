@@ -81,6 +81,13 @@ jobs:
           godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          # Scan the exact original car meshes offline, never via mobile GPU readback.
+          timeout 150 godot --headless --path . --script res://tools/bake_vehicle_geometry.gd 2>&1 | tee /tmp/vehicle-geometry.log
+          if grep -E 'SCRIPT ERROR|Parse Error|GEOMETRY BAKE FAILED' /tmp/vehicle-geometry.log; then exit 1; fi
+          grep -q 'GEOMETRY BAKE ALL OK' /tmp/vehicle-geometry.log
+          XDG_DATA_HOME=/tmp/hafen-mobile-load-ci timeout 240 godot --headless --path . --script res://tools/mobile_loading_smoke.gd -- --safe-mode --mobile-load-test 2>&1 | tee /tmp/mobile-load.log
+          if grep -E 'SCRIPT ERROR|Parse Error|MOBILE LOADING FAILED' /tmp/mobile-load.log; then exit 1; fi
+          grep -q 'MOBILE LOADING ALL OK' /tmp/mobile-load.log
           timeout 90 godot --headless --path . --script res://tools/surface_smoke.gd 2>&1 | tee /tmp/surface-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|SURFACE FAILED' /tmp/surface-smoke.log; then exit 1; fi
           grep -q 'SURFACE ALL OK' /tmp/surface-smoke.log
@@ -120,6 +127,7 @@ jobs:
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
           python3 tools/verify_apk.py build/unsigned.apk
+          unzip -p build/unsigned.apk assets/assets/vehicles/geometry.json | python3 -c 'import json,sys; data=json.load(sys.stdin); assert len(data)==5 and all(len(r["wheel_radii"])==4 and len(r["front_profile"])==15 for r in data.values())'
           unzip -tq build/unsigned.apk
           du -h build/unsigned.apk
       - name: Sign APK
