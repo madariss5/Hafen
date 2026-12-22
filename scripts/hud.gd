@@ -111,7 +111,7 @@ func _drag(id:int,p:Vector2)->void:
 		var center:=_areas()[0].get_center()
 		var old:Vector2=positions[id]
 		if old.distance_to(center)>22 and p.distance_to(center)>22:
-			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-4.71,4.71)
+			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-TAU,TAU)
 	positions[id]=p
 
 func _press(id: int,p: Vector2) -> void:
@@ -193,10 +193,10 @@ func _process(dt: float) -> void:
 	var roles:=touches.values()
 	hand=roles.has(12)
 	if not roles.has(0):
-		steering_angle=move_toward(steering_angle,0,dt*16.4)
+		steering_angle=move_toward(steering_angle,0,dt*21.9)
 	var g := 0.0
 	var b := 0.0
-	var st := clampf(steering_angle/4.71,-1,1) if wheel_mode else 0.0
+	var st := clampf(steering_angle/TAU,-1,1) if wheel_mode else 0.0
 	if controls_enabled and not map_open:
 		for id in touches:
 			var role: int=touches[id]
