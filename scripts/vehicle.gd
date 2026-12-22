@@ -447,7 +447,10 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 		axle=flat_axle.normalized()
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
-		return Transform3D(Basis.IDENTITY,raw.origin) if wheel_nodes.find(wheel)<0 else wheel_rigs[wheel_nodes.find(wheel)].transform
+		var fallback_index:=wheel_nodes.find(wheel)
+		if fallback_index>=0 and fallback_index<wheel_rigs.size():
+			return wheel_rigs[fallback_index].transform
+		return Transform3D(Basis.IDENTITY,raw.origin)
 	var basis:=Basis(axle,up,axle.cross(up).normalized())
 	var index:=wheel_nodes.find(wheel)
 	if index>=0 and index<wheel_centers.size():
