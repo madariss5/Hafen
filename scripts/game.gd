@@ -409,8 +409,8 @@ func _camera(dt: float) -> void:
 	var car_height:float=car.body_bounds.size.y
 	var close:=view==0
 	var wanted_distance:=maxf(4.05,car_length*0.99) if close else maxf(6.2,car_length*1.42)
-	wanted_distance+=minf(camera_speed_filtered*0.012,0.45)
-	var target_fov:= (52.0 if close else 57.0)+minf(camera_speed_filtered*0.16,6.0)
+	
+	var target_fov:=52.0 if close else 57.0
 	if camera_reset:
 		follow_angle=car.rotation.y
 		camera_height=car.global_position.y
@@ -419,11 +419,11 @@ func _camera(dt: float) -> void:
 		chase.fov=target_fov
 	else:
 		var predicted:=car.get_global_transform_interpolated().origin
-		camera_anchor=camera_anchor.lerp(predicted,1.0-exp(-dt*18.0))
+		camera_anchor=predicted
 		var visual_basis:=car.get_global_transform_interpolated().basis
 		var yaw:=atan2(visual_basis.z.x,visual_basis.z.z)
 		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
-		camera_height=lerpf(camera_height,predicted.y,1-exp(-dt*8.0))
+		camera_height=predicted.y
 		chase.fov=lerpf(chase.fov,target_fov,1-exp(-dt*5.0))
 	var angle:=follow_angle+look_yaw
 	var direction:=Vector3(sin(angle),0,cos(angle))
