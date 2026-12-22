@@ -98,6 +98,8 @@ func build()->void:
 	sign.outline_size=0
 	sign.position=Vector3(0,4.87,-9.58)
 	add_child(sign)
+	if safe_mode:
+		_batch_fixture_boxes()
 	for p in [Vector3(-4.4,4.65,2.0),Vector3(4.4,4.65,-2.0)]:
 		var light:=OmniLight3D.new()
 		light.position=p
@@ -150,3 +152,34 @@ func _box(p:Vector3,d:Vector3,mat:Material)->MeshInstance3D:
 	add_child(node)
 	return node
 
+
+
+# Identical boxes, positions, shading and materials. Static garage props
+# sharing a material are instanced together rather than submitted separately.
+func _batch_fixture_boxes()->void:
+	var batches:Dictionary={}
+	for child in get_children():
+		if child is MeshInstance3D and child.mesh is BoxMesh:
+			var material:Material=child.material_override
+			if not batches.has(material):
+				batches[material]=[]
+			batches[material].append(child)
+	var unit:=BoxMesh.new()
+	for material in batches:
+		var instances:Array=batches[material]
+		if instances.size()<3:
+			continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=unit
+		mm.instance_count=instances.size()
+		for i in range(instances.size()):
+			var child:MeshInstance3D=instances[i]
+			var box:=child.mesh as BoxMesh
+			mm.set_instance_transform(i,Transform3D(child.basis.scaled_local(box.size),child.position))
+			child.hide()
+			child.queue_free()
+		var batch:=MultiMeshInstance3D.new()
+		batch.multimesh=mm
+		batch.material_override=material
+		add_child(batch)

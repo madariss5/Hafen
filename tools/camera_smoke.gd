@@ -34,6 +34,22 @@ func go()->void:
 	if hud.steer<0.25 or hud.gas<0.4 or not game.look_held or absf(side.x)<3.0:
 		fail("three-finger orbit/steer/gas "+str(side))
 		return
+	# Turn from the quarter-turn input through further full rotations. The
+	# steering wheel must keep accumulating across the angle wrap boundary.
+	var center:Vector2=areas[0].get_center()
+	for i in range(1,13):
+		hud._drag(10,center+Vector2.RIGHT.rotated(i*PI/6)*96.0)
+	hud._process(0.25)
+	if absf(hud.steering_angle)<hud.WHEEL_MAX_ANGLE-0.02 or hud.steer<0.98:
+		fail("extended steering lock")
+		return
+	var low:=absf(car.steering_target(1.0,4.0))
+	var city:=absf(car.steering_target(1.0,11.0))
+	var highway:=absf(car.steering_target(1.0,30.0))
+	if low<deg_to_rad(40) or city<deg_to_rad(16) or highway>=city or absf(car.steering_target(-1.0,11.0)+city)>0.001:
+		fail("steering envelope")
+		return
+	print("STEERING RANGE OK ",rad_to_deg(low)," / ",rad_to_deg(city)," / ",rad_to_deg(highway))
 	print("CAMERA CLOSE OK ",initial," side orbit=",side," steering=",hud.steer," gas=",hud.gas)
 	# Full orbit (front view) without changing the controls.
 	hud._drag(12,look_at+Vector2(-480,0)*(hud.root.size.y/640.0))
@@ -68,9 +84,21 @@ func go()->void:
 	if game.look_held or not hud.touches.is_empty():
 		fail("focus loss")
 		return
+	hud.camera_pressed.emit()
+	game._camera(0.016)
+	var pose:=car.get_global_transform_interpolated()
+	if game.view!=2 or not car.cockpit.current or car.cockpit.global_position.distance_to(pose*game.cockpit_seat)>0.01:
+		fail("interpolated cockpit pose")
+		return
+	hud.camera_pressed.emit()
+	game._camera(0.016)
+	if game.view!=0 or not game.chase.current:
+		fail("return from cockpit")
+		return
 	print("CAMERA ORBIT ALL OK front=",front)
 	game.queue_free()
 	await process_frame
 	AudioBank.loops.clear()
 	Pbr._cache.clear()
 	quit()
+

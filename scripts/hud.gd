@@ -28,6 +28,10 @@ const MAP_CELL:=256.0
 var menu_open:=false
 var workshop_open:=false
 var wheel_mode:=true
+# 540 degrees lock-to-lock. A quarter turn is still useful at city
+# speed while full circular gestures reach the mechanical steering stop.
+const WHEEL_MAX_ANGLE:=TAU*0.75
+const WHEEL_TOUCH_GAIN:=1.65
 var steering_angle:=0.0
 var map_pos:=Vector3.ZERO
 var destination:=Vector3.ZERO
@@ -39,6 +43,7 @@ var gas := 0.0
 var brake := 0.0
 var steer := 0.0
 var root: Control
+var wheel_visual:Node2D
 var redraw_elapsed:=0.0
 var redraw_in_menu:=false
 var rpm:=0.0
@@ -62,6 +67,11 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	root.draw.connect(_draw_hud)
+	wheel_visual=Node2D.new()
+	wheel_visual.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	root.add_child(wheel_visual)
+	wheel_visual.draw.connect(_draw_wheel_visual)
+	wheel_visual.hide()
 
 func set_readout(kmh: float, description: String, current_gear: String) -> void:
 	speed=kmh
@@ -121,7 +131,10 @@ func _drag(id:int,p:Vector2)->void:
 		var center:=_areas()[0].get_center()
 		var old:Vector2=positions[id]
 		if old.distance_to(center)>22 and p.distance_to(center)>22:
-			steering_angle=clampf(steering_angle+(old-center).angle_to(p-center),-2.28,2.28)
+			var change:float=(old-center).angle_to(p-center)
+			# Crossing the dead zone does not snap to the opposite lock.
+			if absf(change)<PI*0.85:
+				steering_angle=clampf(steering_angle+change*WHEEL_TOUCH_GAIN,-WHEEL_MAX_ANGLE,WHEEL_MAX_ANGLE)
 	positions[id]=p
 
 func _press(id: int,p: Vector2) -> void:
@@ -138,6 +151,9 @@ func _press(id: int,p: Vector2) -> void:
 		if not areas[i].has_point(p):
 			continue
 		if i<3:
+			# Each analog control owns at most one finger.
+			if touches.values().has(i):
+				return
 			touches[id]=i
 			positions[id]=p
 		elif i==9:
@@ -200,10 +216,11 @@ func _process(dt: float) -> void:
 	var areas := _areas()
 	hand=touches.values().has(12)
 	if not touches.values().has(0):
-		steering_angle=move_toward(steering_angle,0,dt*8.2)
+		steering_angle=move_toward(steering_angle,0,dt*13.0)
 	var g := 0.0
 	var b := 0.0
-	var st := clampf(steering_angle/2.28,-1,1) if wheel_mode else 0.0
+	var wheel_input:=clampf(steering_angle/WHEEL_MAX_ANGLE,-1.0,1.0)
+	var st:=signf(wheel_input)*pow(absf(wheel_input),0.82) if wheel_mode else 0.0
 	if controls_enabled and not map_open:
 		for id in touches:
 			var role: int=touches[id]
@@ -231,7 +248,13 @@ func _process(dt: float) -> void:
 		cancel_touches()
 	gas=move_toward(gas,g,dt*12.0)
 	brake=move_toward(brake,b,dt*14.0)
-	steer=move_toward(steer,st,dt*8.0)
+	steer=move_toward(steer,st,dt*11.0)
+	# The wheel is a retained CanvasItem. Keep exactly the same geometry;
+	# rotate it directly at display rate instead of rebuilding its arcs.
+	wheel_visual.visible=wheel_mode and controls_enabled and not (menu_open or workshop_open or map_open)
+	if wheel_visual.visible:
+		wheel_visual.position=areas[0].get_center()
+		wheel_visual.rotation=steering_angle
 	# 120 Hz input and vehicle control, but regenerate HUD draw commands at
 	# most 60 Hz. In the showroom the driving overlay is empty/static.
 	redraw_elapsed+=dt
@@ -261,16 +284,17 @@ func _center(r: Rect2,t: String,size: int,color: Color=Color.WHITE) -> void:
 	var width := font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	_text(r.get_center()+Vector2(-width*0.5,float(size)*0.34),t,size,color)
 
-func _wheel(center:Vector2)->void:
-	root.draw_circle(center,108,Color("101c2644"))
-	root.draw_arc(center,99,0,TAU,90,Color("101920ed"),25,true)
-	root.draw_arc(center,110,0,TAU,90,Color("a7b3bb"),2,true)
+func _draw_wheel_visual()->void:
+	var center:=Vector2.ZERO
+	wheel_visual.draw_circle(center,108,Color("101c2644"))
+	wheel_visual.draw_arc(center,99,0,TAU,90,Color("101920ed"),25,true)
+	wheel_visual.draw_arc(center,110,0,TAU,90,Color("a7b3bb"),2,true)
 	for angle in [0.15,PI-0.15,PI/2]:
-		var tip:=center+Vector2.RIGHT.rotated(angle+steering_angle)*96
-		root.draw_line(center,tip,Color("172029"),22,true)
-		root.draw_line(center,tip,Color("899499"),5,true)
-	root.draw_circle(center,35,Color("24343f"))
-	root.draw_arc(center,99,steering_angle-1.65,steering_angle-1.49,10,accent,20,true)
+		var tip:=center+Vector2.RIGHT.rotated(angle)*96
+		wheel_visual.draw_line(center,tip,Color("172029"),22,true)
+		wheel_visual.draw_line(center,tip,Color("899499"),5,true)
+	wheel_visual.draw_circle(center,35,Color("24343f"))
+	wheel_visual.draw_arc(center,99,-1.65,-1.49,10,accent,20,true)
 
 # Both maps are rendered from the actual road network, including curved
 # outer roads; no fictitious grid surrounds the vehicle.
@@ -364,7 +388,10 @@ func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,wi
 	if imported_map:
 		_draw_imported_routes(center,origin,scale_factor,rect,width)
 		return
+	var segments:=PackedVector2Array()
 	for path in map_routes:
+		if path.size()<2:
+			continue
 		# Simplify the baked 3m road to roughly 12m on map. Straight city
 		# lines remain intact; curved roads are still accurately drawn.
 		var step:=4 if path.size()>8 else 1
@@ -374,9 +401,10 @@ func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,wi
 			if maxf(prev.x,next.x)>=rect.position.x and minf(prev.x,next.x)<=rect.end.x and maxf(prev.y,next.y)>=rect.position.y and minf(prev.y,next.y)<=rect.end.y:
 				var p:=_clip_line(prev,next,rect)
 				if p.size()==2:
-					root.draw_line(p[0],p[1],Color("82929d"),width,true)
+					segments.append_array(p)
 			prev=next
-
+	if segments.size()>=2:
+		root.draw_multiline(segments,Color("82929d"),width,true)
 	_draw_route_overlay(center,origin,scale_factor,rect,width)
 
 func _draw_route_overlay(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
@@ -384,6 +412,7 @@ func _draw_route_overlay(center:Vector2,origin:Vector2,scale_factor:float,rect:R
 		var line:=nav.route
 		var limit:=mini(line.size(),240) if imported_map and not map_open else line.size()
 		var step:=6 if imported_map and map_open else 2
+		var segments:=PackedVector2Array()
 		for i in range(1,limit,step):
 			var a:=center+(line[i-1]-origin)*scale_factor
 			var b:=center+(line[mini(i+step-1,limit-1)]-origin)*scale_factor
@@ -391,7 +420,9 @@ func _draw_route_overlay(center:Vector2,origin:Vector2,scale_factor:float,rect:R
 				continue
 			var part:=_clip_line(a,b,rect)
 			if part.size()==2:
-				root.draw_line(part[0],part[1],Color("ffb446"),width+2.0,true)
+				segments.append_array(part)
+		if segments.size()>=2:
+			root.draw_multiline(segments,Color("ffb446"),width+2.0,true)
 
 func _arrow(c:Vector2)->void:
 	var forward:=Vector2(sin(heading),cos(heading))
@@ -539,7 +570,6 @@ func _draw_hud() -> void:
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
 		if i==0 and wheel_mode:
-			_wheel(a.get_center())
 			continue
 		if i==10:
 			for n in range(3):

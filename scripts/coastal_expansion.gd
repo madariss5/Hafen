@@ -84,6 +84,7 @@ func _ribbon_face(st:SurfaceTool,a:Vector2,b:Vector2,c:Vector2,d:Vector2,lift:fl
 func _mesh(st:SurfaceTool,mat:Material,label:String,collide:bool)->void:
 	st.generate_normals()
 	st.generate_tangents()
+	st.index()
 	var mesh:=st.commit()
 	if not mesh:
 		return

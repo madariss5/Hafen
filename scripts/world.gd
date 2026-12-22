@@ -183,6 +183,7 @@ func _terrain(stream:=false) -> void:
 						st.add_vertex(v)
 			st.generate_normals()
 			st.generate_tangents()
+			st.index()
 			var mesh := st.commit()
 			var instance := MeshInstance3D.new()
 			instance.mesh = mesh
@@ -277,6 +278,15 @@ func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	body.add_child(shape)
 	body.position = p
 	add_child(body)
+	# Only solid, large opaque geometry may occlude. In particular never
+	# use glass, fences or collision-only proxy geometry as occluders.
+	if size.x>=5.0 and size.y>=4.0 and size.z>=5.0 and material is StandardMaterial3D and material.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
+		var occluder:=OccluderInstance3D.new()
+		var core:=BoxOccluder3D.new()
+		core.size=size*0.97
+		occluder.occluder=core
+		occluder.position=p
+		add_child(occluder)
 
 func _flush(stream:=false) -> void:
 	var count:=0

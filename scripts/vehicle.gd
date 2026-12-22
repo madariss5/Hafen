@@ -29,8 +29,6 @@ var wheel_visuals: Array[Node3D] = []
 # The physics wheel's axle/up/forward basis is reflected on some Godot backends.
 # Keep the visual rig in the chassis's space with a proper rotation instead.
 var wheel_rigs: Array[Node3D] = []
-var wheel_from: Array[Transform3D] = []
-var wheel_to: Array[Transform3D] = []
 var visual_physics_frame := -1
 var wheel_centers:Array[Vector3]=[]
 var wheel_radii:Array[float]=[]
@@ -92,6 +90,7 @@ func setup(car_spec: Dictionary, saved: Dictionary, prepared:PackedScene=null, b
 		_paint_model()
 
 func apply_tune() -> void:
+	last_lamp_state=-1
 	tune=TuningData.normalize(tune)
 	performance=TuningData.performance(spec,tune)
 	mass=performance.mass
@@ -207,15 +206,11 @@ func drive(dt: float) -> void:
 		wheel.wheel_friction_slip=move_toward(wheel.wheel_friction_slip,target_grip,dt*9.0)
 	var surface_grip:=grip_sum/float(grounded) if grounded>0 else 1.0
 	var rolling_drag:=rolling_sum/float(grounded) if grounded>0 else 0.0
-	# Bicycle-model cornering envelope: a real car cannot hold parking-lot
-	# steering lock at motorway speed. Low-speed input range stays unchanged.
-	var low_lock:=0.59+0.075*int(tune.steer_lock)
-	var lateral_limit:=9.4*surface_grip*(1.0+0.07*int(tune.tires))
-	# Sliding sideways must not unlock parking-speed steering.
-	var planar_sq:=linear_velocity.x*linear_velocity.x+linear_velocity.z*linear_velocity.z
-	var speed_lock:=atan(wheelbase*lateral_limit/maxf(planar_sq,0.1))
-	var aim:=minf(low_lock,speed_lock)*steer_in*(0.68+0.32*absf(steer_in))
-	steering=move_toward(steering,aim,dt*(3.25 if absf(aim)<absf(steering) else 1.65))
+	# More direct steering at urban speeds, with progressively reduced
+	# steering authority on the highway. The speed-dependent tire envelope
+	# allows short tighter turns instead of cutting lock abruptly at 30 km/h.
+	var aim:=steering_target(steer_in,Vector2(linear_velocity.x,linear_velocity.z).length(),surface_grip)
+	steering=move_toward(steering,aim,dt*(5.2 if absf(aim)<absf(steering) else 3.8))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
 	shift_time=maxf(0,shift_time-dt)
 	# Wheel radius, real per-model gear ratios, final drive and a slipping
@@ -299,6 +294,17 @@ func drive(dt: float) -> void:
 	_capture_wheel_poses()
 	_update_lights()
 	_update_audio()
+
+func steering_target(input:float,speed_mps:float,grip:float=1.0)->float:
+	var low_lock:=deg_to_rad(42.0+4.4*int(tune.steer_lock))
+	# Mechanical stop, followed by a soft speed-dependent steering ratio.
+	# High-speed lateral acceleration is still limited; no full parking lock
+	# at motorway speed. Moderate extra authority allows the tire to slip.
+	var ratio:=lerpf(1.0,0.28,smoothstep(7.5,35.0,speed_mps))
+	var lateral_limit:=12.5*clampf(grip,0.35,1.0)*(1.0+0.07*int(tune.tires))
+	var road_lock:=atan(wheelbase*lateral_limit/maxf(speed_mps*speed_mps,0.1))
+	var envelope:=minf(low_lock*ratio,road_lock+deg_to_rad(5.5)*ratio)
+	return envelope*clampf(input,-1.0,1.0)
 
 func _build_collision() -> void:
 	set_collision_mask_value(2,true)
@@ -439,8 +445,6 @@ func _build_wheels() -> void:
 				wheel_radii.append(radius)
 				var wb:=_node_bounds(visual)
 				wheel_widths.append(clampf(wb.size.x*relative.basis.x.length(),0.18,0.38))
-				wheel_from.append(rig.transform)
-				wheel_to.append(rig.transform)
 
 			return
 	var hx := clampf(body_bounds.size.x*0.40,0.45,1.4)
@@ -497,6 +501,7 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 
 func reset_wheel_visuals()->void:
 	visual_physics_frame=-1
+	reset_physics_interpolation()
 
 func _capture_wheel_poses()->void:
 	if wheel_rigs.is_empty():
@@ -504,33 +509,30 @@ func _capture_wheel_poses()->void:
 	var frame:=Engine.get_physics_frames()
 	if frame==visual_physics_frame:
 		return
+	# Publish chassis-relative wheel poses once per physics tick. Godot
+	# interpolates the chassis and wheel world transforms together at render
+	# rate; avoid interpolating the wheel separately against a stepped body.
 	for i in range(wheel_rigs.size()):
-		var next:=_wheel_pose(wheel_nodes[i])
-		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
-		wheel_to[i]=next
-	visual_physics_frame=frame
-
-func _process(_dt:float)->void:
-	if showcase:
-		if dyno_enabled:
-			dyno_time+=_dt
-			load_level=0.25+0.68*sin(minf(dyno_time/3.5,1.0)*PI)
-			rpm=lerpf(rpm,950+5250*pow(maxf(0.0,sin(minf(dyno_time/3.5,1.0)*PI)),1.6),1-exp(-_dt*8.0))
-			_update_audio()
-			if dyno_time>4.1:
-				stop_dyno()
-		return
-	if wheel_rigs.is_empty():
-		return
-	_capture_wheel_poses()
-	var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
-	for i in range(wheel_rigs.size()):
-		wheel_rigs[i].transform=wheel_from[i].interpolate_with(wheel_to[i],fraction)
+		var rig:=wheel_rigs[i]
+		rig.transform=_wheel_pose(wheel_nodes[i])
 		if i<brake_frames.size():
-			var rig:=wheel_rigs[i]
 			var axle:=rig.basis.x.normalized()
 			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
 			brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),rig.position)
+		if visual_physics_frame<0:
+			rig.reset_physics_interpolation()
+			if i<brake_frames.size():
+				brake_frames[i].reset_physics_interpolation()
+	visual_physics_frame=frame
+
+func _process(_dt:float)->void:
+	if showcase and dyno_enabled:
+		dyno_time+=_dt
+		load_level=0.25+0.68*sin(minf(dyno_time/3.5,1.0)*PI)
+		rpm=lerpf(rpm,950+5250*pow(maxf(0.0,sin(minf(dyno_time/3.5,1.0)*PI)),1.6),1-exp(-_dt*8.0))
+		_update_audio()
+		if dyno_time>4.1:
+			stop_dyno()
 
 func run_dyno()->void:
 	if not showcase:
@@ -585,6 +587,7 @@ func _set_showcase_pose()->void:
 	if shadow_patch:
 		shadow_patch.visible=true
 		shadow_patch.global_transform=Transform3D(Basis.IDENTITY,showcase_floor+Vector3.UP*0.009)
+	reset_physics_interpolation()
 
 func leave_showcase(pose:Transform3D)->void:
 	stop_dyno()
@@ -843,6 +846,7 @@ var rear_turn_left:Array[StandardMaterial3D]=[]
 var rear_turn_right:Array[StandardMaterial3D]=[]
 var signal_click:AudioStreamPlayer
 var blink_was_on:=false
+var last_lamp_state:=-1
 var sample_rpms:Array=[]
 var sound_mix:Array[float]=[]
 var shift_sound:AudioStreamPlayer
@@ -1238,6 +1242,14 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 	return mi
 
 func _update_lights() -> void:
+	var blink:=Time.get_ticks_msec()%800<400
+	# Avoid pushing unchanged uniforms and light state through RenderingServer
+	# 60 times a second. Only active indicators need the blinking phase.
+	var active_phase:=blink and signal_dir!=0
+	var state:=int(lights_on) | (int(brake_in>0.04 or handbrake)<<1) | (int(reverse)<<2) | ((signal_dir+1)<<3) | (int(active_phase)<<5) | (int(tune.headlights)<<6)
+	if state==last_lamp_state:
+		return
+	last_lamp_state=state
 	for lens in rear_leds:
 		lens.emission_energy_multiplier=5.5 if brake_in>0.04 or handbrake else (1.95 if lights_on else 0.79)
 	for lens in reverse_leds:
@@ -1246,7 +1258,6 @@ func _update_lights() -> void:
 		lens.emission_energy_multiplier=5.8 if lights_on else 0.58
 	for lamp in tails:
 		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=4.0 if brake_in>0.04 or handbrake else (1.1 if lights_on else 0.28)
-	var blink := Time.get_ticks_msec() % 800 < 400
 	var left_on:=signal_dir<0 and blink
 	var right_on:=signal_dir>0 and blink
 	if front_blink_l:

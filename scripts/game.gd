@@ -23,6 +23,7 @@ var look_pitch:=0.0
 var look_held:=false
 var look_hold_time:=0.0
 var camera_height:=0.0
+var cockpit_seat:=Vector3.ZERO
 var camera_distance:=0.0
 var camera_reset:=true
 var tune := {}
@@ -155,6 +156,8 @@ func _setup_world() -> void:
 	if world==null:
 		world=HarborWorld.new()
 	add_child(world)
+	# Static terrain and frame-animated scenery do not need physics interpolation.
+	world.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	world.safe_mode=safe_mode
 	# Imported collision is staged asynchronously from the showroom.
 	if not safe_mode and imported==null:
@@ -191,18 +194,23 @@ func _spawn_car(prepared:PackedScene=null) -> void:
 	add_child(car)
 	var saved: Dictionary = tune.get(spec.id, {})
 	car.setup(spec, saved, prepared)
+	cockpit_seat=car.cockpit.position
+	car.cockpit.top_level=true
+	car.cockpit.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if safe_mode:
 		car.cockpit.far=1050.0
 	for part in car.find_children("*","VisualInstance3D",true,false):
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.rotation = Vector3.ZERO
+	car.reset_physics_interpolation()
 	if showroom_active:
 		car.enter_showcase(WorkshopStage.ORIGIN)
 	_reset_look()
 
 func _setup_camera() -> void:
 	chase = Camera3D.new()
+	chase.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	chase.fov = 54
 	chase.near=0.08
 	chase.far = 1050.0 if safe_mode else 1450.0
@@ -291,6 +299,7 @@ func _spawn_traffic(stream:=false) -> void:
 			node.set_meta("city_route",route)
 			node.set_meta("t",start)
 		_position_traffic(node,float(node.get_meta("t")))
+		node.reset_physics_interpolation()
 		# Low-cost moving vehicle collider attached to the street LOD.
 		var collider:=AnimatableBody3D.new()
 		collider.sync_to_physics=false
@@ -442,6 +451,7 @@ func _camera(dt: float) -> void:
 	chase.h_offset=0
 	car.cockpit.current = view == 2
 	chase.current = view != 2
+	var pose:=car.get_global_transform_interpolated()
 	var speed:=car.linear_velocity.length()
 	camera_speed_filtered=speed if camera_reset else lerpf(camera_speed_filtered,speed,1.0-exp(-dt*3.0))
 	if not look_held:
@@ -452,31 +462,37 @@ func _camera(dt: float) -> void:
 			look_yaw=lerp_angle(look_yaw,0.0,1.0-exp(-dt*3.6))
 			look_pitch=lerpf(look_pitch,0.0,1.0-exp(-dt*3.6))
 	if view == 2:
-		car.cockpit.rotation=Vector3(clampf(-look_pitch,-0.63,0.43),PI+clampf(look_yaw,-2.5,2.5),0)
+		var local_view:=Basis.from_euler(Vector3(clampf(-look_pitch,-0.63,0.43),PI+clampf(look_yaw,-2.5,2.5),0))
+		car.cockpit.global_transform=pose*Transform3D(local_view,cockpit_seat)
 		return
 	var car_length:float=car.body_bounds.size.z
 	var car_height:float=car.body_bounds.size.y
 	var close:=view==0
-	var wanted_distance:=maxf(4.05,car_length*0.99) if close else maxf(6.2,car_length*1.42)
+	var wanted_distance:=maxf(4.30,car_length*1.04) if close else maxf(6.2,car_length*1.42)
 	wanted_distance+=minf(camera_speed_filtered*0.012,0.45)
 	var target_fov:= (52.0 if close else 57.0)+minf(camera_speed_filtered*0.16,6.0)
-	if camera_reset:
-		follow_angle=car.rotation.y
-		camera_height=car.global_position.y
-		camera_anchor=car.global_position
+	var yaw:=atan2(pose.basis.z.x,pose.basis.z.z)
+	if camera_reset or camera_anchor.distance_to(pose.origin)>12.0:
+		follow_angle=yaw
+		camera_height=pose.origin.y
+		camera_anchor=pose.origin
 		camera_distance=wanted_distance
 		chase.fov=target_fov
 	else:
-		var predicted:=car.global_position+car.linear_velocity*minf(dt,0.016)
-		camera_anchor=camera_anchor.lerp(predicted,1.0-exp(-dt*18.0))
-		var yaw:=atan2(car.global_basis.z.x,car.global_basis.z.z)
-		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
-		camera_height=lerpf(camera_height,car.global_position.y,1-exp(-dt*14.0))
+		# Follow the exact render pose horizontally: the car stays centered
+		# during tight corners and high-speed changes in direction.
+		camera_anchor=pose.origin
+		var turning:=absf(car.angular_velocity.dot(Vector3.UP))
+		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*(9.0+minf(turning*2.0,9.0))))
+		var delta_yaw:=wrapf(yaw-follow_angle,-PI,PI)
+		follow_angle=yaw-clampf(delta_yaw,-0.26,0.26)
+		camera_height=lerpf(camera_height,pose.origin.y,1-exp(-dt*12.0))
+		camera_height=clampf(camera_height,pose.origin.y-0.18,pose.origin.y+0.18)
 		chase.fov=lerpf(chase.fov,target_fov,1-exp(-dt*5.0))
 	var angle:=follow_angle+look_yaw
 	var direction:=Vector3(sin(angle),0,cos(angle))
-	var pitch:=clampf((0.20 if close else 0.48)+look_pitch,0.045,1.14)
-	var pivot:=Vector3(camera_anchor.x,camera_height+car_height*0.63,camera_anchor.z)
+	var pitch:=clampf((0.28 if close else 0.48)+look_pitch,0.12,1.05)
+	var pivot:=Vector3(camera_anchor.x,camera_height+car_height*0.74,camera_anchor.z)
 	var offset:Vector3=(-direction*cos(pitch)+Vector3.UP*sin(pitch))
 	# Pull in immediately at a wall and restore the usual distance gradually.
 	# Only the world's physics colliders are queried, not the player chassis.
@@ -492,7 +508,7 @@ func _camera(dt: float) -> void:
 	chase.global_position=pivot+offset*camera_distance
 	# A small look-ahead places the car low in frame, while orbiting still
 	# keeps it in view from the side or front.
-	chase.look_at(pivot+direction*(0.82 if close else 0.65),Vector3.UP)
+	chase.look_at(pose.origin+Vector3.UP*(car_height*0.72+0.14)+direction*(0.55 if close else 0.65),Vector3.UP)
 	camera_reset=false
 
 func _apply_day() -> void:
