@@ -95,6 +95,9 @@ jobs:
           XDG_DATA_HOME=/tmp/hafen-region-ci timeout 240 godot --headless --path . --script res://tools/regional_smoke.gd -- --safe-mode 2>&1 | tee /tmp/regional-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|REGIONAL FAILED' /tmp/regional-smoke.log; then exit 1; fi
           grep -q 'REGIONAL ALL OK' /tmp/regional-smoke.log
+          XDG_DATA_HOME=/tmp/hafen-road-network-ci timeout 240 godot --headless --path . --script res://tools/road_network_smoke.gd -- --safe-mode 2>&1 | tee /tmp/road-network.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ROAD NETWORK FAILED' /tmp/road-network.log; then exit 1; fi
+          grep -q 'ROAD NETWORK ALL OK' /tmp/road-network.log
           XDG_DATA_HOME=/tmp/hafen-fine-ci timeout 120 godot --headless --path . --script res://tools/finetune_smoke.gd -- --safe-mode 2>&1 | tee /tmp/fine-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|FINE SETUP FAILED' /tmp/fine-smoke.log; then exit 1; fi
           grep -q 'FINE SETUP ALL OK' /tmp/fine-smoke.log
@@ -137,7 +140,7 @@ jobs:
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
           python3 tools/verify_apk.py build/unsigned.apk
-          unzip -p build/unsigned.apk assets/assets/vehicles/geometry.json | python3 -c 'import json,sys; data=json.load(sys.stdin); assert len(data)==5 and all(len(r["wheel_radii"])==4 and len(r["front_profile"])==15 for r in data.values())'
+          unzip -p build/unsigned.apk assets/assets/vehicles/geometry.json | python3 -c 'import json,sys,re,pathlib; data=json.load(sys.stdin); expected=set(re.findall(r"\"id\":\"([^\"]+)\"",pathlib.Path("scripts/catalog.gd").read_text())); assert expected and set(data)==expected and all(len(r["wheel_radii"])==4 and len(r["front_profile"])==15 for r in data.values())'
           unzip -tq build/unsigned.apk
           du -h build/unsigned.apk
       - name: Sign APK

@@ -92,6 +92,14 @@ func _town(w,t:Dictionary,stream:bool)->void:
 			var b:float=c.y+zs[zi+1]
 			w._solid(Vector3(x,y+0.025,(a+b)*0.5),Vector3(2*HALF,0.05,b-a-2*HALF),w.asphalt)
 			_marks(w,Vector3(x,y,a),Vector3(x,y,b))
+	# Two pedestrian crossings per town at the central junction, set back
+	# from the conflicting roadway. Shared paint batch, no collision geometry.
+	var junction:=Vector2(c.x+xs[1],c.y+zs[1])
+	for side in [-1,1]:
+		var crossing:=Vector3(junction.x,y+0.058,junction.y+side*(HALF+1.9))
+		for k in range(-4,5):
+			w._box(crossing+Vector3(k*1.03,0,0),Vector3(0.52,0.013,2.0),w.paint)
+		w._box(crossing+Vector3(side*2.7,0,side*1.55),Vector3(4.7,0.014,0.15),w.paint)
 	# Distinct zoning per settlement and varied blocks rather than uniform
 	# skyscraper grids. Detailed authored buildings use the existing LOD pool.
 	for ix in range(xs.size()-1):
@@ -102,6 +110,12 @@ func _town(w,t:Dictionary,stream:bool)->void:
 			var plaza:bool=ix==1 and iz==1
 			var parking:bool=ix==0 and iz==0 and t.kind in ["city","coast"]
 			w._solid(p+Vector3.UP*0.085,Vector3(width-0.8,0.17,depth-0.8),w.concrete if t.kind in ["city","coast"] else w.grass)
+			# Continuous pavement inside the plot boundaries. Residential
+			# gardens retain grass; the pedestrian edge is paved.
+			if t.kind in ["village","rural"]:
+				for side in [-1,1]:
+					w._box(p+Vector3(side*(width*0.5-1.3),0.178,0),Vector3(1.8,0.016,depth-0.8),w.concrete)
+					w._box(p+Vector3(0,0.178,side*(depth*0.5-1.3)),Vector3(width-4.4,0.016,1.8),w.concrete)
 			if plaza:
 				_town_square(w,p,t)
 			elif parking:
@@ -129,14 +143,26 @@ func _town(w,t:Dictionary,stream:bool)->void:
 	# Named entrance signs and shelter on the broad pavement, with physical supports.
 	var e:Vector2=t.entry
 	var outward:=Vector2.DOWN if absf(e.y-z1)<1 else (Vector2.LEFT if absf(e.x-x0)<1 else Vector2.RIGHT)
+	# A German-style yellow town entrance board with a dark frame, visible
+	# from the arriving lane. Move it out of *all* planned road corridors.
 	var at:=e+outward*11.0+outward.orthogonal()*8.5
-	var sign_p:=Vector3(at.x,y,at.y)
 	var yaw:=atan2(outward.x,outward.y)
-	var ink:Material=w._mat("23615c",0.7)
-	w._box(sign_p+Vector3.UP*1.35,Vector3(0.13,2.7,0.13),w.metal)
-	w._obstacle(sign_p+Vector3.UP*1.35,Vector3(0.13,2.7,0.13))
-	w._box(sign_p+Vector3.UP*2.35,Vector3(4.0,0.75,0.12),ink,yaw)
-	w._sign(sign_p+Vector3.UP*2.35+Vector3(sin(yaw),0,cos(yaw))*0.075,yaw,str(t.name).to_upper(),0.45)
+	for offset in [8.5,10.5,12.5,14.5]:
+		at=e+outward*11.0+outward.orthogonal()*offset
+		if w.road_clearance.clear(at,Vector2(2.6,0.6),yaw):
+			break
+	if not w.road_clearance.clear(at,Vector2(2.6,0.6),yaw):
+		return
+	var sign_p:=Vector3(at.x,w.terrain_surface(at.x,at.y),at.y)
+	var direction:=Vector3(sin(yaw),0,cos(yaw))
+	var yellow:Material=w._mat("e5b837",0.55)
+	var black:Material=w._mat("272a28",0.60)
+	w._box(sign_p+Vector3.UP*1.25,Vector3(0.11,2.5,0.11),w.metal)
+	w._obstacle(sign_p+Vector3.UP*1.25,Vector3(0.13,2.5,0.13))
+	w._box(sign_p+Vector3.UP*2.17,Vector3(2.4,0.91,0.10),black,yaw)
+	w._box(sign_p+Vector3.UP*2.17+direction*0.052,Vector3(2.30,0.81,0.018),yellow,yaw)
+	w._sign(sign_p+Vector3.UP*2.24+direction*0.066,yaw,str(t.name),0.30,Color("202522"))
+	w._sign(sign_p+Vector3.UP*1.92+direction*0.066,yaw,"Gemeinde Nordhafen",0.12,Color("202522"))
 
 func _marks(w,a:Vector3,b:Vector3)->void:
 	var d:=b-a

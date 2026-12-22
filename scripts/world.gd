@@ -4,6 +4,8 @@ extends Node3D
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
 const StagedLoad = preload("res://scripts/staged_load.gd")
 const RegionalTowns = preload("res://scripts/regional_towns.gd")
+const RoadClearance = preload("res://scripts/road_clearance.gd")
+var road_clearance:=RoadClearance.new()
 var city_resources:Dictionary={}
 var city_preloaded:=false
 # Original coastal city. Geometry is measured in metres; street and collision
@@ -58,8 +60,37 @@ func _prepare_city_assets(progress:Callable)->void:
 			city_resources[paths[i]]=scene
 	city_preloaded=true
 
+func _plan_roads()->void:
+	for district in [[Vector2.ZERO,4],[Vector2(480,0),2],[Vector2(-480,0),2]]:
+		var origin:Vector2=district[0]
+		var rings:int=district[1]
+		var extent:=float(rings)*GRID+ROAD_HALF
+		for i in range(-rings,rings+1):
+			var q:=i*GRID
+			road_clearance.register(PackedVector2Array([origin+Vector2(q,-extent),origin+Vector2(q,extent)]),ROAD_HALF,"city")
+			road_clearance.register(PackedVector2Array([origin+Vector2(-extent,q),origin+Vector2(extent,q)]),ROAD_HALF,"city")
+	for span in [Vector2(-384,-192),Vector2(192,384)]:
+		road_clearance.register(PackedVector2Array([Vector2(span.x,0),Vector2(span.y,0)]),ROAD_HALF,"connector")
+	road_clearance.register(PackedVector2Array([Vector2(-197,204),Vector2(197,204)]),4.5,"quay road")
+	for x in [-192,0,192]:
+		road_clearance.register(PackedVector2Array([Vector2(x,192),Vector2(x,204)]),4.5,"quay access")
+	atlas=CoastalExpansion.new()
+	atlas.prepare(self)
+	road_clearance.register(PackedVector2Array([Vector2(950,-170),Vector2(950,100)]),14.5,"runway")
+	road_clearance.register(PackedVector2Array([Vector2(950,-127),Vector2(1030,-127)]),8.0,"taxiway")
+	road_clearance.register(PackedVector2Array([Vector2(-935,-195),Vector2(-935,-29)]),5.4,"drift access")
+	for town in RegionalTowns.TOWNS:
+		var c:Vector2=town.center
+		var xs:Array=town.xs
+		var zs:Array=town.zs
+		for x in xs:
+			road_clearance.register(PackedVector2Array([c+Vector2(x,zs[0]-RegionalTowns.HALF),c+Vector2(x,zs[-1]+RegionalTowns.HALF)]),RegionalTowns.HALF,str(town.name))
+		for z in zs:
+			road_clearance.register(PackedVector2Array([c+Vector2(xs[0]-RegionalTowns.HALF,z),c+Vector2(xs[-1]+RegionalTowns.HALF,z)]),RegionalTowns.HALF,str(town.name))
+
 func build(stream:=false, progress:=Callable()) -> void:
 	rng.seed = 783
+	_plan_roads()
 	asphalt = Pbr.material("asphalt", Color("92989f"))
 	if stream:
 		await get_tree().process_frame
@@ -120,7 +151,6 @@ func build(stream:=false, progress:=Callable()) -> void:
 	_connector(192.0, 384.0)
 	_harbor()
 	_parking()
-	atlas=CoastalExpansion.new()
 	if stream:
 		progress.call("Küstenstraßen")
 		await atlas.build(self,true)
@@ -149,19 +179,41 @@ func height_at(x: float, z: float) -> float:
 	natural=lerpf(11.0,natural,smoothstep(0.0,90.0,drift))
 	return RegionalTowns.grade(x,z,natural)
 
+const HEIGHT_MIN_X:=-144
+const HEIGHT_MIN_Z:=-144
+const HEIGHT_NX:=289
+const HEIGHT_NZ:=241
+var grid_heights:=PackedFloat64Array()
+
+func _prepare_height_grid(stream:bool)->void:
+	grid_heights.resize(HEIGHT_NX*HEIGHT_NZ)
+	for x in range(HEIGHT_NX):
+		for z in range(HEIGHT_NZ):
+			grid_heights[x*HEIGHT_NZ+z]=height_at(float(x+HEIGHT_MIN_X)*10.0,float(z+HEIGHT_MIN_Z)*10.0)
+		if stream and x%12==11:
+			await get_tree().process_frame
+
+func _grid_height(x:int,z:int)->float:
+	var ix:=x-HEIGHT_MIN_X
+	var iz:=z-HEIGHT_MIN_Z
+	if not grid_heights.is_empty() and ix>=0 and ix<HEIGHT_NX and iz>=0 and iz<HEIGHT_NZ:
+		return grid_heights[ix*HEIGHT_NZ+iz]
+	return height_at(float(x)*10.0,float(z)*10.0)
+
 # Existing terrain triangles use diagonal a-c on a 10m grid.
 func terrain_surface(x:float,z:float)->float:
-	var bx:=floorf(x/10.0)*10.0
-	var bz:=floorf(z/10.0)*10.0
-	var u:float=(x-bx)/10.0
-	var v:float=(z-bz)/10.0
-	var a:=height_at(bx,bz)
-	var c:=height_at(bx+10.0,bz+10.0)
+	var ix:=floori(x/10.0)
+	var iz:=floori(z/10.0)
+	var u:float=(x-ix*10.0)/10.0
+	var v:float=(z-iz*10.0)/10.0
+	var a:=_grid_height(ix,iz)
+	var c:=_grid_height(ix+1,iz+1)
 	if u>=v:
-		return a*(1-u)+height_at(bx+10.0,bz)*(u-v)+c*v
-	return a*(1-v)+height_at(bx,bz+10.0)*(v-u)+c*u
+		return a*(1-u)+_grid_height(ix+1,iz)*(u-v)+c*v
+	return a*(1-v)+_grid_height(ix,iz+1)*(v-u)+c*u
 
 func _terrain(stream:=false) -> void:
+	await _prepare_height_grid(stream)
 	# The heightfield has continuous UVs and tangents; box props retain triplanar mapping.
 	var ground_material:=grass.duplicate() as StandardMaterial3D
 	ground_material.uv1_triplanar=false
@@ -178,10 +230,12 @@ func _terrain(stream:=false) -> void:
 					var x := float(cx) * cell + float(ix) * cell / steps
 					var z := float(cz) * cell + float(iz) * cell / steps
 					var d := cell / steps
-					var a := Vector3(x, height_at(x,z), z)
-					var b := Vector3(x+d, height_at(x+d,z), z)
-					var c := Vector3(x+d, height_at(x+d,z+d), z+d)
-					var e := Vector3(x, height_at(x,z+d), z+d)
+					var gx:=floori(x/10.0)
+					var gz:=floori(z/10.0)
+					var a := Vector3(x, _grid_height(gx,gz), z)
+					var b := Vector3(x+d, _grid_height(gx+1,gz), z)
+					var c := Vector3(x+d, _grid_height(gx+1,gz+1), z+d)
+					var e := Vector3(x, _grid_height(gx,gz+1), z+d)
 					for v in [a,b,c,a,c,e]:
 						st.set_uv(Vector2(v.x,v.z) * 0.18)
 						st.add_vertex(v)
@@ -243,6 +297,7 @@ func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> vo
 const PROP_LAYER:=2
 var prop_cells:Dictionary={}
 var prop_shapes:Dictionary={}
+var ground_cells:Dictionary={}
 
 func _obstacle(p:Vector3,size:Vector3,yaw:=0.0,round_post:=false)->void:
 	var cell:=Vector2i(floori(p.x/32.0),floori(p.z/32.0))
@@ -271,6 +326,32 @@ func _obstacle(p:Vector3,size:Vector3,yaw:=0.0,round_post:=false)->void:
 
 func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	_box(p, size, material)
+	# Flat road and sidewalk boxes retain exact positions, dimensions and
+	# surface metadata. One compound static body per cell/class replaces
+	# dozens of individual scene nodes without affecting contact physics.
+	if size.y<=0.25 and minf(size.x,size.z)>=3.0:
+		var curb:=material==concrete
+		var cell:=Vector2i(floori(p.x/96.0),floori(p.z/96.0))
+		var key:=[cell,curb]
+		if not ground_cells.has(key):
+			var tile:=StaticBody3D.new()
+			tile.position=Vector3(cell.x*96.0,0,cell.y*96.0)
+			tile.collision_mask=0
+			if curb:
+				tile.set_meta("tire_grip",0.88)
+				tile.set_meta("rolling_resistance",0.20)
+			add_child(tile)
+			ground_cells[key]=tile
+		var tile:StaticBody3D=ground_cells[key]
+		var shape_key:=[size,false]
+		if not prop_shapes.has(shape_key):
+			var box:=BoxShape3D.new()
+			box.size=size
+			prop_shapes[shape_key]=box
+		var id:=tile.create_shape_owner(tile)
+		tile.shape_owner_set_transform(id,Transform3D(Basis.IDENTITY,p-tile.position))
+		tile.shape_owner_add_shape(id,prop_shapes[shape_key])
+		return
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var collision := BoxShape3D.new()
@@ -600,6 +681,7 @@ const DETAIL_RADIUS:=145.0
 var street_stream:Array[Dictionary]=[]
 var stream_pending:=-1
 var stream_clock:=0.0
+var street_stream_anchor:=Vector3.INF
 var stream_failures:Dictionary={}
 
 func _proxy_box(parent:Node3D,p:Vector3,size:Vector3,mat:Material)->void:
@@ -708,10 +790,30 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	add_child(body)
 	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body,"proxy_size":block.size})
 
+func _evict_street(record:Dictionary)->void:
+	if not is_instance_valid(record.model):
+		return
+	record.model.queue_free()
+	record.model=null
+	record.proxy.show()
+	var restored:=BoxShape3D.new()
+	restored.size=record.proxy_size
+	record.shape.set_deferred("shape",restored)
+	record.body.set_deferred("position",record.center+Vector3.UP*(restored.size.y*0.5+0.18))
+
 func stream_tick(anchor:Vector3,dt:float)->void:
 	if not safe_mode or street_stream.is_empty():
 		return
 	stream_clock+=dt
+	# A fast-travel jump must release distant high-detail models at once,
+	# even if an earlier threaded load is not ready yet. Normal movement
+	# retains the existing hysteresis and 0.4-second update cadence.
+	if not street_stream_anchor.is_finite() or street_stream_anchor.distance_squared_to(anchor)>64.0*64.0:
+		street_stream_anchor=anchor
+		for record in street_stream:
+			if is_instance_valid(record.model) and anchor.distance_squared_to(record.center)>(DETAIL_RADIUS+32.0)*(DETAIL_RADIUS+32.0):
+				_evict_street(record)
+		stream_clock=maxf(stream_clock,0.40)
 	if stream_pending>=0:
 		var record:Dictionary=street_stream[stream_pending]
 		var status:=ResourceLoader.load_threaded_get_status(record.path)
@@ -739,6 +841,7 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 	if stream_clock<0.40:
 		return
 	stream_clock=0.0
+	street_stream_anchor=anchor
 	var ranked:Array[Dictionary]=[]
 	for i in range(street_stream.size()):
 		var record:Dictionary=street_stream[i]
@@ -753,14 +856,7 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 		var record:Dictionary=street_stream[i]
 		var distance_sq:=anchor.distance_squared_to(record.center)
 		if is_instance_valid(record.model) and not wanted.has(i) and distance_sq>55.0*55.0 and (distance_sq>pow(DETAIL_RADIUS+32.0,2) or ranked.size()>=DETAIL_LIMIT):
-			record.model.queue_free()
-			record.model=null
-			record.proxy.show()
-			# Restore the proxy collider when the detailed model is evicted.
-			var restored:=BoxShape3D.new()
-			restored.size=record.proxy_size
-			record.shape.set_deferred("shape",restored)
-			record.body.set_deferred("position",record.center+Vector3.UP*(restored.size.y*0.5+0.18))
+			_evict_street(record)
 	for candidate in ranked:
 		var i:int=candidate.i
 		if not wanted.has(i):
@@ -975,11 +1071,12 @@ func lights(anchor:Vector3,night:bool)->void:
 		light_pool[i].position=near[i]
 		light_pool[i].visible=true
 
-func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
+func _sign(p:Vector3,yaw:float,word:String,font_height:float,color:=Color.WHITE)->void:
 	var label:=Label3D.new()
 	label.position=p
 	label.rotation.y=yaw
 	label.text=word
+	label.modulate=color
 	label.pixel_size=font_height/60.0
 	label.font_size=60
 	label.outline_size=0
@@ -1051,6 +1148,8 @@ func _furniture(c:Vector3)->void:
 		_sign(post+Vector3(0,2.85,-side*0.05),PI if side>0 else 0.0,street,0.277)
 
 func _lamp(p: Vector3) -> void:
+	if not road_clearance.clear(Vector2(p.x,p.z),Vector2(0.20,0.20)):
+		return
 	lamp_points.append(p+Vector3(0,5.04,1.0))
 	_obstacle(p+Vector3.UP*2.7,Vector3(0.15,5.4,0.15))
 	_box(p+Vector3.UP*2.7,Vector3(0.13,5.4,0.13),metal)
@@ -1145,6 +1244,8 @@ func _tree(p:Vector3)->void:
 	var rot:=rng.randf_range(0,PI)
 	var tile:=Vector2i(floori(p.x/48),floori(p.z/48))
 	var kind:=rng.randi_range(0,3)
+	if not road_clearance.clear(Vector2(p.x,p.z),Vector2(0.62,0.62)):
+		return
 	var foot:=p+Vector3.UP*0.16
 	_obstacle(foot+Vector3.UP*1.6,Vector3(0.42,3.2,0.42),0.0,true)
 	if _queue_authored_tree(kind,tile,foot,height,rot):
@@ -1251,16 +1352,27 @@ func _bounds(node: Node3D) -> AABB:
 	return combined
 
 func _harbor() -> void:
-	# Quay road, warehouse halls, loading aprons, containers and cranes.
-	_solid(Vector3(0,0.1,208),Vector3(410,0.2,32),concrete)
+	# Continuous waterfront service road. Lower the apron to street level
+	# (the old 15 cm lip crossed the entire southern city road). Storage
+	# halls face the service lane without occupying its carriageway.
+	_solid(Vector3(0,-0.376,208),Vector3(410,0.848,32),concrete)
 	_solid(Vector3(0,-0.6,225),Vector3(410,1.7,1.3),concrete)
+	_solid(Vector3(0,0.052,204),Vector3(405,0.016,9),asphalt)
+	map_lines.append(PackedVector2Array([Vector2(-197,204),Vector2(197,204)]))
+	for x in [-192,0,192]:
+		_solid(Vector3(x,0.052,198),Vector3(9,0.016,12),asphalt)
+		map_lines.append(PackedVector2Array([Vector2(x,192),Vector2(x,204)]))
+	for x in range(-189,190,12):
+		if abs(x)>9 and abs(x)<182:
+			_box(Vector3(x,0.067,204),Vector3(5.5,0.014,0.13),paint)
 	for side in [-1,1]:
 		for i in range(3):
-			var p := Vector3(float(side)*(66+float(i)*44),0,207)
-			_solid(p+Vector3.UP*3.25,Vector3(30,6.0,16),metal)
-			_box(p+Vector3(0,6.45,0),Vector3(30.8,0.42,17),roof)
+			var p := Vector3(float(side)*(66+float(i)*44),0,217)
+			_solid(p+Vector3.UP*3.05,Vector3(30,6.0,12),metal)
+			_box(p+Vector3(0,6.25,0),Vector3(30.8,0.42,13),roof)
 			for j in [-1,0,1]:
-				_box(p+Vector3(float(j)*8,2.5,-8.12),Vector3(5,4.6,0.16),dark)
+				_box(p+Vector3(float(j)*8,2.5,-6.12),Vector3(5,4.6,0.16),dark)
+			_sign(p+Vector3(0,5.25,-6.28),PI,"HALLE %02d"%[(i+1)+(0 if side<0 else 3)],0.43)
 		for i in range(8):
 			var p := Vector3(float(side)*(18.0+float(i)*5.0),1.34,222)
 			_container(p, _mat(["a54c37","3a707d","b8a47a","425665"][i%4],0.7,0.25))

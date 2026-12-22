@@ -514,7 +514,7 @@ func _atlas_point(p:Vector2)->Vector2:
 
 func _draw_atlas()->void:
 	var full:=Rect2(Vector2.ZERO,root.size)
-	root.draw_rect(full,Color("0c1923f8"))
+	root.draw_rect(full,Color("0c1923"))
 	_text(Vector2(30,48),"OPEN WORLD  /  KARTE" if imported_map else "NORDHAFEN  /  KARTE",27,Color("73d6c6"))
 	_text(Vector2(350,46),("%d m  ·  %s"%[roundi(nav.remaining),nav.instruction]) if waypoint is Vector2 else "Straße antippen für ein eigenes Ziel",16,Color("ffce85"))
 	var rect:=_atlas_rect()
@@ -632,7 +632,7 @@ func _event_card(index:int)->Rect2:
 	return Rect2(32+(index%2)*(w+18),92+floori(index/2.0)*(h+6),w,h)
 
 func _draw_events()->void:
-	root.draw_rect(Rect2(Vector2.ZERO,root.size),Color("0a1620fa"))
+	root.draw_rect(Rect2(Vector2.ZERO,root.size),Color("0a1620"))
 	_text(Vector2(32,43),"FAHRFESTIVAL",29,Color("e9f4f4"))
 	_text(Vector2(32,70),"%d Cr     •     %d Events abgeschlossen     •     %d persönliche Bestzeiten"%[activity.credits,activity.completed,activity.records.size()],16,Color("83cdbf"))
 	var close:=Rect2(root.size.x-150,24,118,48)

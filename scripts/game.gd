@@ -38,6 +38,10 @@ var camera_reset:=true
 var tune := {}
 var traffic: Array[Node3D] = []
 var regional_traffic_clock:=0.0
+# Offscreen agents use bounded accumulated time steps; visible traffic and
+# its collision response stay at the original 60-Hz physics cadence.
+var traffic_steps_near:=0
+var traffic_steps_far:=0
 var park_hold := 0.0
 var park_index := 0
 var garage_open := false
@@ -396,6 +400,12 @@ func _process(dt: float) -> void:
 				" primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 			sample_frames=0
 			sample_start_ms=now
+	# The map and festival list cover the entire screen. Do not spend GPU
+	# time rendering the invisible 3D world behind these opaque overlays.
+	var hide_scene:bool=not showroom_active and not relocating and not hud.menu_open and not hud.workshop_open and not hud.photo_open and (hud.map_open or hud.events_open)
+	if get_viewport().disable_3d!=hide_scene:
+		get_viewport().disable_3d=hide_scene
+		hud.root.queue_redraw()
 	if showroom_active:
 		_camera(dt)
 		return
@@ -641,6 +651,7 @@ func _regional_traffic_tick(dt:float)->void:
 			node.remove_meta("regional_index")
 			node.set_meta("atlas_route",previous)
 			node.set_meta("t",float(slot)*105.0)
+		node.set_meta("far_dt",0.0)
 		_position_traffic(node,float(node.get_meta("t")))
 		node.reset_physics_interpolation()
 
@@ -648,6 +659,20 @@ func _traffic(dt: float) -> void:
 	_regional_traffic_tick(dt)
 	world.tick_signals(dt)
 	for node in traffic:
+		var step_dt:=dt
+		if safe_mode and is_instance_valid(car):
+			var distance_sq:=node.position.distance_squared_to(car.position)
+			var accumulated:=float(node.get_meta("far_dt",0.0))+dt
+			# Keep 90 m of safety margin outside the 155 m traffic LOD.
+			if distance_sq>245.0*245.0 and accumulated<0.124:
+				node.set_meta("far_dt",accumulated)
+				continue
+			step_dt=accumulated
+			node.set_meta("far_dt",0.0)
+			if distance_sq>245.0*245.0:
+				traffic_steps_far+=1
+			else:
+				traffic_steps_near+=1
 		var previous:=float(node.get_meta("t"))
 		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
 		var cruise:=float(node.get_meta("cruise_speed",11.0))
@@ -691,9 +716,9 @@ func _traffic(dt: float) -> void:
 					emergency=true
 		var braking:=target_speed<current_speed-0.18 or (target_speed<0.25 and current_speed<1.0)
 		var rate:=7.4 if emergency else (4.8 if target_speed<current_speed else 2.2)
-		current_speed=move_toward(current_speed,target_speed,dt*rate)
+		current_speed=move_toward(current_speed,target_speed,step_dt*rate)
 		node.set_meta("signal_speed",current_speed)
-		var t:=previous+dt*current_speed
+		var t:=previous+step_dt*current_speed
 		node.set_meta("t",t)
 		var old_yaw:=node.rotation.y
 		_position_traffic(node,t)
@@ -702,7 +727,7 @@ func _traffic(dt: float) -> void:
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
 			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
 		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
-		StreetTraffic.update_visual(node.get_meta("visual"),dt,current_speed,turn,braking,world.night_active,nearby)
+		StreetTraffic.update_visual(node.get_meta("visual"),step_dt,current_speed,turn,braking,world.night_active,nearby)
 
 func _position_traffic(node:Node3D,distance:float)->void:
 	if node.has_meta("city_route"):

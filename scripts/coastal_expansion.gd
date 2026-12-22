@@ -2,6 +2,7 @@ class_name CoastalExpansion
 extends RefCounted
 
 const RegionalTowns = preload("res://scripts/regional_towns.gd")
+const RoadMeshChunks = preload("res://scripts/road_mesh_chunks.gd")
 
 # Original, contiguous road network outside the old three towns.
 # Points are horizontal metres. All road vertices follow the *same*
@@ -29,9 +30,16 @@ const LANDMARKS := [
 var world
 var route_lines:Array[PackedVector2Array]=[]
 var total_length:=0.0
+var render_batches:Array[Dictionary]=[]
+var render_tiles:Array[Dictionary]=[]
+var render_groups:Dictionary={}
+var render_source_triangles:=0
+var render_partition_triangles:=0
 
-func build(owner:Node3D,stream:=false)->void:
+func prepare(owner:Node3D)->void:
 	world=owner
+	if not route_lines.is_empty():
+		return
 	for route in ROUTES+RegionalTowns.CONNECTORS:
 		var points:Array=route.points
 		var curve:=Curve3D.new()
@@ -48,9 +56,16 @@ func build(owner:Node3D,stream:=false)->void:
 			line.append(Vector2(p.x,p.z))
 		route_lines.append(line)
 		total_length+=curve.get_baked_length()
-		_road(line,float(route.width))
+		world.road_clearance.register(line,float(route.width),str(route.name))
+
+func build(owner:Node3D,stream:=false)->void:
+	prepare(owner)
+	var specs:Array=ROUTES+RegionalTowns.CONNECTORS
+	for i in range(route_lines.size()):
+		_road(route_lines[i],float(specs[i].width))
 		if stream:
 			await world.get_tree().process_frame
+	await _flush_road_meshes(stream)
 	# Flat industrial pads: zoned terrain blends gradually into natural hills.
 	_airfield()
 	if stream:
@@ -84,27 +99,53 @@ func _ribbon_face(st:SurfaceTool,a:Vector2,b:Vector2,c:Vector2,d:Vector2,lift:fl
 	for p in order:
 		_vertex(st,p,lift)
 
-func _mesh(st:SurfaceTool,mat:Material,label:String,collide:bool)->void:
+func _mesh(st:SurfaceTool,mat:Material,_label:String,collide:bool)->void:
 	st.generate_normals()
 	st.generate_tangents()
 	st.index()
-	var mesh:=st.commit()
-	if not mesh:
+	var arrays:=st.commit_to_arrays()
+	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX].is_empty():
 		return
-	var mi:=MeshInstance3D.new()
-	mi.name=label
-	mi.mesh=mesh
-	mi.material_override=mat
-	if label in ["Atlas asphalt road","Road markings","Gravel shoulder"]:
-		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(mi)
+	var chunks:=RoadMeshChunks.partition(arrays)
+	render_source_triangles+=int(chunks.source_triangles)
+	render_partition_triangles+=int(chunks.triangles)
+	var bounds:=AABB()
+	var first:=true
+	for chunk in chunks.chunks:
+		var key:=[chunk.tile,mat]
+		if not render_groups.has(key):
+			render_groups[key]=[]
+		render_groups[key].append(chunk.arrays)
+		bounds=chunk.bounds if first else bounds.merge(chunk.bounds)
+		first=false
+	render_batches.append({"bounds":bounds,"triangles":chunks.source_triangles})
 	if collide:
+		# Same full collision surface as before, independent of render
+		# partition. Wheel raycasts see no seams or changed normal data.
 		var body:=StaticBody3D.new()
 		body.name="AtlasRoadCollision"
 		var shape:=CollisionShape3D.new()
-		shape.shape=mesh.create_trimesh_shape()
+		var concave:=ConcavePolygonShape3D.new()
+		concave.set_faces(RoadMeshChunks.collision_faces(arrays))
+		shape.shape=concave
 		body.add_child(shape)
 		world.add_child(body)
+
+func _flush_road_meshes(stream:bool)->void:
+	var count:=0
+	for key in render_groups:
+		var mesh:=RoadMeshChunks.mesh_for(render_groups[key])
+		var mi:=MeshInstance3D.new()
+		mi.name="Road tile"
+		mi.mesh=mesh
+		mi.material_override=key[1]
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(mi)
+		render_tiles.append({"bounds":mesh.get_aabb(),"triangles":mesh.surface_get_array_index_len(0)/3})
+		count+=1
+		if stream and count%12==0:
+			await world.get_tree().process_frame
+	render_groups.clear()
 
 func _road(line:PackedVector2Array,half:float)->void:
 	var asphalt:=SurfaceTool.new()
@@ -146,6 +187,9 @@ func _road(line:PackedVector2Array,half:float)->void:
 			last_guard=acc
 			for s in [-1,1]:
 				var p:Vector2=a+n0*float(s)*(half+0.78)
+				var yaw:=atan2(t0.x,t0.y)
+				if not world.road_clearance.clear(p,Vector2(0.16,6.1),yaw):
+					continue
 				var q:=_v(p,0.0)
 				world._box(q+Vector3.UP*0.48,Vector3(0.10,0.96,0.12),world.metal)
 				world._box(q+Vector3.UP*0.73,Vector3(0.16,0.23,6.1),world.metal,atan2(t0.x,t0.y))
@@ -171,7 +215,7 @@ func _mark(p:Vector2,size:Vector2)->void:
 func _airfield()->void:
 	var p:=Vector2(950,-35)
 	_flat_box(p,Vector2(29,270),world.asphalt)
-	_flat_box(Vector2(1011,-127),Vector2(68,79),world.concrete)
+	_flat_box(Vector2(1014,-127),Vector2(76,99),world.concrete)
 	_flat_box(Vector2(986,-127),Vector2(82,16),world.asphalt)
 	for s in [-1,1]:
 		_mark(p+Vector2(s*13.4,0),Vector2(0.22,266))
@@ -180,8 +224,8 @@ func _airfield()->void:
 			_mark(p+Vector2(s*2.7+float(k-2)*1.5,83),Vector2(0.75,8))
 	for z in range(-130,70,19):
 		_mark(Vector2(950,z),Vector2(0.38,8.5))
-	for z in [-150,-106]:
-		var h:=Vector2(1045,z)
+	for z in [-156,-98]:
+		var h:=Vector2(1048,z)
 		world._solid(_v(h,3.8),Vector3(35,7.6,34),world.metal)
 		world._box(_v(h+Vector2(-17.65,0),3.1),Vector3(0.15,5.9,22),world.dark)
 		world._box(_v(h,7.8),Vector3(36,0.4,35),world.roof)
@@ -189,7 +233,7 @@ func _airfield()->void:
 	world._box(_v(Vector2(1017,-65),12.8),Vector3(11,2.1,11),world.glass)
 	world._sign(_v(Vector2(1017,-59),4.4),0,"NORDHAFEN AIRFIELD",0.48)
 	world.map_lines.append(PackedVector2Array([Vector2(950,-170),Vector2(950,100)]))
-	world.map_lines.append(PackedVector2Array([Vector2(950,-127),Vector2(1044,-127)]))
+	world.map_lines.append(PackedVector2Array([Vector2(950,-127),Vector2(1030,-127)]))
 
 func _driftpark()->void:
 	_flat_box(Vector2(-935,-112),Vector2(100,166),world.asphalt)
@@ -292,6 +336,12 @@ func _festival_venues()->void:
 
 func _rest_stop(p:Vector2,caption:String)->void:
 	var q:=p+Vector2(0,14)
+	for offset in [14.0,20.0,26.0,32.0]:
+		q=p+Vector2(0,offset)
+		if world.road_clearance.clear(q,Vector2(18,9)):
+			break
+	if not world.road_clearance.clear(q,Vector2(18,9)):
+		return
 	world._box(_v(q,0.10),Vector3(18,0.20,8),world.concrete)
 	world._box(_v(q,0.55),Vector3(13,1.1,0.26),world.metal)
 	world._obstacle(_v(q,0.55),Vector3(13,1.1,0.26))
@@ -369,24 +419,35 @@ func _landscape()->void:
 	rock.height=1.6
 	rock.radial_segments=9
 	rock.rings=5
-	var transforms:Array[Transform3D]=[]
+	var rock_tiles:Dictionary={}
 	for center_point in [Vector2(-614,-623),Vector2(105,-520),Vector2(550,-605),Vector2(681,378)]:
 		for i in range(15):
 			var p:Vector2=center_point+Vector2(world.rng.randf_range(-36,36),world.rng.randf_range(-40,40))
 			if _near_road(p,10.0):
 				continue
 			var dims:=Vector3(world.rng.randf_range(0.8,2.7),world.rng.randf_range(0.7,1.9),world.rng.randf_range(1.0,3.8))
-			transforms.append(Transform3D(Basis(Vector3.UP,world.rng.randf_range(0,TAU)).scaled_local(dims),_v(p,0.20)))
-	var mm:=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=rock
-	mm.instance_count=transforms.size()
-	for i in range(transforms.size()):
-		mm.set_instance_transform(i,transforms[i])
-	var group:=MultiMeshInstance3D.new()
-	group.multimesh=mm
-	group.material_override=Pbr.material("rock",Color("747973"))
-	world.add_child(group)
+			var yaw:float=world.rng.randf_range(0,TAU)
+			if not world.road_clearance.clear(p,Vector2(dims.x,dims.z)*1.6,yaw):
+				continue
+			var tile:=Vector2i(floori(p.x/64.0),floori(p.y/64.0))
+			if not rock_tiles.has(tile):
+				rock_tiles[tile]=[]
+			rock_tiles[tile].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(dims),_v(p,0.20)))
+			# low boulders are physical away from every traversable road
+			var height:=dims.y*1.6
+			world._obstacle(_v(p,maxf(0.20,height*0.16)),Vector3(dims.x*1.30,height*0.65,dims.z*1.30),yaw)
+	for tile in rock_tiles:
+		var transforms:Array=rock_tiles[tile]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=rock
+		mm.instance_count=transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform(i,transforms[i])
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=mm
+		group.material_override=Pbr.material("rock",Color("747973"))
+		world.add_child(group)
 
 func _near_road(p:Vector2,radius:float)->bool:
 	for line in route_lines:
