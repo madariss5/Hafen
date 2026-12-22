@@ -368,6 +368,26 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	windows.material_override=glass
 	windows.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	proxy.add_child(windows)
+	# Architectural depth on the fallback facade, batched into one mesh.
+	var trim:=MultiMesh.new()
+	trim.transform_format=MultiMesh.TRANSFORM_3D
+	trim.mesh=shared_window_mesh
+	trim.instance_count=stories*2*(nx+nz)+4
+	for j in range(panes.instance_count):
+		var pane:=panes.get_instance_transform(j)
+		var front:=pane.basis.x.length()>0.1
+		var sill_size:=Vector3(pane.basis.x.length()+0.22,0.12,0.24) if front else Vector3(0.24,0.12,pane.basis.z.length()+0.22)
+		var outward:=Vector3(0,0,signf(pane.origin.z)*0.08) if front else Vector3(signf(pane.origin.x)*0.08,0,0)
+		trim.set_instance_transform(j,Transform3D(Basis.IDENTITY.scaled(sill_size),pane.origin+outward-Vector3.UP*0.88))
+	var base:=panes.instance_count
+	for side in [-1,1]:
+		var j:=base+(0 if side<0 else 2)
+		trim.set_instance_transform(j,Transform3D(Basis.IDENTITY.scaled(Vector3(w+0.12,0.48,0.16)),Vector3(0,0.42,side*d*0.5)))
+		trim.set_instance_transform(j+1,Transform3D(Basis.IDENTITY.scaled(Vector3(0.16,0.48,d+0.12)),Vector3(side*w*0.5,0.42,0)))
+	var details:=MultiMeshInstance3D.new()
+	details.multimesh=trim
+	details.material_override=concrete
+	proxy.add_child(details)
 	var body:=StaticBody3D.new()
 	var shape:=CollisionShape3D.new()
 	var block:=BoxShape3D.new()
