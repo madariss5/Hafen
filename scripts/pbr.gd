@@ -2,6 +2,7 @@ class_name Pbr
 extends RefCounted
 
 static var _cache := {}
+static var _texture_cache:Dictionary = {}
 
 static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = true) -> StandardMaterial3D:
 	var key := kind + tint.to_html() + str(triplanar)
@@ -37,9 +38,15 @@ static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = 
 	return mat
 
 static func _tex(kind: String, channel: String) -> Texture2D:
+	var key:=kind+":"+channel
+	if _texture_cache.has(key):
+		return _texture_cache[key] as Texture2D
 	var res := "4k" if kind in ["asphalt", "concrete", "brick"] else "2k"
 	for ext in ["jpg", "png"]:
 		var path := "res://assets/textures/%s_%s_%s.%s" % [kind, channel, res, ext]
 		if ResourceLoader.exists(path):
-			return load(path)
+			var texture:=load(path) as Texture2D
+			_texture_cache[key]=texture
+			return texture
+	_texture_cache[key]=null
 	return null
