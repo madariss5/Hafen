@@ -8,14 +8,18 @@ const MAX_ACTIVE:=32
 const LOAD_RADIUS:=550.0
 const UNLOAD_RADIUS:=850.0
 const PERIOD:=0.12
+const CELL:=512.0
 
 var tiles:Array[Dictionary]=[]
+var buckets:Dictionary={}
+var by_id:Dictionary={}
 var active:Dictionary={}
 var pending:Dictionary={}
 var failed:Dictionary={}
 var anchor:=Vector2.ZERO
 var countdown:=0.0
 var enabled:=false
+var staging:Dictionary={}
 
 func configure(pack:Dictionary)->bool:
 	if enabled or not active.is_empty() or not pending.is_empty():
@@ -48,6 +52,26 @@ func configure(pack:Dictionary)->bool:
 	if checked.is_empty():
 		return false
 	tiles=checked
+	buckets.clear()
+	by_id.clear()
+	for t in tiles:
+		by_id[t.id]=t
+		var r:Rect2=t.rect
+		var lo:=Vector2i(((r.position-Vector2.ONE*0.02)/CELL).floor())
+		var hi:=Vector2i(((r.end+Vector2.ONE*0.02)/CELL).floor())
+		# Bounds are checked by the offline assembler; also reject an
+		# unreasonably huge scene instead of constructing a huge index.
+		if hi.x-lo.x>4 or hi.y-lo.y>4:
+			tiles.clear()
+			buckets.clear()
+			by_id.clear()
+			return false
+		for x in range(lo.x,hi.x+1):
+			for y in range(lo.y,hi.y+1):
+				var cell:=Vector2i(x,y)
+				if not buckets.has(cell):
+					buckets[cell]=[]
+				buckets[cell].append(t)
 	failed.clear()
 	return true
 
@@ -57,15 +81,23 @@ func distance_to_tile(at:Vector2,t:Dictionary)->float:
 
 func _near(at:Vector2,radius:float)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
-	for t in tiles:
-		var distance:=distance_to_tile(at,t)
-		if distance<=radius:
-			result.append({"tile":t,"distance":distance})
+	var seen:Dictionary={}
+	var lo:=Vector2i(((at-Vector2.ONE*radius)/CELL).floor())
+	var hi:=Vector2i(((at+Vector2.ONE*radius)/CELL).floor())
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			for t in buckets.get(Vector2i(x,y),[]):
+				if seen.has(t.id):
+					continue
+				seen[t.id]=true
+				var distance:=distance_to_tile(at,t)
+				if distance<=radius:
+					result.append({"tile":t,"distance":distance})
 	result.sort_custom(func(a,b):return a.distance<b.distance)
 	return result
 
 func contains(at:Vector2)->bool:
-	for t in tiles:
+	for t in buckets.get(Vector2i((at/CELL).floor()),[]):
 		if distance_to_tile(at,t)<=0.01:
 			return true
 	return false
@@ -144,7 +176,8 @@ func tick(at:Vector2,dt:float)->void:
 		pending.erase(id)
 		if status==ResourceLoader.THREAD_LOAD_LOADED:
 			var scene:=ResourceLoader.load_threaded_get(tile.path) as PackedScene
-			if distance_to_tile(anchor,tile)<=UNLOAD_RADIUS and active.size()<MAX_ACTIVE:
+			var allowed:bool=staging.has(id) if not staging.is_empty() else distance_to_tile(anchor,tile)<=UNLOAD_RADIUS
+			if allowed and active.size()<MAX_ACTIVE:
 				if not _install(tile,scene):
 					failed[id]=true
 		else:
@@ -155,10 +188,11 @@ func tick(at:Vector2,dt:float)->void:
 		return
 	countdown=PERIOD
 	var candidates:=_near(anchor,LOAD_RADIUS)
-	for t in tiles:
-		if active.has(t.id) and distance_to_tile(anchor,t)>UNLOAD_RADIUS:
-			active[t.id].queue_free()
-			active.erase(t.id)
+	for id in active.keys():
+		var t:Dictionary=by_id[id]
+		if distance_to_tile(anchor,t)>UNLOAD_RADIUS:
+			active[id].queue_free()
+			active.erase(id)
 	for entry in candidates:
 		if pending.size()>=MAX_PENDING or active.size()+pending.size()>=MAX_ACTIVE:
 			break
@@ -173,9 +207,54 @@ func tick(at:Vector2,dt:float)->void:
 
 func ready_at(at:Vector2)->bool:
 	var found:=false
-	for t in tiles:
+	for t in buckets.get(Vector2i((at/CELL).floor()),[]):
 		if distance_to_tile(at,t)<=0.01:
 			found=true
 			if not active.has(t.id):
 				return false
 	return found
+
+## Spawn or travel without blocking the rendering thread on all nearby models.
+## Caller must hold the player until two physics frames after completion.
+func warm_start_async(at:Vector2,timeout_ms:=60000)->bool:
+	if not contains(at):
+		return false
+	var wanted:=_near(at,LOAD_RADIUS)
+	if wanted.size()>MAX_ACTIVE:
+		push_warning("World pack has too many overlapping tiles at spawn")
+		return false
+	var ids:Dictionary={}
+	for entry in wanted:
+		ids[entry.tile.id]=true
+	for id in active.keys():
+		if not ids.has(id):
+			active[id].queue_free()
+			active.erase(id)
+	anchor=at
+	enabled=true
+	countdown=0.0
+	staging=ids
+	for id in ids:
+		failed.erase(id)
+	var deadline:=Time.get_ticks_msec()+timeout_ms
+	while Time.get_ticks_msec()<deadline:
+		var complete:=true
+		for id in ids:
+			if failed.has(id):
+				staging.clear()
+				return false
+			if not active.has(id):
+				complete=false
+		if complete:
+			staging.clear()
+			return ready_at(at)
+		tick(at,PERIOD)
+		await get_tree().process_frame
+	staging.clear()
+	return false
+
+func failed_at(at:Vector2)->bool:
+	for t in buckets.get(Vector2i((at/CELL).floor()),[]):
+		if distance_to_tile(at,t)<=0.01 and failed.has(t.id):
+			return true
+	return false
