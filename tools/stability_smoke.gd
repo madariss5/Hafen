@@ -19,7 +19,7 @@ func go()->void:
 		return
 	var initial_buses:=AudioServer.bus_count
 	for i in range(10):
-		game._select_car(1)
+		await game._select_car(1)
 		await process_frame
 		if not game.car.showcase or AudioServer.bus_count!=initial_buses:
 			fail("model switching or audio buses")
@@ -110,3 +110,4 @@ func go()->void:
 	AudioBank.loops.clear()
 	Pbr._cache.clear()
 	quit()
+
