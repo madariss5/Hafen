@@ -1339,7 +1339,7 @@ func _tick_audio(delta:float)->void:
 	_update_audio()
 
 func _update_audio() -> void:
-	if motor == null:
+	if not is_instance_valid(motor) or sample_rpms.size()<6 or layers.size()!=sample_rpms.size() or sound_mix.size()!=layers.size():
 		return
 	var spd := linear_velocity.length()
 	var target:=maxf(790.0,rpm)
@@ -1360,6 +1360,8 @@ func _update_audio() -> void:
 		elif i==upper:
 			weight=high_weight
 		sound_mix[i]=lerpf(sound_mix[i],weight*gain,0.19)
+		if not is_instance_valid(layers[i]) or sample_rpms[i]<=0.0:
+			continue
 		var pitch:=clampf(target/sample_rpms[i],0.66,1.56)
 		var volume:=linear_to_db(maxf(0.0001,sound_mix[i]))
 		if absf(layers[i].pitch_scale-pitch)>0.002:
