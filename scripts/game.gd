@@ -272,6 +272,8 @@ func _physics_process(dt: float) -> void:
 		_reset_car()
 
 func _process(dt: float) -> void:
+	if switching_car or not is_instance_valid(car):
+		return
 	if showroom_active:
 		_camera(dt)
 		return
@@ -610,6 +612,8 @@ func _leave_showroom()->void:
 	_reset_look()
 
 func _open_garage()->void:
+	if switching_car or not is_instance_valid(car):
+		return
 	if loading_world or garage_open:
 		return
 	_enter_showroom()
@@ -627,6 +631,8 @@ func _open_garage()->void:
 	_camera(0.0)
 
 func _close_garage(to_home:bool)->void:
+	if switching_car or not is_instance_valid(car):
+		return
 	if not to_home and not world_built:
 		_start(false)
 		return
