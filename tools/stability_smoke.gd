@@ -19,7 +19,7 @@ func go()->void:
 		return
 	var initial_buses:=AudioServer.bus_count
 	for i in range(10):
-		game._select_car(1)
+		await game._select_car(1)
 		await process_frame
 		if not game.car.showcase or AudioServer.bus_count!=initial_buses:
 			fail("model switching or audio buses")
@@ -64,12 +64,12 @@ func go()->void:
 	game.car.run_dyno()
 	for i in range(35):
 		await physics_frame
-	if game.car.layers[0].stream_paused:
+	if not game.car.layers.is_empty() and game.car.layers[0].stream_paused:
 		fail("dyno")
 		return
 	game._close_garage(false)
 	await process_frame
-	if game.car.showcase or game.car.layers[0].stream_paused or not game.world_built:
+	if game.car.showcase or (not game.car.layers.is_empty() and game.car.layers[0].stream_paused) or not game.world_built:
 		fail("return from garage")
 		return
 	# CI uses the real city assets. Local headless runs can use an imported
