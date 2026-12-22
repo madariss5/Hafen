@@ -281,7 +281,7 @@ func drive(dt: float) -> void:
 	_ground_shadow()
 	_capture_wheel_poses()
 	_update_lights()
-	_update_audio()
+	_tick_audio(dt)
 
 func _build_collision() -> void:
 	var shape := CollisionShape3D.new()
@@ -478,7 +478,7 @@ func _process(_dt:float)->void:
 			dyno_time+=_dt
 			load_level=0.25+0.68*sin(minf(dyno_time/3.5,1.0)*PI)
 			rpm=lerpf(rpm,950+5250*pow(maxf(0.0,sin(minf(dyno_time/3.5,1.0)*PI)),1.6),1-exp(-_dt*8.0))
-			_update_audio()
+			_tick_audio(_dt)
 			if dyno_time>4.1:
 				stop_dyno()
 		return
@@ -1293,6 +1293,17 @@ func _set_blink(mesh: MeshInstance3D, on: bool) -> void:
 	mesh.visible=on
 	var mat := mesh.material_override as StandardMaterial3D
 	mat.emission_energy_multiplier = 3.8 if on else 0.02
+
+var audio_tick_accumulator:=0.0
+
+func _tick_audio(delta:float)->void:
+	if motor==null:
+		return
+	audio_tick_accumulator+=delta
+	if audio_tick_accumulator<1.0/60.0:
+		return
+	audio_tick_accumulator=fmod(audio_tick_accumulator,1.0/60.0)
+	_update_audio()
 
 func _update_audio() -> void:
 	if motor == null:
