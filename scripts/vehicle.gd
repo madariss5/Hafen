@@ -1022,12 +1022,22 @@ func _sound_bank(kind:String)->String:
 func _set_sample_rpms(bank:String)->void:
 	sample_rpms=[950.0,1750.0,2700.0,3700.0,4850.0,6250.0] if bank.begins_with("rec_") else ([800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0])
 
+static var engine_wave_cache:Dictionary={}
+
 func _loop_wave(bank:String,i:int)->AudioStreamWAV:
 	var wave_path:="res://assets/audio/engines/%s_%d.wav"%[bank,i]
-	var wav:=load(wave_path) as AudioStreamWAV
+	if engine_wave_cache.has(wave_path):
+		return engine_wave_cache[wave_path] as AudioStreamWAV
+	var wav:AudioStreamWAV=null
+	if ResourceLoader.exists(wave_path,"AudioStreamWAV"):
+		wav=ResourceLoader.load(wave_path,"AudioStreamWAV") as AudioStreamWAV
+	if wav==null or wav.get_length()<=0.0 or wav.mix_rate<=0:
+		return AudioBank.stream(str(performance.get("sound",spec.sound)))
+	wav=wav.duplicate() as AudioStreamWAV
 	wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin=0
 	wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
+	engine_wave_cache[wave_path]=wav
 	return wav
 
 func _switch_engine_bank()->void:
@@ -1259,10 +1269,12 @@ func _update_audio() -> void:
 			shift_sound.play()
 		last_audio_gear=gear_index
 	var strain:=maxf(absf(linear_velocity.dot(global_basis.x))*0.32,absf(angular_velocity.y)*spd/13.0)
-	skid.volume_db=linear_to_db(maxf(0.0002,clampf(strain-0.61,0,1)*0.26))
-	skid.pitch_scale=0.88+minf(spd,40)*0.009
-	road_sound.pitch_scale=clampf(0.64+spd*0.019,0.7,1.6)
-	road_sound.volume_db=lerpf(-56,-22,clampf(spd/30,0,1))
+	if is_instance_valid(skid):
+		skid.volume_db=linear_to_db(maxf(0.0002,clampf(strain-0.61,0,1)*0.26))
+		skid.pitch_scale=0.88+minf(spd,40)*0.009
+	if is_instance_valid(road_sound):
+		road_sound.pitch_scale=clampf(0.64+spd*0.019,0.7,1.6)
+		road_sound.volume_db=lerpf(-56,-22,clampf(spd/30,0,1))
 
 func _aabb(node: Node) -> AABB:
 	var boxes: Array[AABB] = []
