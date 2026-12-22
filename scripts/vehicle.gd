@@ -63,6 +63,8 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	_load_model()
 	_build_collision()
 	_build_wheels()
+	if wheel_nodes.size()==4:
+		wheelbase=maxf(1.0,absf(wheel_nodes[0].position.z-wheel_nodes[2].position.z))
 	if spec.get("real",false):
 		_style_real_model()
 	_build_lights()
@@ -114,6 +116,7 @@ var engine_limit:=6900.0
 var axle_ratio:=3.5
 var clutch_rpm:=850.0
 var wheel_slip:=0.0
+var wheelbase:=2.7
 var rpm:=850.0
 var shift_time:=0.0
 var load_level:=0.0
@@ -165,8 +168,36 @@ func _ground_shadow()->void:
 func drive(dt: float) -> void:
 	var spd:=linear_velocity.length()
 	var speed:=absf(linear_velocity.dot(global_basis.z))
-	var aim:=(0.59+0.075*int(tune.steer_lock))/(1+speed*speed*0.009)*steer_in*(0.68+0.32*absf(steer_in))
-	steering=move_toward(steering,aim,dt*(2.45 if absf(aim)<absf(steering) else 1.65))
+	# Read the actual suspension contacts once per physics step. The default
+	# surface remains asphalt; grass/curbs supply lower grip and rolling drag.
+	var grounded:=0
+	var grip_sum:=0.0
+	var rolling_sum:=0.0
+	for i in range(wheel_nodes.size()):
+		var wheel:=wheel_nodes[i]
+		var grip:=1.0
+		var rolling:=0.13
+		if wheel.is_in_contact():
+			var surface:=wheel.get_contact_body()
+			if is_instance_valid(surface):
+				grip=clampf(float(surface.get_meta("tire_grip",1.0)),0.35,1.0)
+				rolling=clampf(float(surface.get_meta("rolling_resistance",0.13)),0.0,1.5)
+			grounded+=1
+			grip_sum+=grip
+			rolling_sum+=rolling
+		# Rear wheels lose lateral grip under a moving handbrake lock.
+		var lock_factor:=0.72 if handbrake and i>=2 and speed>3.0 else 1.0
+		var target_grip:=float(performance.friction)*grip*lock_factor
+		wheel.wheel_friction_slip=move_toward(wheel.wheel_friction_slip,target_grip,dt*9.0)
+	var surface_grip:=grip_sum/float(grounded) if grounded>0 else 1.0
+	var rolling_drag:=rolling_sum/float(grounded) if grounded>0 else 0.0
+	# Bicycle-model cornering envelope: a real car cannot hold parking-lot
+	# steering lock at motorway speed. Low-speed input range stays unchanged.
+	var low_lock:=0.59+0.075*int(tune.steer_lock)
+	var lateral_limit:=9.4*surface_grip*(1.0+0.07*int(tune.tires))
+	var speed_lock:=atan(wheelbase*lateral_limit/maxf(speed*speed,0.1))
+	var aim:=minf(low_lock,speed_lock)*steer_in*(0.68+0.32*absf(steer_in))
+	steering=move_toward(steering,aim,dt*(3.25 if absf(aim)<absf(steering) else 1.65))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
 	shift_time=maxf(0,shift_time-dt)
 	# Wheel radius, real per-model gear ratios, final drive and a slipping
@@ -194,7 +225,7 @@ func drive(dt: float) -> void:
 	rpm=lerpf(rpm,clampf(clutch_rpm,idle,engine_limit),1-exp(-dt*12.0))
 	# Low gears are traction limited; in higher gears extra engine power
 	# actually increases acceleration rather than being clipped before gearing.
-	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,float(performance.friction)-2.5))
+	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,float(performance.friction)-2.5))*surface_grip
 	var throttle_curve:float=[1.0,1.28,0.78][int(tune.throttle_map)]
 	var peak:=float(spec.get("torque_peak",3500.0))
 	if int(tune.swap)>0:
@@ -233,8 +264,17 @@ func drive(dt: float) -> void:
 	else:
 		for i in range(wheel_nodes.size()):
 			wheel_nodes[i].brake=brake*(1.12 if i<2 else 0.88)
-	if spd>0.15:
-		apply_central_force(-linear_velocity.normalized()*(mass*0.13+float(spec.get("drag",0.42))*spd*spd+mass*0.30*(1-load_level)))
+	# Aero drag remains even when airborne; tire and engine drag require
+	# surface contact. Fade rolling resistance at walking pace to avoid jitter.
+	var planar_velocity:=Vector3(linear_velocity.x,0,linear_velocity.z)
+	var planar_speed:=planar_velocity.length()
+	if planar_speed>0.15:
+		var drag_force:=float(spec.get("drag",0.42))*planar_speed*planar_speed
+		if grounded>0:
+			var gear_drag:=clampf(0.24*ratio/float(ratios[0]),0.06,0.24)
+			var rolling_force:=mass*(rolling_drag+(0.10+gear_drag)*(1.0-load_level))*float(grounded)/4.0
+			drag_force+=rolling_force*smoothstep(0.15,1.0,planar_speed)
+		apply_central_force(-planar_velocity/planar_speed*minf(drag_force,mass*planar_speed/maxf(dt,0.001)))
 	if global_basis.y.y>0.6:
 		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
 	_ground_shadow()
