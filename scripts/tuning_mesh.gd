@@ -165,6 +165,9 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 			part.mesh=entry.mesh
 			part.material_override=entry.material
 			part.transform=entry.transform
+			part.name=entry.name
+			part.cast_shadow=entry.shadow
+			part.lod_bias=entry.lod
 			root.add_child(part)
 		return root
 	var alloy:=material(Color(TuningData.RIM_COLORS[finish]),0.84,0.24)
@@ -228,7 +231,7 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 	for child in root.get_children():
 		var part:=child as MeshInstance3D
 		if part:
-			entries.append({"mesh":part.mesh,"material":part.material_override,"transform":part.transform})
+			entries.append({"mesh":part.mesh,"material":part.material_override,"transform":part.transform,"name":part.name,"shadow":part.cast_shadow,"lod":part.lod_bias})
 	if wheel_mesh_cache.size()>=12:
 		wheel_mesh_cache.erase(wheel_mesh_cache.keys()[0])
 	wheel_mesh_cache[cache_key]=entries
