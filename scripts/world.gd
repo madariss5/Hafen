@@ -199,7 +199,7 @@ func _mat(hex: String, rough: float, metallic: float = 0.0) -> StandardMaterial3
 func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> void:
 	# Smaller spatial batches allow the renderer to reject off-camera geometry.
 	var tile := Vector2i(floori(p.x / 48.0), floori(p.z / 48.0))
-	var key := [tile, material]
+	var key := [tile, material, size.y>0.04 and material!=asphalt]
 	if not groups.has(key):
 		groups[key] = []
 	var basis := Basis(Vector3.UP, yaw).scaled_local(size)
@@ -233,16 +233,8 @@ func _flush(stream:=false) -> void:
 			mm.set_instance_transform(i, transforms[i])
 		instance.multimesh = mm
 		instance.material_override = key[1]
-		# Thin asphalt slabs cannot cast meaningful shadows onto the road.
-		if key[1]==asphalt:
-			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Flat surface markings do not need to be rendered into shadow maps.
-		var casts_shadow:=false
-		for transform in transforms:
-			if transform.basis.y.length()>0.04:
-				casts_shadow=true
-				break
-		if not casts_shadow:
+		# Separate flat markings from shadow-casting geometry even when they share a material.
+		if not key[2]:
 			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 		count+=1
