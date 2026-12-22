@@ -514,6 +514,8 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
 		node.free()
 		return {}
 	var factor:=minf(minf(w/b.size.x,d/b.size.z),58.0/maxf(b.size.y,0.1))
+	# Preserve authored proportions and leave a small clearance to adjacent lots.
+	factor*=0.96
 	node.scale*=factor
 	node.position=c-Vector3(b.get_center().x,b.position.y,b.get_center().z)*factor+Vector3.UP*0.18
 	var size:=b.size*factor
