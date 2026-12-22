@@ -649,6 +649,23 @@ func _furniture(c:Vector3)->void:
 		for k in range(4):
 			_box(place+Vector3(k*0.13-0.18,0.47,0),Vector3(0.108,0.045,1.98),timber)
 			_box(place+Vector3(-0.16*side,0.6+0.096*k,0),Vector3(0.045,0.074,1.98),timber)
+		# Small cafe terrace, kept inside the pedestrian strip.
+		var cafe:=c+Vector3(side*15.65,0.18,side*10.0)
+		var wood:=_mat("79563d",0.82)
+		var fabric:=_mat("ded2b7",0.91)
+		for table_offset in [-1.25,1.25]:
+			var table_pos:=cafe+Vector3(0,0,float(table_offset))
+			_box(table_pos+Vector3.UP*0.36,Vector3(0.08,0.72,0.08),metal)
+			_box(table_pos+Vector3.UP*0.74,Vector3(0.66,0.055,0.66),wood)
+			for chair_side in [-1,1]:
+				var chair:=table_pos+Vector3(0,0,chair_side*0.53)
+				for leg_x in [-0.15,0.15]:
+					for leg_z in [-0.15,0.15]:
+						_box(chair+Vector3(leg_x,0.22,leg_z),Vector3(0.035,0.44,0.035),metal)
+				_box(chair+Vector3.UP*0.45,Vector3(0.36,0.055,0.36),wood)
+				_box(chair+Vector3(0,0.69,chair_side*0.16),Vector3(0.36,0.38,0.045),wood)
+		_box(cafe+Vector3.UP*1.35,Vector3(0.055,2.7,0.055),metal)
+		_box(cafe+Vector3.UP*2.65,Vector3(1.65,0.075,3.8),fabric)
 		var post:=c+Vector3(side*16.72,0.18,-side*15.3)
 		_box(post+Vector3.UP*1.54,Vector3(0.065,3.08,0.065),metal)
 		_box(post+Vector3.UP*2.85,Vector3(2.42,0.46,0.087),_mat("16446b",0.6))
