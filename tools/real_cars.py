@@ -201,5 +201,69 @@ def prep(name,length):
     bpy.ops.export_scene.gltf(filepath=str(lod_dir/(name+'.glb')),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
     print('TRAFFIC LOD',name,sum(len(o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'),flush=True)
 
+def prepare_city_tree(path):
+    """Keep authored tree shapes/materials, but bound expensive geometry for instancing.
+
+    The reviewed source is replaced only after a successful mobile export. A
+    malformed asset or an unsuccessful simplification leaves the source intact.
+    """
+    temporary=path.with_name(path.stem+'.mobile-temp.glb')
+    try:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(path))
+        meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+        if not meshes:
+            return False
+        def triangles(objects):
+            return sum(max(0,len(poly.vertices)-2) for obj in objects for poly in obj.data.polygons)
+        original=triangles(meshes)
+        if original<=18000 and len(meshes)<=8:
+            print('TREE READY',path.stem,original,flush=True)
+            return True
+        transforms=[(o,o.matrix_world.copy()) for o in meshes]
+        for o,xf in transforms:
+            o.parent=None
+            o.animation_data_clear()
+            o.data=o.data.copy()
+            o.data.transform(xf)
+            o.matrix_world=Matrix.Identity(4)
+        for o in list(bpy.context.scene.objects):
+            if o.type!='MESH':
+                bpy.data.objects.remove(o,do_unlink=True)
+        tree=join(meshes,'Authored mobile tree') if len(meshes)>1 else meshes[0]
+        if original>18000:
+            bpy.ops.object.select_all(action='DESELECT')
+            tree.select_set(True)
+            bpy.context.view_layer.objects.active=tree
+            modifier=tree.modifiers.new('Mobile foliage budget','DECIMATE')
+            modifier.ratio=18000.0/original
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        remaining=triangles([tree])
+        if remaining<100 or remaining>36000:
+            print('TREE SOURCE RETAINED',path.stem,original,remaining,flush=True)
+            return False
+        bpy.ops.export_scene.gltf(filepath=str(temporary),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False)
+        with temporary.open('rb') as f:
+            if f.read(4)!=b'glTF':
+                raise ValueError('Tree GLB export invalid')
+        temporary.replace(path)
+        print('TREE MOBILE',path.stem,original,'->',remaining,flush=True)
+        return True
+    except Exception as exc:
+        print('TREE SOURCE RETAINED',path.stem,str(exc),flush=True)
+        return False
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
 for name,length in SPECS.items():
     if not os.getenv("HAFEN_ONLY") or os.getenv("HAFEN_ONLY")==name:prep(name,length)
+
+# The build already opens Blender for the cars. Reuse that invocation for the
+# already vendored, CC0 city trees; no additional downloads or dependencies.
+if not os.getenv("HAFEN_ONLY"):
+    district=dst.parent.parent/'district'
+    for slug in ['elm-tree','large-green-oak-tree','tall-poplar-tree','sugar-maple-tree']:
+        tree_path=district/(slug+'.glb')
+        if tree_path.is_file():
+            prepare_city_tree(tree_path)
