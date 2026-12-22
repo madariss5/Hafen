@@ -37,7 +37,10 @@ static func build_route(points:PackedVector2Array)->Dictionary:
 	for i in range(1,result.size()):
 		distance+=result[i-1].distance_to(result[i])
 		arc.append(distance)
-	return {"points":result,"arc":arc,"length":distance}
+	var tangents:=PackedVector2Array()
+	for i in range(result.size()-1):
+		tangents.append((result[i+1]-result[i]).normalized())
+	return {"points":result,"arc":arc,"length":distance,"tangents":tangents}
 
 static func sample(route:Dictionary,distance:float)->Dictionary:
 	var points:PackedVector2Array=route.points
@@ -52,10 +55,11 @@ static func sample(route:Dictionary,distance:float)->Dictionary:
 		else:
 			high=middle
 	var fraction:=clampf((along-arc[low])/maxf(0.001,arc[high]-arc[low]),0.0,1.0)
-	var direction:=(points[high]-points[low]).normalized()
-	# Smoothed tangent from neighbouring samples at bend transitions.
-	var back:=(points[low]-points[posmod(low-1,points.size()-1)]).normalized()
-	var ahead:=(points[(high+1)%(points.size()-1)]-points[high]).normalized()
+	var tangents:PackedVector2Array=route.tangents
+	var direction:=tangents[low]
+	# Reuse precomputed segment directions for identical bend smoothing.
+	var back:=tangents[posmod(low-1,tangents.size())]
+	var ahead:=tangents[high%tangents.size()]
 	direction=back.lerp(direction,0.5).lerp(direction.lerp(ahead,0.5),fraction).normalized()
 	return {"point":points[low].lerp(points[high],fraction),"direction":direction}
 
