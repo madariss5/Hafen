@@ -1,5 +1,7 @@
 extends Node3D
 
+const StreetTraffic = preload("res://scripts/street_traffic.gd")
+
 var probe:ReflectionProbe
 var world: HarborWorld
 var car: DriveVehicle
@@ -200,7 +202,8 @@ func _setup_hud() -> void:
 
 func _spawn_traffic(stream:=false) -> void:
 	for i in range(8 if safe_mode else 18):
-		var path: String = Catalog.CARS[([0,2][i%2] if safe_mode else i % Catalog.CARS.size())].traffic
+		# All five existing licensed street LOD models, no extra moving vehicles.
+		var path:String=Catalog.CARS[i%Catalog.CARS.size()].traffic
 		if not ResourceLoader.exists(path):
 			continue
 		var node:=Node3D.new()
@@ -218,13 +221,26 @@ func _spawn_traffic(stream:=false) -> void:
 		var factor:=1.0
 		mesh.scale*=factor
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
-		node.set_meta("lane", i)
-		var cruise:=9.6+float((i*7)%5)*0.82 # 35-46 km/h in the city.
+		node.set_meta("lane",i)
+		var cruise:=9.6+float((i*7)%5)*0.82
 		node.set_meta("cruise_speed",cruise)
 		node.set_meta("signal_speed",cruise)
-		node.set_meta("t", float(i) * 105.0)
-		if i>=(5 if safe_mode else 10):
-			node.set_meta("atlas_route", (i-(5 if safe_mode else 10))%world.atlas.route_lines.size())
+		node.set_meta("visual",StreetTraffic.configure_visual(mesh,i+2))
+		var urban_count:=5 if safe_mode else 10
+		if i>=urban_count and world.atlas and not world.atlas.route_lines.is_empty():
+			node.set_meta("atlas_route",(i-urban_count)%world.atlas.route_lines.size())
+			node.set_meta("t",float(i)*105.0)
+		else:
+			var route:=StreetTraffic.route_for(i)
+			var start:=float(route.length)*(0.12+float(i%5)*0.13)
+			# Keep the initial driving spawn clear.
+			var spawn:=Vector2(-3.2,-72.0)
+			var sample:Vector2=StreetTraffic.sample(route,start).point
+			if sample.distance_to(spawn)<22.0:
+				start+=42.0
+			node.set_meta("city_route",route)
+			node.set_meta("t",start)
+		_position_traffic(node,float(node.get_meta("t")))
 		# Low-cost moving vehicle collider attached to the street LOD.
 		var collider:=AnimatableBody3D.new()
 		collider.sync_to_physics=false
@@ -433,6 +449,8 @@ func _traffic(dt: float) -> void:
 		var cruise:=float(node.get_meta("cruise_speed",11.0))
 		var current_speed:=float(node.get_meta("signal_speed",cruise))
 		var target_speed:=world.traffic_speed_limit(node.position,direction_now,cruise)
+		if node.has_meta("city_route"):
+			target_speed=minf(target_speed,StreetTraffic.corner_speed(node.get_meta("city_route"),previous,cruise))
 		var emergency:=false
 		# Follow vehicles in the same lane, including queues at signals.
 		for other in traffic:
@@ -467,30 +485,47 @@ func _traffic(dt: float) -> void:
 				target_speed=minf(target_speed,minf(safe_speed,clampf(player_speed+(gap-safe_gap-current_speed*0.48)*0.7,0.0,cruise)))
 				if gap<safe_gap+1.5:
 					emergency=true
+		var braking:=target_speed<current_speed-0.18 or (target_speed<0.25 and current_speed<1.0)
 		var rate:=7.4 if emergency else (4.8 if target_speed<current_speed else 2.2)
 		current_speed=move_toward(current_speed,target_speed,dt*rate)
 		node.set_meta("signal_speed",current_speed)
-		var t := previous + dt * current_speed
-		node.set_meta("t", t)
-		var lane := int(node.get_meta("lane"))
-		if node.has_meta("atlas_route"):
-			var line:PackedVector2Array=world.atlas.route_lines[int(node.get_meta("atlas_route"))]
-			var length:=float(line.size()-1)
-			var progress:=fmod(t/3.0,length*2.0)
-			var forward:=1.0 if progress<length else -1.0
-			var index:=clampf(progress if forward>0 else length*2.0-progress,0,length-0.001)
-			var a:=clampi(floori(index),0,line.size()-2)
-			var direction:Vector2=(line[a+1]-line[a]).normalized()*forward
-			var p:=line[a].lerp(line[a+1],index-a)+Vector2(-direction.y,direction.x)*2.7
-			node.position=Vector3(p.x,world.terrain_surface(p.x,p.y)+0.126,p.y)
-			node.rotation.y=atan2(direction.x,direction.y)
-			continue
-		var x := fmod(t, 1100.0) - 550.0
-		if lane%2==1:
-			x=-x
-		# Match the right-hand lane convention on the curved coastal roads.
-		node.position = Vector3(x, HarborWorld.ROAD_TOP+0.006, 3.2 if lane%2==0 else -3.2)
-		node.rotation.y = PI*0.5 if lane%2==0 else -PI*0.5
+		var t:=previous+dt*current_speed
+		node.set_meta("t",t)
+		var old_yaw:=node.rotation.y
+		_position_traffic(node,t)
+		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36)
+		if node.has_meta("city_route"):
+			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
+			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
+		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
+		StreetTraffic.update_visual(node.get_meta("visual"),dt,current_speed,turn,braking,world.night_active,nearby)
+
+func _position_traffic(node:Node3D,distance:float)->void:
+	if node.has_meta("city_route"):
+		var route:Dictionary=node.get_meta("city_route")
+		var sample:=StreetTraffic.sample(route,distance)
+		var point:Vector2=sample.point
+		var direction:Vector2=sample.direction
+		node.position=Vector3(point.x,HarborWorld.ROAD_TOP+0.006,point.y)
+		node.rotation=Vector3(0,atan2(direction.x,direction.y),0)
+		return
+	if node.has_meta("atlas_route"):
+		var line:PackedVector2Array=world.atlas.route_lines[int(node.get_meta("atlas_route"))]
+		if line.size()<2:
+			return
+		var length:=float(line.size()-1)
+		var progress:=fposmod(distance/3.0,length*2.0)
+		var forward:=1.0 if progress<length else -1.0
+		var index:=clampf(progress if forward>0 else length*2.0-progress,0,length-0.001)
+		var a:=clampi(floori(index),0,line.size()-2)
+		var direction:Vector2=(line[a+1]-line[a]).normalized()*forward
+		var point:=line[a].lerp(line[a+1],index-a)+Vector2(-direction.y,direction.x)*2.7
+		var height:=world.terrain_surface(point.x,point.y)
+		var ahead:=point+direction*1.3
+		var behind:=point-direction*1.3
+		var slope:=world.terrain_surface(ahead.x,ahead.y)-world.terrain_surface(behind.x,behind.y)
+		node.position=Vector3(point.x,height+0.126,point.y)
+		node.rotation=Vector3(-atan2(slope,2.6),atan2(direction.x,direction.y),0)
 
 func _parking(dt: float) -> void:
 	var spot: Vector3 = world.park_spots[park_index]
