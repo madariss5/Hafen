@@ -238,7 +238,16 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 		_solid(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
 		for segment in range(-rings,rings):
 			var z:float=(float(segment)+0.5)*GRID
-			_solid(origin+Vector3(q,0.024,z),Vector3(ROAD_HALF*2,0.048,GRID-ROAD_HALF*2),asphalt)
+			_box(origin+Vector3(q,0.024,z),Vector3(ROAD_HALF*2,0.048,GRID-ROAD_HALF*2),asphalt)
+		# One continuous physics shape per vertical road, independent of render segments.
+		var road_body:=StaticBody3D.new()
+		var road_shape:=CollisionShape3D.new()
+		var road_bounds:=BoxShape3D.new()
+		road_bounds.size=Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2)
+		road_shape.shape=road_bounds
+		road_body.add_child(road_shape)
+		road_body.position=origin+Vector3(q,0.023,0)
+		add_child(road_body)
 		for j in range(-rings,rings):
 			var mid := (float(j)+0.5)*GRID
 			_mark_segment(origin+Vector3(q,0.06,mid),false)
