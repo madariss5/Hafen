@@ -17,6 +17,14 @@ var map_selected:=0
 var waypoint:Variant=null
 var map_routes:Array[PackedVector2Array]=[]
 var places:Array[Dictionary]=[]
+var imported_map:=false
+var atlas_bounds:=Rect2(Vector2(-1120,-910),Vector2(2240,1430))
+var place_page:=0
+var map_grid:Dictionary={}
+var atlas_lines:=PackedVector2Array()
+var atlas_screen:=PackedVector2Array()
+var atlas_cache_rect:=Rect2()
+const MAP_CELL:=256.0
 var menu_open:=false
 var workshop_open:=false
 var wheel_mode:=true
@@ -277,7 +285,76 @@ func _clip_line(a:Vector2,b:Vector2,rect:Rect2)->PackedVector2Array:
 				return PackedVector2Array()
 	return PackedVector2Array([a+delta*lo,a+delta*hi])
 
+## Index map segments in small cells, so the mini-map does not scan the
+## entire 200+ km² road network each frame. Cache the whole-region overview.
+func configure_imported_map(lines:Array[PackedVector2Array],bounds:Rect2,tree:SceneTree=null)->void:
+	imported_map=true
+	atlas_bounds=bounds.grow(40.0)
+	map_grid.clear()
+	atlas_lines.clear()
+	atlas_screen.clear()
+	place_page=0
+	for k in range(lines.size()):
+		var path:=lines[k]
+		if path.size()<2:
+			continue
+		var last_overview:=path[0]
+		for i in range(1,path.size()):
+			var a:=path[i-1]
+			var b:=path[i]
+			# Resample oversized source segments before indexing them.
+			var count:=maxi(1,ceili(a.distance_to(b)/MAP_CELL))
+			for j in range(count):
+				var u:=a.lerp(b,float(j)/count)
+				var v:=a.lerp(b,float(j+1)/count)
+				var lo:=Vector2i((u.min(v)/MAP_CELL).floor())
+				var hi:=Vector2i((u.max(v)/MAP_CELL).floor())
+				for x in range(lo.x,hi.x+1):
+					for y in range(lo.y,hi.y+1):
+						var cell:=Vector2i(x,y)
+						var bucket:PackedVector2Array=map_grid.get(cell,PackedVector2Array())
+						bucket.append(u)
+						bucket.append(v)
+						map_grid[cell]=bucket
+			if i==path.size()-1 or last_overview.distance_to(b)>=50.0:
+				atlas_lines.append(last_overview)
+				atlas_lines.append(b)
+				last_overview=b
+		if tree!=null and k%128==0:
+			await tree.process_frame
+
+func _draw_imported_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
+	if map_open:
+		if atlas_cache_rect!=rect or atlas_screen.is_empty():
+			atlas_cache_rect=rect
+			atlas_screen.clear()
+			for p in atlas_lines:
+				atlas_screen.append(center+(p-origin)*scale_factor)
+		if atlas_screen.size()>=2:
+			root.draw_multiline(atlas_screen,Color("82929d"),1.1,true)
+	else:
+		var low:=origin+(rect.position-center)/scale_factor
+		var high:=origin+(rect.end-center)/scale_factor
+		var lo:=Vector2i((low/MAP_CELL).floor())
+		var hi:=Vector2i((high/MAP_CELL).floor())
+		var drawn:=PackedVector2Array()
+		for x in range(lo.x,hi.x+1):
+			for y in range(lo.y,hi.y+1):
+				var bucket:PackedVector2Array=map_grid.get(Vector2i(x,y),PackedVector2Array())
+				for i in range(0,bucket.size(),2):
+					var a:=center+(bucket[i]-origin)*scale_factor
+					var b:=center+(bucket[i+1]-origin)*scale_factor
+					var part:=_clip_line(a,b,rect)
+					if part.size()==2:
+						drawn.append_array(part)
+		if drawn.size()>=2:
+			root.draw_multiline(drawn,Color("82929d"),width,true)
+	_draw_route_overlay(center,origin,scale_factor,rect,width)
+
 func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
+	if imported_map:
+		_draw_imported_routes(center,origin,scale_factor,rect,width)
+		return
 	for path in map_routes:
 		# Simplify the baked 3m road to roughly 12m on map. Straight city
 		# lines remain intact; curved roads are still accurately drawn.
@@ -291,11 +368,16 @@ func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,wi
 					root.draw_line(p[0],p[1],Color("82929d"),width,true)
 			prev=next
 
+	_draw_route_overlay(center,origin,scale_factor,rect,width)
+
+func _draw_route_overlay(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
 	if waypoint is Vector2 and nav.goal==waypoint:
 		var line:=nav.route
-		for i in range(1,line.size(),2):
+		var limit:=mini(line.size(),240) if imported_map and not map_open else line.size()
+		var step:=6 if imported_map and map_open else 2
+		for i in range(1,limit,step):
 			var a:=center+(line[i-1]-origin)*scale_factor
-			var b:=center+(line[mini(i+1,line.size()-1)]-origin)*scale_factor
+			var b:=center+(line[mini(i+step-1,limit-1)]-origin)*scale_factor
 			if not Rect2(a,b-a).abs().grow(1).intersects(rect):
 				continue
 			var part:=_clip_line(a,b,rect)
@@ -322,21 +404,22 @@ func _atlas_rect()->Rect2:
 
 func _atlas_scale()->float:
 	var rect:=_atlas_rect()
-	return minf(rect.size.x/2240.0,rect.size.y/1430.0)
+	return minf(rect.size.x/maxf(1.0,atlas_bounds.size.x),rect.size.y/maxf(1.0,atlas_bounds.size.y))
 
 func _atlas_point(p:Vector2)->Vector2:
-	return _atlas_rect().get_center()+(p-Vector2(0,-195))*_atlas_scale()
+	return _atlas_rect().get_center()+(p-atlas_bounds.get_center())*_atlas_scale()
 
 func _draw_atlas()->void:
 	var full:=Rect2(Vector2.ZERO,root.size)
 	root.draw_rect(full,Color("0c1923f8"))
-	_text(Vector2(30,48),"NORDHAFEN  /  KARTE",27,Color("73d6c6"))
+	_text(Vector2(30,48),"OPEN WORLD  /  KARTE" if imported_map else "NORDHAFEN  /  KARTE",27,Color("73d6c6"))
 	_text(Vector2(350,46),("%d m  ·  %s"%[roundi(nav.remaining),nav.instruction]) if waypoint is Vector2 else "Straße antippen für ein eigenes Ziel",16,Color("ffce85"))
 	var rect:=_atlas_rect()
 	_panel(rect,Color("172e31"),10)
-	var water:=Rect2(_atlas_point(Vector2(-248,226)),Vector2(496,455)*_atlas_scale())
-	root.draw_rect(water,Color("21465a"))
-	_draw_routes(rect.get_center(),Vector2(0,-195),_atlas_scale(),rect.grow(-6),3.7)
+	if not imported_map:
+		var water:=Rect2(_atlas_point(Vector2(-248,226)),Vector2(496,455)*_atlas_scale())
+		root.draw_rect(water,Color("21465a"))
+	_draw_routes(rect.get_center(),atlas_bounds.get_center(),_atlas_scale(),rect.grow(-6),3.7)
 	for i in range(places.size()):
 		var p:Vector2=_atlas_point(places[i].point)
 		var col:=accent if i==map_selected else Color("75d7c6")
@@ -349,11 +432,19 @@ func _draw_atlas()->void:
 	var side:=root.size.x-282
 	_panel(Rect2(side,76,258,root.size.y-105),background)
 	_text(Vector2(side+14,105),"ZIELE",18,Color("b5d7d2"))
-	for i in range(places.size()):
-		var r:=Rect2(side+10,117+i*42,238,38)
+	var rows:=_place_rows()
+	for i in range(place_page*rows,mini((place_page+1)*rows,places.size())):
+		var r:=Rect2(side+10,117+(i-place_page*rows)*42,238,38)
 		_panel(r,Color("28625e") if i==map_selected else Color("263844"),6)
 		_text(r.position+Vector2(12,25),str(places[i].name),16)
 	var bottom:=root.size.y-120
+	if imported_map and places.size()>rows:
+		var prev:=Rect2(side+10,bottom-34,115,29)
+		var next:=Rect2(side+130,bottom-34,118,29)
+		_panel(prev,Color("354d58"),5)
+		_panel(next,Color("354d58"),5)
+		_center(prev,"‹ Vorherige",14)
+		_center(next,"Nächste ›",14)
 	for i in range(2):
 		var r:=Rect2(side+10,bottom+i*41,238,37)
 		_panel(r,Color("73d6c6") if i==1 else Color("354d58"),7)
@@ -365,6 +456,9 @@ func _draw_atlas()->void:
 	_panel(close,Color("334856"),7)
 	_center(close,"Schließen",18)
 
+func _place_rows()->int:
+	return maxi(1,floori((root.size.y-120-34-117)/42.0)) if imported_map else maxi(1,places.size())
+
 func _map_press(p:Vector2)->void:
 	if waypoint is Vector2 and Rect2(root.size.x-338,17,177,43).has_point(p):
 		waypoint=null
@@ -375,20 +469,33 @@ func _map_press(p:Vector2)->void:
 		map_open=false
 		return
 	var side:=root.size.x-282
+	var rows:=_place_rows()
+	var bottom:=root.size.y-120
+	if imported_map and places.size()>rows:
+		if Rect2(side+10,bottom-34,115,29).has_point(p):
+			place_page=maxi(0,place_page-1)
+			return
+		if Rect2(side+130,bottom-34,118,29).has_point(p):
+			place_page=mini(ceili(float(places.size())/rows)-1,place_page+1)
+			return
 	for i in range(places.size()):
-		if Rect2(side+10,117+i*42,238,38).has_point(p) or p.distance_to(_atlas_point(places[i].point))<14:
+		var visible_row:=i>=place_page*rows and i<(place_page+1)*rows
+		if (visible_row and Rect2(side+10,117+(i-place_page*rows)*42,238,38).has_point(p)) or p.distance_to(_atlas_point(places[i].point))<14:
 			map_selected=i
+			place_page=i/rows
 			return
 	if _atlas_rect().has_point(p):
-		var raw:Vector2=(p-_atlas_rect().get_center())/_atlas_scale()+Vector2(0,-195)
-		waypoint=nav.graph.get_point_position(nav.graph.get_closest_point(raw))
+		var raw:Vector2=(p-_atlas_rect().get_center())/_atlas_scale()+atlas_bounds.get_center()
+		waypoint=nav.snap_point(raw)
 		parking_mode=false
 		nav.update(Vector2(map_pos.x,map_pos.z),waypoint,heading,true)
 		return
-	var bottom:=root.size.y-120
 	if map_selected>=0 and map_selected<places.size():
 		if Rect2(side+10,bottom,238,37).has_point(p):
 			waypoint=places[map_selected].point
+			if imported_map:
+				var p3:Vector3=places[map_selected].position
+				nav.goal_elevation=p3.y
 			parking_mode=false
 			nav.update(Vector2(map_pos.x,map_pos.z),waypoint,heading,true)
 			map_open=false
@@ -463,4 +570,5 @@ func _notification(what: int) -> void:
 		gas=0
 		brake=0
 		steer=0
+
 
