@@ -809,10 +809,20 @@ func lights(anchor:Vector3,night:bool)->void:
 	if not night:
 		return
 	var near:Array[Vector3]=[]
+	var distances:Array[float]=[]
+	# Keep only the five nearest lamps, without sorting the entire candidate list.
 	for p in lamp_points:
-		if p.distance_squared_to(anchor)<2400:
-			near.append(p)
-	near.sort_custom(func(a:Vector3,b:Vector3):return a.distance_squared_to(anchor)<b.distance_squared_to(anchor))
+		var distance:=p.distance_squared_to(anchor)
+		if distance>=2400.0 or (distances.size()==5 and distance>=distances[4]):
+			continue
+		var index:=0
+		while index<distances.size() and distances[index]<=distance:
+			index+=1
+		distances.insert(index,distance)
+		near.insert(index,p)
+		if near.size()>5:
+			near.pop_back()
+			distances.pop_back()
 	for i in range(mini(near.size(),5)):
 		if i>=light_pool.size():
 			var lamp:=OmniLight3D.new()
