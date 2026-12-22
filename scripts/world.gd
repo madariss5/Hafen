@@ -1078,7 +1078,7 @@ func _tree(p:Vector3)->void:
 		trunk.top_radius=0.105
 		trunk.bottom_radius=0.205
 		trunk.height=1.0
-		trunk.radial_segments=20
+		trunk.radial_segments=12 if safe_mode else 20
 		trunk.material=_mat("514637",0.9)
 		canopies[-1]=trunk
 	if not canopies.has(kind):
@@ -1137,7 +1137,8 @@ func _flush_trees(stream:=false)->void:
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=multimesh
 		group.visibility_range_end=215.0
-		group.lod_bias=0.72 if safe_mode else 1.0
+		group.visibility_range_end_margin=18.0
+		group.lod_bias=0.55 if safe_mode else 1.0
 		group.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(group)
 		count+=1
@@ -1155,6 +1156,7 @@ func _flush_trees(stream:=false)->void:
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
 		group.visibility_range_end=215
+		group.visibility_range_end_margin=18.0
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(group)
 		count+=1
