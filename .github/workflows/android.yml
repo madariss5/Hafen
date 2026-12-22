@@ -41,7 +41,7 @@ jobs:
           done
           # Exclude retired visual packs from this build; historical source stays recoverable in git.
           rm -rf assets/vehicles/premium assets/vehicles/kenney assets/vehicles/rgs
-          python3 -c "import PIL" || python3 -m pip install Pillow
+          python3 -m pip install Pillow
           python3 tools/foliage.py
           python3 tools/surfaces.py
       - name: Install Android SDK directly
@@ -154,3 +154,5 @@ jobs:
 # Rebuild: Innenstadt loading fix 2026-12-22
 
 # Rebuild: threaded showroom switch 6df07df
+
+# Rebuild: await asynchronous showroom switch in smoke tests
