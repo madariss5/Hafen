@@ -295,7 +295,7 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progr
 			var zone:=_district_style(c)
 			if is_park:
 				if stream:
-					await _lot(c,true)
+					_lot(c,true)
 				else:
 					_lot(c)
 			elif is_square:
@@ -568,6 +568,8 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body,"proxy_size":block.size})
 
 func stream_tick(anchor:Vector3,dt:float)->void:
+	if safe_mode and stream_pending<0 and _parked_tick(anchor,dt):
+		return
 	if not safe_mode or street_stream.is_empty():
 		return
 	stream_clock+=dt
@@ -764,43 +766,93 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 				_box(start+Vector3(side*1.1,-0.43,0),Vector3(0.1,0.28,d*0.32),cloth)
 				_box(start+Vector3(side*1.16,-0.525,0),Vector3(0.02,0.045,d*0.32),paint)
 
-func _lot(c: Vector3, stream:=false) -> void:
+var parked_pending:Array[Dictionary]=[]
+var parked_loading:=false
+var parked_clock:=0.0
+
+func _lot(c:Vector3,stream:=false)->void:
 	for i in [-3,-1,2,3]:
 		var path:String=Catalog.CARS[posmod(i,Catalog.CARS.size())].traffic
 		if not ResourceLoader.exists(path):
 			continue
-		var parked:Node3D=load(path).instantiate()
-		add_child(parked)
-		var b:=_bounds(parked)
-		if b.size.x>b.size.z:
-			parked.rotation.y=PI/2
-			b=_bounds(parked)
-		# Park nose-in toward the aisle, with varied original paint surfaces.
-		if i<0:
-			parked.rotation.y+=PI
-			b=_bounds(parked)
-		StreetTraffic.configure_visual(parked,roundi(c.x+c.z)+i)
-		var scale_factor:=1.0
-		parked.scale*=scale_factor
-		var slot:=c+Vector3((i+0.5)*3.1,0.19,11 if i<0 else -11)
-		parked.position=slot-Vector3(b.get_center().x,b.position.y,b.get_center().z)*scale_factor
-		var body:=StaticBody3D.new()
-		var shape:=CollisionShape3D.new()
-		var bounds:=BoxShape3D.new()
-		bounds.size=b.size*scale_factor*0.91
-		shape.shape=bounds
-		body.add_child(shape)
-		body.position=slot+Vector3.UP*bounds.size.y*0.5
-		add_child(body)
-		for obj in parked.find_children("*","MeshInstance3D",true,false):
-			obj.visibility_range_end=125.0
-		if stream:
-			await get_tree().process_frame
+		if safe_mode and stream:
+			parked_pending.append({"path":path,"center":c,"slot":i})
+		else:
+			var packed:=load(path) as PackedScene
+			if packed:
+				_place_parked(packed,c,i)
 	_box(c+Vector3.UP*0.16, Vector3(32,0.05,32),asphalt)
 	for row in [-1,1]:
 		for i in range(-4,5):
 			_box(c+Vector3(float(i)*3.1,0.195,float(row)*11),Vector3(0.12,0.01,5.6),paint)
 		_box(c+Vector3(0,0.195,float(row)*13.8),Vector3(27.5,0.01,0.12),paint)
+
+func _place_parked(packed:PackedScene,c:Vector3,i:int)->void:
+	var parked:Node3D=packed.instantiate()
+	add_child(parked)
+	var b:=_bounds(parked)
+	if b.size.x>b.size.z:
+		parked.rotation.y=PI/2
+		b=_bounds(parked)
+	# Park nose-in toward the aisle, with varied original paint surfaces.
+	if i<0:
+		parked.rotation.y+=PI
+		b=_bounds(parked)
+	StreetTraffic.configure_visual(parked,roundi(c.x+c.z)+i)
+	var scale_factor:=1.0
+	parked.scale*=scale_factor
+	var slot:=c+Vector3((i+0.5)*3.1,0.19,11 if i<0 else -11)
+	parked.position=slot-Vector3(b.get_center().x,b.position.y,b.get_center().z)*scale_factor
+	var body:=StaticBody3D.new()
+	var shape:=CollisionShape3D.new()
+	var bounds:=BoxShape3D.new()
+	bounds.size=b.size*scale_factor*0.91
+	shape.shape=bounds
+	body.add_child(shape)
+	body.position=slot+Vector3.UP*bounds.size.y*0.5
+	add_child(body)
+	for obj in parked.find_children("*","MeshInstance3D",true,false):
+		obj.visibility_range_end=125.0
+
+func _parked_tick(anchor:Vector3,dt:float)->bool:
+	if parked_pending.is_empty():
+		return false
+	parked_clock+=dt
+	if parked_loading:
+		var record:Dictionary=parked_pending[0]
+		var status:=ResourceLoader.load_threaded_get_status(record.path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return true
+		parked_loading=false
+		parked_pending.pop_front()
+		if status==ResourceLoader.THREAD_LOAD_LOADED:
+			var packed:=ResourceLoader.load_threaded_get(record.path) as PackedScene
+			if packed:
+				print("HAFEN_PARKED_INSTANTIATE ",record.path)
+				_place_parked(packed,record.center,record.slot)
+				print("HAFEN_PARKED_READY ",record.path)
+		parked_clock=0.0
+		return true
+	if parked_clock<0.5:
+		return false
+	var nearest:=-1
+	var distance:=125.0*125.0
+	for k in range(parked_pending.size()):
+		var d:float=anchor.distance_squared_to(parked_pending[k].center)
+		if d<distance:
+			distance=d
+			nearest=k
+	if nearest<0:
+		return false
+	var record:Dictionary=parked_pending.pop_at(nearest)
+	parked_pending.push_front(record)
+	print("HAFEN_PARKED_REQUEST ",record.path)
+	if ResourceLoader.load_threaded_request(record.path,"PackedScene",false)==OK:
+		parked_loading=true
+	else:
+		parked_pending.pop_front()
+	parked_clock=0.0
+	return true
 
 var lamp_points:Array[Vector3]=[]
 var light_pool:Array[OmniLight3D]=[]
