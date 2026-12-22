@@ -35,6 +35,7 @@ static func carbon()->StandardMaterial3D:
 
 static func _add_mesh(parent:Node3D,st:SurfaceTool,mat:Material,label:String)->MeshInstance3D:
 	st.generate_normals()
+	st.index()
 	var mi:=MeshInstance3D.new()
 	mi.name=label
 	mi.mesh=st.commit()
@@ -389,7 +390,7 @@ const FIT := {
 }
 
 static func fitted(parent:Node3D,id:String,front:Array,rear:Array,centers:Array[Vector3],radii:Array[float],widths:Array[float],level:int)->void:
-	var cfg:Array=FIT[id]
+	var cfg:Array=FIT.get(id,FIT.values()[0])
 	var scale_factor:=0.76 if level==1 else 1.0
 	var mat:=carbon()
 	var rows:Array=[]
