@@ -44,7 +44,7 @@ def assemble(spec, project):
     regions = spec.get("regions")
     if not isinstance(regions, list) or not regions:
         fail("no region exports")
-    tiles, roads, landmarks, provenance = [], [], [], []
+    tiles, roads, landmarks, provenance, parking_spots = [], [], [], [], []
     ids, paths, by_region = set(), set(), {}
     project = project.resolve()
     for region in regions:
@@ -118,6 +118,12 @@ def assemble(spec, project):
         for lm in region.get("landmarks",[]):
             landmarks.append(dict(name=lm["name"],position=point(lm["position"],shift,yaw),
                                   yaw_deg=float(lm.get("yaw_deg",0))+yaw,region=ident))
+        for spot in region.get("parking_spots",[]):
+            p=point(spot,shift,yaw)
+            if not any(t["bounds"][0]<=p[0]<=t["bounds"][2] and t["bounds"][1]<=p[2]<=t["bounds"][3]
+                       for t in tiles if t["id"].startswith(ident+"/")):
+                fail(f"{ident}: parking spot outside tile coverage")
+            parking_spots.append(p)
         provenance.append({k:region[k] for k in ("id","license","source_url","credit")})
     # Explicit inter-region roads must already exist as exported scenes.
     # A connector can be a region of its own; its endpoints must join both
@@ -152,6 +158,9 @@ def assemble(spec, project):
         missing=set(TOWNS)-set(by_region)
         if missing:
             fail(f"missing requested CARLA exports: {sorted(missing)}")
+        no_spawns=set(TOWNS)-{item["region"] for item in landmarks}
+        if no_spawns:
+            fail(f"missing reviewed spawn positions: {sorted(no_spawns)}")
     if not landmarks:
         fail("pack needs at least one named road spawn")
     for item in landmarks:
@@ -159,7 +168,7 @@ def assemble(spec, project):
         if not any(t["bounds"][0]<=x<=t["bounds"][2] and t["bounds"][1]<=z<=t["bounds"][3]
                    for t in tiles if t["id"].startswith(item["region"]+"/")):
             fail(f"landmark outside tile coverage: {item['name']}")
-    return dict(version=1, tiles=tiles, roads=roads, landmarks=landmarks, provenance=provenance)
+    return dict(version=1, tiles=tiles, roads=roads, landmarks=landmarks, provenance=provenance, parking_spots=parking_spots)
 
 
 def main():
