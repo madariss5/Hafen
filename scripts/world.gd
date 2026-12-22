@@ -83,7 +83,7 @@ func build(stream:=false, progress:=Callable()) -> void:
 	_water()
 	if stream:
 		progress.call("Innenstadt")
-		await _district(Vector3.ZERO, 4, true, true)
+		await _district(Vector3.ZERO, 4, true, true, progress)
 		progress.call("Stadtviertel")
 		await _district(Vector3(480, 0, 0), 2, false, true)
 		await _district(Vector3(-480, 0, 0), 2, false, true)
@@ -93,7 +93,12 @@ func build(stream:=false, progress:=Callable()) -> void:
 		_district(Vector3(-480, 0, 0), 2, false)
 	_connector(-384.0, -192.0)
 	_connector(192.0, 384.0)
-	_harbor()
+	if stream:
+		progress.call("Hafenanlagen")
+		await get_tree().process_frame
+		await _harbor(true)
+	else:
+		_harbor()
 	_parking()
 	atlas=CoastalExpansion.new()
 	if stream:
@@ -242,7 +247,7 @@ func _flush(stream:=false) -> void:
 			await get_tree().process_frame
 	groups.clear()
 
-func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> void:
+func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progress:=Callable()) -> void:
 	var extent := float(rings) * GRID
 	for i in range(-rings, rings+1):
 		var q := float(i) * GRID
@@ -268,6 +273,9 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 			_mark_segment(origin+Vector3(mid,0.06,q),true,downtown)
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
+			if stream and progress.is_valid():
+				progress.call("Innenstadt · Block %d/%d" % [(i+rings)*rings*2+j+rings+1, rings*rings*4])
+				await get_tree().process_frame
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
 			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
 			for sign_x in [-1,1]:
@@ -286,7 +294,10 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 			var is_square:=downtown and ((i==-1 and j==-1) or (i==2 and j==1) or (i==-3 and j==-2))
 			var zone:=_district_style(c)
 			if is_park:
-				_lot(c)
+				if stream:
+					await _lot(c,true)
+				else:
+					_lot(c)
 			elif is_square:
 				_public_square(c, i==-1)
 			else:
@@ -500,16 +511,19 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	var nz:=maxi(2,int(d/3.2))
 	panes.instance_count=stories*2*(nx+nz)
 	var index:=0
+	var pane_transforms:Array[Transform3D]=[]
 	for floor in range(stories):
 		var y:=2.0+floor*3.3
 		for side in [-1,1]:
 			for k in range(nx):
 				var x:float=(float(k)+0.5)*w/nx-w*0.5
-				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(w/nx*0.62,1.65,0.07)),Vector3(x,y,side*(d*0.5+0.035))))
+				pane_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(w/nx*0.62,1.65,0.07)),Vector3(x,y,side*(d*0.5+0.035))))
+				panes.set_instance_transform(index,pane_transforms[index])
 				index+=1
 			for k in range(nz):
 				var z:float=(float(k)+0.5)*d/nz-d*0.5
-				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(0.07,1.65,d/nz*0.62)),Vector3(side*(w*0.5+0.035),y,z)))
+				pane_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.07,1.65,d/nz*0.62)),Vector3(side*(w*0.5+0.035),y,z)))
+				panes.set_instance_transform(index,pane_transforms[index])
 				index+=1
 	var windows:=MultiMeshInstance3D.new()
 	windows.multimesh=panes
@@ -522,7 +536,7 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	trim.mesh=shared_window_mesh
 	trim.instance_count=stories*2*(nx+nz)+4
 	for j in range(panes.instance_count):
-		var pane:=panes.get_instance_transform(j)
+		var pane:=pane_transforms[j]
 		var front:=pane.basis.x.length()>0.1
 		var sill_size:=Vector3(pane.basis.x.length()+0.22,0.12,0.24) if front else Vector3(0.24,0.12,pane.basis.z.length()+0.22)
 		var outward:=Vector3(0,0,signf(pane.origin.z)*0.08) if front else Vector3(signf(pane.origin.x)*0.08,0,0)
@@ -750,7 +764,7 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 				_box(start+Vector3(side*1.1,-0.43,0),Vector3(0.1,0.28,d*0.32),cloth)
 				_box(start+Vector3(side*1.16,-0.525,0),Vector3(0.02,0.045,d*0.32),paint)
 
-func _lot(c: Vector3) -> void:
+func _lot(c: Vector3, stream:=false) -> void:
 	for i in [-3,-1,2,3]:
 		var path:String=Catalog.CARS[posmod(i,Catalog.CARS.size())].traffic
 		if not ResourceLoader.exists(path):
@@ -780,6 +794,8 @@ func _lot(c: Vector3) -> void:
 		add_child(body)
 		for obj in parked.find_children("*","MeshInstance3D",true,false):
 			obj.visibility_range_end=125.0
+		if stream:
+			await get_tree().process_frame
 	_box(c+Vector3.UP*0.16, Vector3(32,0.05,32),asphalt)
 	for row in [-1,1]:
 		for i in range(-4,5):
@@ -1106,7 +1122,7 @@ func _bounds(node: Node3D) -> AABB:
 		first=false
 	return combined
 
-func _harbor() -> void:
+func _harbor(stream:=false) -> void:
 	# Quay road, warehouse halls, loading aprons, containers and cranes.
 	_solid(Vector3(0,0.1,208),Vector3(410,0.2,32),concrete)
 	_solid(Vector3(0,-0.6,225),Vector3(410,1.7,1.3),concrete)
@@ -1120,6 +1136,8 @@ func _harbor() -> void:
 		for i in range(8):
 			var p := Vector3(float(side)*(18.0+float(i)*5.0),1.34,222)
 			_container(p, _mat(["a54c37","3a707d","b8a47a","425665"][i%4],0.7,0.25))
+			if stream:
+				await get_tree().process_frame
 		var p := Vector3(side*190,0,220)
 		for dx in [-4,4]:
 			_box(p+Vector3(dx,8,0),Vector3(0.8,16,0.8),metal)
