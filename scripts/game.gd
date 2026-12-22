@@ -45,6 +45,7 @@ var last_day := true
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 var world_built:=false
 var loading_world:=false
+var switching_car:=false
 var sky_timer:=0.0
 var camera_anchor:=Vector3.ZERO
 var camera_speed_filtered:=0.0
@@ -755,7 +756,7 @@ func _show_home()->void:
 	_refresh()
 
 func _start(parking:bool)->void:
-	if loading_world:
+	if loading_world or switching_car:
 		return
 	if not world_built:
 		loading_world=true
@@ -829,11 +830,36 @@ func _start(parking:bool)->void:
 	print("HAFEN_GAMEPLAY_ENTER fps=",Engine.max_fps)
 
 func _select_car(delta_index:int)->void:
-	if loading_world:
+	if loading_world or switching_car:
 		return
-	car_index=posmod(car_index+delta_index,Catalog.CARS.size())
+	switching_car=true
+	var next_index:=posmod(car_index+delta_index,Catalog.CARS.size())
+	var next_spec:Dictionary=Catalog.CARS[next_index]
+	var path:String=str(next_spec.get("path",""))
+	var cached:Resource=null
+	if not next_spec.has("coach") and not path.is_empty() and ResourceLoader.exists(path):
+		var err:=ResourceLoader.load_threaded_request(path,"PackedScene",false)
+		if err==OK:
+			while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+			if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED:
+				cached=ResourceLoader.load_threaded_get(path)
+	if is_instance_valid(car):
+		car.hide()
+		car.collision_layer=0
+		car.collision_mask=0
+		car.queue_free()
+		car=null
+	await get_tree().process_frame
+	await get_tree().process_frame
+	car_index=next_index
+	print("HAFEN_CAR_SWITCH ",next_spec.id)
 	_spawn_car()
+	# Keep the threaded resource alive until setup has consumed it.
+	cached=null
 	_refresh()
+	switching_car=false
+	print("HAFEN_CAR_READY ",next_spec.id)
 
 func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false)->Button:
 	var b:=Button.new()
