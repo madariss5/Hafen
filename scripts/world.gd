@@ -735,7 +735,7 @@ func _tree(p:Vector3)->void:
 		trunk.top_radius=0.105
 		trunk.bottom_radius=0.205
 		trunk.height=1.0
-		trunk.radial_segments=9
+		trunk.radial_segments=20
 		trunk.material=_mat("514637",0.9)
 		canopies[-1]=trunk
 	if not canopies.has(kind):
@@ -755,17 +755,25 @@ func _tree(p:Vector3)->void:
 		mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
 		mat.emission_energy_multiplier=0.20
 		mat.metallic_specular=0.06
-		var quad:=QuadMesh.new()
-		quad.material=mat
-		canopies[kind]=quad
+		var crown:=SphereMesh.new()
+		crown.radial_segments=24
+		crown.rings=16
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.albedo_texture=null
+		mat.emission_enabled=false
+		mat.albedo_color=[Color("527b36"),Color("648e40"),Color("3e692e"),Color("78994a")][kind]
+		crown.material=mat
+		canopies[kind]=crown
 	for id in [-1,kind]:
 		if not foliage_groups.has([tile,id]):
 			foliage_groups[[tile,id]]=[]
 	var trunk_h:=height*0.43
 	foliage_groups[[tile,-1]].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(Vector3(1,trunk_h,1)),foot+Vector3.UP*trunk_h*0.5))
-	for n in range(3):
-		var b:=Basis(Vector3.UP,rot+n*PI/3).scaled_local(Vector3(height*0.77,height*0.86,1))
-		foliage_groups[[tile,kind]].append(Transform3D(b,foot+Vector3.UP*height*0.62))
+	for n in range(7):
+		var angle:=rot+n*TAU/6.0
+		var offset:=Vector3(cos(angle)*height*0.18,height*0.68,sin(angle)*height*0.18) if n<6 else Vector3.UP*height*0.85
+		var b:=Basis(Vector3.UP,angle).scaled_local(Vector3(height*0.36,height*0.42,height*0.36))
+		foliage_groups[[tile,kind]].append(Transform3D(b,foot+offset))
 
 func _flush_trees(stream:=false)->void:
 	var count:=0
@@ -780,7 +788,7 @@ func _flush_trees(stream:=false)->void:
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
 		group.visibility_range_end=215
-		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if safe_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(group)
 		count+=1
 		if stream and count%12==0:
