@@ -342,6 +342,20 @@ func _build_wheels() -> void:
 				var center := relative.origin
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
+				var measured_radius:=0.0
+				for part in visual.find_children("*","MeshInstance3D",true,false):
+					var mi:=part as MeshInstance3D
+					mi.lod_bias=8.0
+					if not mi.mesh:
+						continue
+					var xf:=global_transform.affine_inverse()*mi.global_transform
+					for surface in range(mi.mesh.get_surface_count()):
+						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+						for vertex in vertices:
+							var offset:Vector3=xf*vertex-center
+							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length())
+				if measured_radius>=0.24 and measured_radius<=0.7:
+					radius=measured_radius
 				var wheel := _new_wheel(center,radius,i<2)
 				# Visible tires must not inherit the VehicleWheel3D reflection/scaling.
 				var rig := Node3D.new()
