@@ -33,11 +33,33 @@ func _run() -> void:
 		return
 	game._traffic(0.0)
 	for npc in game.traffic:
-		var low:float=game.world._bounds(npc).position.y
-		var expected:float=game.world.terrain_surface(npc.position.x,npc.position.z)+0.126 if npc.has_meta("atlas_route") else HarborWorld.ROAD_TOP
-		if absf(low-expected)>0.024:
-			_fail("traffic height "+str(low))
-			return
+		if npc.has_meta("atlas_route"):
+			# Check the model in its own coordinates; a pitched car's global
+			# AABB bottom is not its contact point on a sloped road.
+			var local_low:=INF
+			var inv:Transform3D=npc.global_transform.affine_inverse()
+			for part in npc.find_children("*","MeshInstance3D",true,false):
+				var mesh:=part as MeshInstance3D
+				if mesh.mesh:
+					var local_box:AABB=(inv*mesh.global_transform)*mesh.get_aabb()
+					local_low=minf(local_low,local_box.position.y)
+			var ground:Vector3=npc.to_global(Vector3(0,local_low,0))
+			var expected:float=game.world.terrain_surface(ground.x,ground.z)+0.126
+			if not is_finite(local_low) or absf(ground.y-expected)>0.045:
+				_fail("sloped traffic contact "+str(ground)+" expected "+str(expected))
+				return
+			# At the two axle offsets, the pose must follow the actual terrain.
+			for local_z in [-1.3,1.3]:
+				var axle:Vector3=npc.to_global(Vector3(0,0,local_z))
+				var road:float=game.world.terrain_surface(axle.x,axle.z)+0.126
+				if absf(axle.y-road)>0.20:
+					_fail("traffic axle slope "+str(axle)+" expected "+str(road))
+					return
+		else:
+			var low:float=game.world._bounds(npc).position.y
+			if absf(low-HarborWorld.ROAD_TOP)>0.024:
+				_fail("flat traffic height "+str(low))
+				return
 	print("TRAFFIC HEIGHT OK ",game.traffic.size())
 	for k in range(Catalog.CARS.size()):
 		# Each showroom selection uses the real car, then test ground contact
@@ -122,4 +144,5 @@ func _run() -> void:
 	Pbr._cache.clear()
 	await create_timer(0.25).timeout
 	quit(0)
+
 
