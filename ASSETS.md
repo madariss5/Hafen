@@ -29,3 +29,5 @@ Motor loops 0–5, CC0 racing car engine sound loops https://opengameart.org/con
 Die früheren Kenney-, Rgsdev-, Mint-, Harbor GT- und Spectral-/Classic-Fahrzeuge werden in dieser Version nicht mehr als Fahrzeuge exportiert. Die fünf neuen Modelle, Quellen und CC BY 4.0-Nachweise sind in [REAL-VEHICLE-ASSETS.md](REAL-VEHICLE-ASSETS.md) dokumentiert. Stadt, Natur, Streckengeometrie und 4K-Oberflächen bleiben bestehen.
 
 Atlas expansion: original curved road network, scenery and collision, see ATLAS.md. New recorded sound banks replace simulated engine loops when available; sources in RECORDED-AUDIO.md.
+
+Urban realism update: the existing CC0 elm, oak, poplar and sugar maple GLB assets from the pinned Mint Originals catalog are now used for instanced street and landscape trees. Oversized meshes are simplified locally by the existing Blender asset preparation step, while retaining their authored geometry/materials and attribution. Original district zoning, garden/plaza layouts and traffic routes are Hafenkurve source code; no new third-party content was introduced.
