@@ -1317,16 +1317,22 @@ func _update_audio() -> void:
 		low+=1
 	var upper:=low+1
 	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
+	var low_weight:=cos(blend*PI*0.5)
+	var high_weight:=sin(blend*PI*0.5)
 	var gain:=(0.34+0.60*pow(load_level,0.65))*(0.42 if shift_time>0.09 else 1.0)*(1.0+0.09*int(tune.exhaust))
 	for i in range(layers.size()):
 		var weight:float=0.0
 		if i==low:
-			weight=cos(blend*PI*0.5)
+			weight=low_weight
 		elif i==upper:
-			weight=sin(blend*PI*0.5)
+			weight=high_weight
 		sound_mix[i]=lerpf(sound_mix[i],weight*gain,0.19)
-		layers[i].pitch_scale=clampf(target/sample_rpms[i],0.66,1.56)
-		layers[i].volume_db=linear_to_db(maxf(0.0001,sound_mix[i]))
+		var pitch:=clampf(target/sample_rpms[i],0.66,1.56)
+		var volume:=linear_to_db(maxf(0.0001,sound_mix[i]))
+		if absf(layers[i].pitch_scale-pitch)>0.002:
+			layers[i].pitch_scale=pitch
+		if absf(layers[i].volume_db-volume)>0.05:
+			layers[i].volume_db=volume
 	if last_audio_gear!=gear_index:
 		if spd>2 and shift_sound:
 			shift_sound.play()
