@@ -301,6 +301,8 @@ func _physics_process(dt: float) -> void:
 	if car.global_position.y < -2.0 or absf(car.global_position.x)>1140 or absf(car.global_position.z)>900:
 		_reset_car()
 
+var hud_readout_elapsed:=0.0
+
 func _process(dt: float) -> void:
 	if app_suspended or switching_car or not is_instance_valid(car):
 		return
@@ -309,9 +311,8 @@ func _process(dt: float) -> void:
 		return
 	if safe_mode:
 		world.stream_tick(car.position,dt)
-	if is_instance_valid(probe) and probe.position.distance_to(car.position)>(120.0 if safe_mode else 39.0):
-		if not safe_mode:
-			probe.position=car.position+Vector3.UP*2
+	if not safe_mode and is_instance_valid(probe) and probe.position.distance_squared_to(car.position)>39.0*39.0:
+		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	sky_timer+=dt
 	if sky_timer>=0.25:
@@ -319,7 +320,9 @@ func _process(dt: float) -> void:
 		_apply_day()
 	_camera(dt)
 	nav_timer+=dt
-	if car and hud:
+	hud_readout_elapsed+=dt
+	if car and hud and hud_readout_elapsed>=1.0/60.0:
+		hud_readout_elapsed=fmod(hud_readout_elapsed,1.0/60.0)
 		var kmh := car.linear_velocity.length() * 3.6
 		var spot: Vector3 = world.park_spots[park_index]
 		var dist := car.global_position.distance_to(spot)
