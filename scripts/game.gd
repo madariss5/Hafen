@@ -201,6 +201,14 @@ func _setup_hud() -> void:
 	hud.garage_pressed.connect(_toggle_garage)
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
+func _load_android_traffic()->void:
+	while loading_world:
+		await get_tree().process_frame
+	await get_tree().create_timer(2.0).timeout
+	await _spawn_traffic(true)
+	for npc in traffic:
+		npc.visible=not showroom_active
+
 func _spawn_traffic(stream:=false) -> void:
 	for i in range(8 if safe_mode else 18):
 		# All five existing licensed street LOD models, no extra moving vehicles.
@@ -209,7 +217,22 @@ func _spawn_traffic(stream:=false) -> void:
 			continue
 		var node:=Node3D.new()
 		add_child(node)
-		var mesh:Node3D=load(path).instantiate()
+		var packed:PackedScene
+		if stream:
+			print("HAFEN_TRAFFIC_REQUEST ",path)
+			if ResourceLoader.load_threaded_request(path,"PackedScene",false)==OK:
+				var deadline:=Time.get_ticks_msec()+15000
+				while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec()<deadline:
+					await get_tree().process_frame
+				if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED:
+					packed=ResourceLoader.load_threaded_get(path) as PackedScene
+		else:
+			packed=load(path) as PackedScene
+		if not packed:
+			node.queue_free()
+			continue
+		print("HAFEN_TRAFFIC_INSTANTIATE ",path)
+		var mesh:Node3D=packed.instantiate()
 		node.add_child(mesh)
 		# Moving traffic does not contribute to baked global illumination.
 		for child in mesh.find_children("*","MeshInstance3D",true,false):
@@ -253,8 +276,9 @@ func _spawn_traffic(stream:=false) -> void:
 		collider.add_child(shape)
 		node.add_child(collider)
 		traffic.append(node)
+		print("HAFEN_TRAFFIC_READY ",i)
 		if stream:
-			node.hide()
+			node.visible=not showroom_active
 			await get_tree().process_frame
 
 func _physics_process(dt: float) -> void:
@@ -799,7 +823,11 @@ func _start(parking:bool)->void:
 		label.text="Nordhafen · Verkehr …"
 		print("HAFEN_LOAD traffic")
 		await get_tree().process_frame
-		await _spawn_traffic(true)
+		if OS.has_feature("android"):
+			# Do not gate entry into the city on optional traffic imports.
+			call_deferred("_load_android_traffic")
+		else:
+			await _spawn_traffic(true)
 		_traffic(0.0)
 		for npc in traffic:
 			npc.hide()
