@@ -142,12 +142,23 @@ static func _batch_wheel(root:Node3D)->void:
 			root.remove_child(part)
 			part.queue_free()
 
+static var wheel_mesh_cache:Dictionary={}
+
 static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,finish:int,side:float)->Node3D:
 	var root:=Node3D.new()
 	root.name="AftermarketWheel"
 	parent.add_child(root)
 	if side<0:
 		root.rotation.y=PI
+	var cache_key:=str([radius,width,style,diameter,finish,OS.has_feature("android")])
+	if wheel_mesh_cache.has(cache_key):
+		for entry in wheel_mesh_cache[cache_key]:
+			var part:=MeshInstance3D.new()
+			part.mesh=entry.mesh
+			part.material_override=entry.material
+			part.transform=entry.transform
+			root.add_child(part)
+		return root
 	var alloy:=material(Color(TuningData.RIM_COLORS[finish]),0.84,0.24)
 	var cut:=material(Color("b9c1c8"),0.96,0.20)
 	var rubber:=material(Color("15171a"),0.0,0.86)
@@ -205,6 +216,14 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 		_quad(slot_mesh,point+tangent+radial,point+tangent-radial,point-tangent-radial,point-tangent+radial)
 	_add_mesh(root,slot_mesh,black,"Machined brake slots")
 	_batch_wheel(root)
+	var entries:Array=[]
+	for child in root.get_children():
+		var part:=child as MeshInstance3D
+		if part:
+			entries.append({"mesh":part.mesh,"material":part.material_override,"transform":part.transform})
+	if wheel_mesh_cache.size()>=12:
+		wheel_mesh_cache.erase(wheel_mesh_cache.keys()[0])
+	wheel_mesh_cache[cache_key]=entries
 	return root
 
 static func brake_caliper(parent:Node3D,radius:float,width:float,side:float,color:int,diameter:int)->Node3D:
