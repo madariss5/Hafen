@@ -226,9 +226,6 @@ func _spawn_traffic(stream:=false) -> void:
 		shape.position=Vector3(0,box.size.y*0.49,0)
 		collider.add_child(shape)
 		node.add_child(collider)
-		if safe_mode:
-			for part in mesh.find_children("*","MeshInstance3D",true,false):
-				(part as MeshInstance3D).visibility_range_end=180.0
 		traffic.append(node)
 		if stream:
 			node.hide()
