@@ -677,6 +677,8 @@ func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
 	label.pixel_size=font_height/60.0
 	label.font_size=60
 	label.outline_size=0
+	label.shaded=false
+	label.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 	label.visibility_range_end=85.0
 	label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(label)
