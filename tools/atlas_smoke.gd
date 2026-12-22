@@ -125,7 +125,7 @@ func go()->void:
 			return
 		print("ATLAS CAR AUDIO AND TUNING OK ",car.spec.id)
 		game.garage_panel.reset_requested.emit()
-		game._select_car(1)
+		await game._select_car(1)
 	print("ATLAS ALL OK")
 	game.queue_free()
 	await process_frame
