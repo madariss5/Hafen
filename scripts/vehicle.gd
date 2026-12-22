@@ -745,7 +745,45 @@ func _measure_aero()->void:
 		front_profile=ff
 		rear_profile=rr
 
+var hidden_factory_panels:Array[MeshInstance3D]=[]
+
+func _restore_factory_panels()->void:
+	for panel in hidden_factory_panels:
+		if is_instance_valid(panel):
+			panel.show()
+	hidden_factory_panels.clear()
+
+func _install_replacement_panels()->bool:
+	if int(tune.kit)==0 or not is_instance_valid(model):
+		return false
+	var path:="res://assets/bodykits/%s/kit_%d.tscn"%[spec.id,int(tune.kit)]
+	if not ResourceLoader.exists(path,"PackedScene"):
+		return false
+	var packed:=ResourceLoader.load(path,"PackedScene") as PackedScene
+	if packed==null:
+		return false
+	var replacement:=packed.instantiate() as Node3D
+	if replacement==null:
+		return false
+	var panels:Variant=replacement.get_meta("replace_panels",[])
+	if not panels is Array or panels.is_empty():
+		replacement.free()
+		return false
+	var targets:Array[MeshInstance3D]=[]
+	for panel_path in panels:
+		var panel:=model.get_node_or_null(NodePath(str(panel_path))) as MeshInstance3D
+		if panel==null or not panel.visible:
+			replacement.free()
+			return false
+		targets.append(panel)
+	parts_root.add_child(replacement)
+	for panel in targets:
+		panel.hide()
+		hidden_factory_panels.append(panel)
+	return true
+
 func _rebuild_aero()->void:
+	_restore_factory_panels()
 	if is_instance_valid(parts_root):
 		remove_child(parts_root)
 		parts_root.queue_free()
@@ -758,9 +796,10 @@ func _rebuild_aero()->void:
 	parts_root=Node3D.new()
 	parts_root.name="FittedAero"
 	add_child(parts_root)
-	if tune.kit>0:
+	var replaced:=_install_replacement_panels()
+	if tune.kit>0 and not replaced:
 		TuningMesh.fitted(parts_root,spec.id,front_profile,rear_profile,wheel_centers,wheel_radii,wheel_widths,tune.kit)
-	else:
+	elif not replaced:
 		TuningMesh.lip(parts_root,front_profile,true,int(tune.front))
 		TuningMesh.lip(parts_root,rear_profile,false,int(tune.rear))
 		TuningMesh.skirts(parts_root,wheel_centers,wheel_radii[0],int(tune.skirts))
