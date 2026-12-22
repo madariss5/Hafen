@@ -170,3 +170,5 @@ jobs:
 # Rebuild: interpolation and reflection optimization 9834d87
 
 # Build trigger: tuning mesh cache and streaming optimizations 3157ce1
+
+# Retry after workshop aero part geometry fix
