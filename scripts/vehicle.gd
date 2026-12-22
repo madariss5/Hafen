@@ -447,7 +447,7 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 		axle=flat_axle.normalized()
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
-		return Transform3D(Basis.IDENTITY,raw.origin)
+		return Transform3D(Basis.IDENTITY,raw.origin) if wheel_nodes.find(wheel)<0 else wheel_rigs[wheel_nodes.find(wheel)].transform
 	var basis:=Basis(axle,up,axle.cross(up).normalized())
 	var index:=wheel_nodes.find(wheel)
 	if index>=0 and index<wheel_centers.size():
@@ -474,6 +474,9 @@ func _capture_wheel_poses()->void:
 		return
 	for i in range(wheel_rigs.size()):
 		var next:=_wheel_pose(wheel_nodes[i])
+		# Recover from invalid physics transforms without snapping the rim to identity.
+		if not next.is_finite():
+			continue
 		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
 		wheel_to[i]=next
 		wheel_rigs[i].transform=next
