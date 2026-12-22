@@ -39,9 +39,13 @@ func go()->void:
 	for i in range(45):
 		await process_frame
 	print("STABLE MENU AND 10 SWITCHES OK")
+	var first_frame:=Engine.get_process_frames()
 	await game._start(false)
+	if Engine.get_process_frames()-first_frame<90:
+		fail("world was not staged")
+		return
 	await physics_frame
-	if not game.world_built or game.traffic.size()!=8 or Engine.max_fps!=60 or game.car.showcase:
+	if not game.world_built or game.traffic.size()!=8 or Engine.max_fps!=120 or game.car.showcase:
 		fail("first road load")
 		return
 	for i in range(80):
@@ -68,6 +72,38 @@ func go()->void:
 	if game.car.showcase or game.car.layers[0].stream_paused or not game.world_built:
 		fail("return from garage")
 		return
+	# CI uses the real city assets. Local headless runs can use an imported
+	# traffic scene as a streaming fixture without affecting the delivered city.
+	if game.world.street_stream.is_empty():
+		game.world._queue_street(Catalog.CARS[2].traffic,Vector3(-24,0,-72),26,24,3)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.world.show()
+	var anchor:Vector3=game.world.street_stream[0].center
+	var started:=Time.get_ticks_msec()
+	var loaded:=false
+	while Time.get_ticks_msec()-started<12000:
+		game.world.stream_tick(anchor,0.25)
+		await process_frame
+		for record in game.world.street_stream:
+			if is_instance_valid(record.model):
+				loaded=true
+				break
+		if loaded:
+			break
+	if not loaded:
+		fail("nearby street model never streamed")
+		return
+	var unload_started:=Time.get_ticks_msec()
+	while game.world.stream_pending>=0 and Time.get_ticks_msec()-unload_started<12000:
+		game.world.stream_tick(Vector3(9000,0,9000),0.25)
+		await process_frame
+	game.world.stream_tick(Vector3(9000,0,9000),0.25)
+	await process_frame
+	for record in game.world.street_stream:
+		if is_instance_valid(record.model):
+			fail("distant model not unloaded")
+			return
 	print("STABILITY ALL OK")
 	game.queue_free()
 	await process_frame

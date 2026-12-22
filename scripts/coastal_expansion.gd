@@ -28,7 +28,7 @@ var world
 var route_lines:Array[PackedVector2Array]=[]
 var total_length:=0.0
 
-func build(owner:Node3D)->void:
+func build(owner:Node3D,stream:=false)->void:
 	world=owner
 	for route in ROUTES:
 		var points:Array=route.points
@@ -47,11 +47,21 @@ func build(owner:Node3D)->void:
 		route_lines.append(line)
 		total_length+=curve.get_baked_length()
 		_road(line,float(route.width))
+		if stream:
+			await world.get_tree().process_frame
 	# Flat industrial pads: zoned terrain blends gradually into natural hills.
 	_airfield()
+	if stream:
+		await world.get_tree().process_frame
 	_driftpark()
+	if stream:
+		await world.get_tree().process_frame
 	_shipyard()
+	if stream:
+		await world.get_tree().process_frame
 	_landscape()
+	if stream:
+		await world.get_tree().process_frame
 	_rest_stop(Vector2(-142,-590), "PANORAMAPASS")
 	_rest_stop(Vector2(662,300), "KÜSTENBLICK")
 	for loc in LANDMARKS:

@@ -194,9 +194,9 @@ func _setup_hud() -> void:
 	hud.garage_pressed.connect(_toggle_garage)
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
-func _spawn_traffic() -> void:
+func _spawn_traffic(stream:=false) -> void:
 	for i in range(8 if safe_mode else 18):
-		var path: String = Catalog.CARS[i % Catalog.CARS.size()].traffic
+		var path: String = Catalog.CARS[([0,2][i%2] if safe_mode else i % Catalog.CARS.size())].traffic
 		if not ResourceLoader.exists(path):
 			continue
 		var node:=Node3D.new()
@@ -225,6 +225,9 @@ func _spawn_traffic() -> void:
 		collider.add_child(shape)
 		node.add_child(collider)
 		traffic.append(node)
+		if stream:
+			node.hide()
+			await get_tree().process_frame
 
 func _physics_process(dt: float) -> void:
 	if car == null or showroom_active:
@@ -244,6 +247,8 @@ func _process(dt: float) -> void:
 	if showroom_active:
 		_camera(dt)
 		return
+	if safe_mode:
+		world.stream_tick(car.position,dt)
 	if is_instance_valid(probe) and probe.position.distance_to(car.position)>39:
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
@@ -461,7 +466,11 @@ func _enter_showroom()->void:
 	showroom_active=true
 	if safe_mode:
 		Engine.max_fps=30
+		if DisplayServer.get_name()!="headless":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	world.hide()
+	if safe_mode:
+		env.fog_enabled=false
 	for npc in traffic:
 		npc.hide()
 	sun.hide()
@@ -476,8 +485,11 @@ func _leave_showroom()->void:
 	if not showroom_active:
 		return
 	showroom_active=false
-	Engine.max_fps=60
+	Engine.max_fps=120
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	garage_stage.hide()
+	env.fog_enabled=true
 	world.show()
 	for npc in traffic:
 		npc.show()
@@ -491,7 +503,7 @@ func _leave_showroom()->void:
 	_reset_look()
 
 func _open_garage()->void:
-	if garage_open:
+	if loading_world or garage_open:
 		return
 	_enter_showroom()
 	garage_open=true
@@ -642,6 +654,7 @@ func _start(parking:bool)->void:
 	if not world_built:
 		loading_world=true
 		var overlay:=Panel.new()
+		overlay.mouse_filter=Control.MOUSE_FILTER_STOP
 		hud.root.add_child(overlay)
 		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var style:=StyleBoxFlat.new()
@@ -658,15 +671,41 @@ func _start(parking:bool)->void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		print("HAFEN_WORLD_LOADING")
-		world.build()
+		var old_mask:=chase.cull_mask
+		chase.cull_mask=0
+		await world.build(true,func(phase): 
+			label.text="Nordhafen · "+phase+" …"
+			print("HAFEN_LOAD ",phase))
 		world_built=true
+		label.text="Nordhafen · Navigation …"
+		print("HAFEN_LOAD navigation")
+		await get_tree().process_frame
 		hud.map_routes=world.map_lines
-		hud.nav.build(world.map_lines)
+		await hud.nav.build(world.map_lines,get_tree())
 		hud.places=world.landmarks
-		_spawn_traffic()
+		label.text="Nordhafen · Verkehr …"
+		print("HAFEN_LOAD traffic")
+		await get_tree().process_frame
+		await _spawn_traffic(true)
+		_traffic(0.0)
 		for npc in traffic:
 			npc.hide()
+		print("HAFEN_LOAD sky")
+		# Restore the detailed day sky after the heavy map construction.
+		for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
+			if ResourceLoader.exists(path):
+				var panorama:=PanoramaSkyMaterial.new()
+				panorama.panorama=load(path) as Texture2D
+				day_sky=Sky.new()
+				day_sky.radiance_size=Sky.RADIANCE_SIZE_128
+				day_sky.sky_material=panorama
+				if last_day:
+					env.sky=day_sky
+				break
+		sun.directional_shadow_max_distance=82
+		await get_tree().process_frame
 		garage_panel.surface_available=world_built and not world.street_choices().is_empty()
+		chase.cull_mask=old_mask
 		overlay.queue_free()
 		loading_world=false
 		print("HAFEN_WORLD_READY")
@@ -681,6 +720,7 @@ func _start(parking:bool)->void:
 	hud.parking_mode=parking
 	chase.h_offset=0
 	chase.position=car.to_global(Vector3(0,1.85,-4.7))
+	print("HAFEN_GAMEPLAY_ENTER fps=",Engine.max_fps)
 
 func _select_car(delta_index:int)->void:
 	if loading_world:

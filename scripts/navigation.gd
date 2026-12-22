@@ -8,7 +8,7 @@ var last:=Vector2.INF
 var remaining:=0.0
 var instruction:=""
 
-func build(lines:Array)->void:
+func build(lines:Array,tree:SceneTree=null)->void:
 	graph.clear()
 	cells.clear()
 	for k in range(lines.size()):
@@ -32,6 +32,8 @@ func build(lines:Array)->void:
 				if not cells.has(cell):
 					cells[cell]=[]
 				cells[cell].append(Vector2i(id,k))
+		if tree!=null and k%4==0:
+			await tree.process_frame
 	cells.clear()
 
 func update(p:Vector2,target:Vector2,heading:float,force:=false)->void:

@@ -16,9 +16,9 @@ window/handheld/orientation=0
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_3d=0
-textures/default_filters/anisotropic_filtering_level=2
-lights_and_shadows/directional_shadow/size=1024
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/directional_shadow/size=2048
 
 [physics]
 common/physics_ticks_per_second=60

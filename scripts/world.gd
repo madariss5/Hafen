@@ -26,14 +26,26 @@ const ROAD_HALF := 6.5
 
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 
-func build() -> void:
+func build(stream:=false, progress:=Callable()) -> void:
 	rng.seed = 783
 	asphalt = Pbr.material("asphalt", Color("92989f"))
+	if stream:
+		await get_tree().process_frame
 	concrete = Pbr.material("concrete", Color("c4bcb0"))
+	if stream:
+		await get_tree().process_frame
 	brick = Pbr.material("brick", Color("c6ada0"))
+	if stream:
+		await get_tree().process_frame
 	roof = Pbr.material("roof", Color("737578"))
+	if stream:
+		await get_tree().process_frame
 	metal = Pbr.material("metal", Color("8d9297"))
+	if stream:
+		await get_tree().process_frame
 	grass = Pbr.material("grass", Color("89ae7c"))
+	if stream:
+		await get_tree().process_frame
 	glass = _mat("203344", 0.2, 0.63)
 	glass.clearcoat_enabled=true
 	glass.clearcoat=0.82
@@ -49,19 +61,37 @@ func build() -> void:
 	lit_glass.emission_enabled=true
 	lit_glass.emission=Color("ffcd88")
 	lit_glass.emission_energy_multiplier=0.035
-	_terrain()
+	if stream:
+		progress.call("Gelände")
+		await _terrain(true)
+	else:
+		_terrain()
 	_water()
-	_district(Vector3.ZERO, 4, true)
-	_district(Vector3(480, 0, 0), 2, false)
-	_district(Vector3(-480, 0, 0), 2, false)
+	if stream:
+		progress.call("Innenstadt")
+		await _district(Vector3.ZERO, 4, true, true)
+		progress.call("Stadtviertel")
+		await _district(Vector3(480, 0, 0), 2, false, true)
+		await _district(Vector3(-480, 0, 0), 2, false, true)
+	else:
+		_district(Vector3.ZERO, 4, true)
+		_district(Vector3(480, 0, 0), 2, false)
+		_district(Vector3(-480, 0, 0), 2, false)
 	_connector(-384.0, -192.0)
 	_connector(192.0, 384.0)
 	_harbor()
 	_parking()
 	atlas=CoastalExpansion.new()
-	atlas.build(self)
-	_flush()
-	_flush_trees()
+	if stream:
+		progress.call("Küstenstraßen")
+		await atlas.build(self,true)
+		progress.call("Stadtgeometrie")
+		await _flush(true)
+		await _flush_trees(true)
+	else:
+		atlas.build(self)
+		_flush()
+		_flush_trees()
 	road_points = [Vector3(0, 0, -144), Vector3(0, 0, 0), Vector3(480, 0, 0)]
 
 func height_at(x: float, z: float) -> float:
@@ -89,7 +119,7 @@ func terrain_surface(x:float,z:float)->float:
 		return a*(1-u)+height_at(bx+10.0,bz)*(u-v)+c*v
 	return a*(1-v)+height_at(bx,bz+10.0)*(v-u)+c*u
 
-func _terrain() -> void:
+func _terrain(stream:=false) -> void:
 	var cell := 240.0
 	var steps := 24
 	for cx in range(-5, 5):
@@ -120,6 +150,8 @@ func _terrain() -> void:
 			shape.shape = mesh.create_trimesh_shape()
 			body.add_child(shape)
 			add_child(body)
+			if stream:
+				await get_tree().process_frame
 
 func _water() -> void:
 	var surface := MeshInstance3D.new()
@@ -162,22 +194,27 @@ func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	body.position = p
 	add_child(body)
 
-func _flush() -> void:
+func _flush(stream:=false) -> void:
+	var count:=0
+	var cube:=BoxMesh.new()
 	for key in groups:
 		var transforms: Array = groups[key]
 		var instance := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = BoxMesh.new()
+		mm.mesh = cube
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform(i, transforms[i])
 		instance.multimesh = mm
 		instance.material_override = key[1]
 		add_child(instance)
+		count+=1
+		if stream and count%12==0:
+			await get_tree().process_frame
 	groups.clear()
 
-func _district(origin: Vector3, rings: int, downtown: bool) -> void:
+func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> void:
 	var extent := float(rings) * GRID
 	for i in range(-rings, rings+1):
 		var q := float(i) * GRID
@@ -218,6 +255,8 @@ func _district(origin: Vector3, rings: int, downtown: bool) -> void:
 			for offset in [Vector3(-14,0,15),Vector3(14,0,-15),Vector3(-15.8,0,1),Vector3(15.8,0,-1)]:
 				if not is_park:
 					_tree(c+offset)
+			if stream:
+				await get_tree().process_frame
 	# Zebra markings and stop lines only at intersections, not under buildings.
 	for i in range(-rings+1,rings):
 		for j in range(-rings+1,rings):
@@ -276,25 +315,130 @@ func _connector(a: float,b: float) -> void:
 				add_child(label)
 
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
-func _street_model(c:Vector3,w:float,d:float)->bool:
+# Keep the entire road/collision map resident, but only nearby high-detail houses.
+const DETAIL_LIMIT:=10
+const DETAIL_RADIUS:=158.0
+var street_stream:Array[Dictionary]=[]
+var stream_pending:=-1
+var stream_clock:=0.0
+var stream_failures:Dictionary={}
+
+func _proxy_box(parent:Node3D,p:Vector3,size:Vector3,mat:Material)->void:
+	var instance:=MeshInstance3D.new()
+	var mesh:=BoxMesh.new()
+	mesh.size=size
+	instance.mesh=mesh
+	instance.material_override=mat
+	instance.position=p
+	parent.add_child(instance)
+
+func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
+	var h:=float(stories)*3.3+1.1
+	var proxy:=Node3D.new()
+	proxy.position=c
+	add_child(proxy)
+	_proxy_box(proxy,Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),brick)
+	_proxy_box(proxy,Vector3.UP*(h+0.32),Vector3(w+0.35,0.28,d+0.35),roof)
+	var panes:=MultiMesh.new()
+	panes.transform_format=MultiMesh.TRANSFORM_3D
+	panes.mesh=BoxMesh.new()
+	panes.instance_count=stories*4
+	var index:=0
+	for floor in range(stories):
+		var y:=2.0+floor*3.3
+		for side in [-1,1]:
+			panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(w*0.82,1.35,0.055)),Vector3(0,y,side*(d*0.5+0.025))))
+			panes.set_instance_transform(index+1,Transform3D(Basis.IDENTITY.scaled(Vector3(0.055,1.35,d*0.82)),Vector3(side*(w*0.5+0.025),y,0)))
+			index+=2
+	var windows:=MultiMeshInstance3D.new()
+	windows.multimesh=panes
+	windows.material_override=glass
+	proxy.add_child(windows)
+	var body:=StaticBody3D.new()
+	var shape:=CollisionShape3D.new()
+	var block:=BoxShape3D.new()
+	block.size=Vector3(w*0.87,h,d*0.87)
+	shape.shape=block
+	body.add_child(shape)
+	body.position=c+Vector3.UP*(h*0.5+0.18)
+	add_child(body)
+	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body})
+
+func stream_tick(anchor:Vector3,dt:float)->void:
+	if not safe_mode or street_stream.is_empty():
+		return
+	stream_clock+=dt
+	if stream_pending>=0:
+		var record:Dictionary=street_stream[stream_pending]
+		var status:=ResourceLoader.load_threaded_get_status(record.path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		stream_pending=-1
+		if status==ResourceLoader.THREAD_LOAD_LOADED:
+			var packed:=ResourceLoader.load_threaded_get(record.path) as PackedScene
+			if packed and anchor.distance_to(record.center)<DETAIL_RADIUS+20:
+				var result:=_place_street(packed,record.center,record.w,record.d)
+				if not result.is_empty():
+					record.model=result.node
+					record.proxy.hide()
+					# Same footprint/height as the actual model, updated safely away from player.
+					var block:=BoxShape3D.new()
+					block.size=result.size*Vector3(0.9,1,0.9)
+					record.shape.set_deferred("shape",block)
+					record.body.set_deferred("position",record.center+Vector3.UP*(result.size.y*0.5+0.18))
+				else:
+					stream_failures[record.path]=true
+		else:
+			stream_failures[record.path]=true
+		stream_clock=0.0
+		return
+	if stream_clock<0.24:
+		return
+	stream_clock=0.0
+	var ranked:Array[Dictionary]=[]
+	for i in range(street_stream.size()):
+		var record:Dictionary=street_stream[i]
+		var dist:float=anchor.distance_squared_to(record.center)
+		if dist<DETAIL_RADIUS*DETAIL_RADIUS and not stream_failures.has(record.path):
+			ranked.append({"i":i,"distance":dist})
+	ranked.sort_custom(func(a,b):return a.distance<b.distance)
+	var wanted:Dictionary={}
+	for i in range(mini(DETAIL_LIMIT,ranked.size())):
+		wanted[ranked[i].i]=true
+	for i in range(street_stream.size()):
+		var record:Dictionary=street_stream[i]
+		if is_instance_valid(record.model) and not wanted.has(i):
+			record.model.queue_free()
+			record.model=null
+			record.proxy.show()
+	for candidate in ranked:
+		var i:int=candidate.i
+		if not wanted.has(i):
+			break
+		var record:Dictionary=street_stream[i]
+		if not is_instance_valid(record.model):
+			var err:=ResourceLoader.load_threaded_request(record.path,"PackedScene",false)
+			if err==OK:
+				stream_pending=i
+			else:
+				stream_failures[record.path]=true
+			break
+
+func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
 	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),BLOCKS.size())
 	var path:="res://assets/district/"+str(BLOCKS[index])+".glb"
 	if not ResourceLoader.exists(path):
 		return false
+	if safe_mode:
+		_queue_street(path,c,w,d,stories)
+		return true
 	var packed:=load(path) as PackedScene
 	if not packed:
 		return false
-	var node:=packed.instantiate() as Node3D
-	add_child(node)
-	node.rotation.y=signf(-c.x)*PI/2 if absf(c.x)<30 else (PI if c.z>0 else 0.0)
-	var b:=_bounds(node)
-	if minf(b.size.x,b.size.z)<0.01:
-		node.free()
+	var result:=_place_street(packed,c,w,d)
+	if result.is_empty():
 		return false
-	var factor:=minf(minf(w/b.size.x,d/b.size.z),58.0/maxf(b.size.y,0.1))
-	node.scale*=factor
-	node.position=c-Vector3(b.get_center().x,b.position.y,b.get_center().z)*factor+Vector3.UP*0.18
-	var size:=b.size*factor
+	var size:Vector3=result.size
 	var body:=StaticBody3D.new()
 	var shape:=CollisionShape3D.new()
 	var block:=BoxShape3D.new()
@@ -303,12 +447,28 @@ func _street_model(c:Vector3,w:float,d:float)->bool:
 	body.add_child(shape)
 	body.position=c+Vector3.UP*(size.y*0.5+0.18)
 	add_child(body)
-	for mesh in node.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).visibility_range_end=210.0 if safe_mode else 420.0
 	return true
 
+func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
+	var node:=packed.instantiate() as Node3D
+	if node==null:
+		return {}
+	add_child(node)
+	node.rotation.y=signf(-c.x)*PI/2 if absf(c.x)<30 else (PI if c.z>0 else 0.0)
+	var b:=_bounds(node)
+	if minf(b.size.x,b.size.z)<0.01:
+		node.free()
+		return {}
+	var factor:=minf(minf(w/b.size.x,d/b.size.z),58.0/maxf(b.size.y,0.1))
+	node.scale*=factor
+	node.position=c-Vector3(b.get_center().x,b.position.y,b.get_center().z)*factor+Vector3.UP*0.18
+	var size:=b.size*factor
+	for mesh in node.find_children("*","MeshInstance3D",true,false):
+		(mesh as MeshInstance3D).visibility_range_end=210.0 if safe_mode else 420.0
+	return {"node":node,"size":size}
+
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
-	if profile>1 and _street_model(c,w,d):
+	if profile>1 and _street_model(c,w,d,stories):
 		return
 	var h := float(stories)*3.3+1.1
 	var wall: Material = brick if profile == 0 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
@@ -512,7 +672,8 @@ func _tree(p:Vector3)->void:
 		var b:=Basis(Vector3.UP,rot+n*PI/3).scaled_local(Vector3(height*0.77,height*0.86,1))
 		foliage_groups[[tile,kind]].append(Transform3D(b,foot+Vector3.UP*height*0.62))
 
-func _flush_trees()->void:
+func _flush_trees(stream:=false)->void:
+	var count:=0
 	for key in foliage_groups:
 		var transforms:Array=foliage_groups[key]
 		var mesh:=MultiMesh.new()
@@ -523,9 +684,12 @@ func _flush_trees()->void:
 			mesh.set_instance_transform(i,transforms[i])
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
-		group.visibility_range_end=160 if safe_mode else 215
+		group.visibility_range_end=215
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if safe_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		add_child(group)
+		count+=1
+		if stream and count%12==0:
+			await get_tree().process_frame
 	foliage_groups.clear()
 
 func _bounds(node: Node3D) -> AABB:

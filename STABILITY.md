@@ -1,16 +1,15 @@
-# Android stability build
-Android uses the OpenGL ES compatibility renderer, a 1280x640 logical viewport
-(expanded to the device aspect ratio), no MSAA, 30 fps in menus and 60 fps
-while driving. The showroom starts without the city, traffic, navigation graph
-or reflection probes. The first drive loads the city and eight traffic cars.
-The original road graph, cars, tuning and recorded RPM banks remain. The
-previous experimental per-car audio bus and low-pass effect are removed;
-parked engine/road loops are paused except during engine audition.
-Original textures remain in the sources; imported vehicle/city textures are
-limited to 2K/1K and VRAM compressed. The optional surface pack remains in the APK.
- 
-Test: tools/stability_smoke.gd -- --safe-mode exercises 10 vehicle changes,
-tuning, menu inactivity, lazy world startup, road contact, route and garage return.
-These are automated desktop tests, not confirmation of a fix on Android hardware.
-Logcat markers HAFEN_START, HAFEN_MENU_READY, HAFEN_WORLD_LOADING,
-HAFEN_WORLD_READY identify the last completed stage.
+# V32 – staged Android gameplay startup
+- Compatibility renderer retained; 30 FPS menus, 120 FPS driving target, VSync disabled when driving.
+- Staged terrain tiles, building blocks, road network, batched geometry, navigation graph and traffic.
+- Imported city meshes load one at a time near the player, with ten detailed meshes maximum;
+  distant buildings use lightweight geometry. Road and building collisions remain available.
+- Eight street cars share two real model variants to lower peak memory, all five playable cars retained.
+- Higher quality textures (4K general, 3K player, 2K buildings; 1K foliage and traffic),
+  2x MSAA, 2K shadows, 8x anisotropic filtering and day HDR panorama restored.
+- Logical viewport remains 1280x640, reflection probes remain disabled on Android.
+- The full map, recorded RPM banks, tuning and optional surface pack are retained.
+- Tests: repeated menu vehicle changes, staged load, wheel contact, navigation, garage return,
+  nearby asset streaming and distant asset unloading.
+- Desktop tests are not proof of Android stability or measured 120 FPS.
+- Logcat markers HAFEN_START, HAFEN_MENU_READY, HAFEN_LOAD, HAFEN_WORLD_READY,
+  HAFEN_GAMEPLAY_ENTER identify the last completed stage.
