@@ -162,6 +162,7 @@ func _spawn_car() -> void:
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.rotation = Vector3.ZERO
+	car.reset_physics_interpolation()
 	if showroom_active:
 		car.enter_showcase(WorkshopStage.ORIGIN)
 	_reset_look()
@@ -306,7 +307,7 @@ func _process(dt: float) -> void:
 		return
 	if safe_mode:
 		world.stream_tick(car.position,dt)
-	if is_instance_valid(probe) and probe.position.distance_to(car.position)>39:
+	if is_instance_valid(probe) and probe.position.distance_to(car.position)>(120.0 if safe_mode else 39.0):
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	sky_timer+=dt
@@ -359,6 +360,7 @@ func _reset_look()->void:
 		camera_height=car.global_position.y
 
 func _camera(dt: float) -> void:
+	chase.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if car == null:
 		return
 	if showroom_active:
@@ -415,11 +417,12 @@ func _camera(dt: float) -> void:
 		camera_distance=wanted_distance
 		chase.fov=target_fov
 	else:
-		var predicted:=car.global_position+car.linear_velocity*minf(dt,0.016)
+		var predicted:=car.get_global_transform_interpolated().origin
 		camera_anchor=camera_anchor.lerp(predicted,1.0-exp(-dt*18.0))
-		var yaw:=atan2(car.global_basis.z.x,car.global_basis.z.z)
+		var visual_basis:=car.get_global_transform_interpolated().basis
+		var yaw:=atan2(visual_basis.z.x,visual_basis.z.z)
 		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
-		camera_height=lerpf(camera_height,car.global_position.y,1-exp(-dt*14.0))
+		camera_height=lerpf(camera_height,predicted.y,1-exp(-dt*8.0))
 		chase.fov=lerpf(chase.fov,target_fov,1-exp(-dt*5.0))
 	var angle:=follow_angle+look_yaw
 	var direction:=Vector3(sin(angle),0,cos(angle))
@@ -633,6 +636,7 @@ func _leave_showroom()->void:
 	if is_instance_valid(probe):
 		probe.show()
 	car.leave_showcase(garage_return_pose)
+	car.reset_physics_interpolation()
 	env.ambient_light_color=Color("cadbec")
 	chase.far=1450.0
 	chase.h_offset=0
