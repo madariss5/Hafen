@@ -278,6 +278,11 @@ func drive(dt: float) -> void:
 		apply_central_force(-planar_velocity/planar_speed*minf(drag_force,mass*planar_speed/maxf(dt,0.001)))
 	if global_basis.y.y>0.6:
 		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
+	# Damp suspension pitch oscillation only while supported by the road.
+	# Do not force a horizontal chassis on hills or suppress airborne rotation.
+	if grounded>=3 and global_basis.y.y>0.6:
+		var pitch_rate:=angular_velocity.dot(global_basis.x.normalized())
+		apply_torque(-global_basis.x.normalized()*mass*pitch_rate*1.35)
 	_ground_shadow()
 	_capture_wheel_poses()
 	_update_lights()
