@@ -241,6 +241,7 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 				for k in range(-4,5):
 					_box(drain+Vector3(0,0.009,k*0.085),Vector3(0.42,0.01,0.033),metal)
 			if downtown and (absf(c.x)<78 or absf(c.z)<30):
+				_pedestrian_paving(c)
 				_furniture(c)
 			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
 			if is_park:
@@ -615,6 +616,28 @@ func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
 	label.visibility_range_end=85.0
 	label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(label)
+
+func _pedestrian_paving(c:Vector3)->void:
+	var stone:=_mat("aaa39a",0.91)
+	var border:=_mat("777b7b",0.89)
+	var accent:=_mat("b5aca0",0.92)
+	# Keep all decorative paving on the sidewalk, outside building footprints.
+	for side in [-1,1]:
+		_box(c+Vector3(side*16.1,0.184,0),Vector3(2.35,0.012,34.0),stone)
+		_box(c+Vector3(0,0.185,side*16.1),Vector3(29.5,0.014,2.35),stone)
+		for k in range(-16,17):
+			var offset:=float(k)
+			_box(c+Vector3(side*16.1,0.194,offset),Vector3(2.35,0.006,0.025),border)
+			if absf(offset)<15:
+				_box(c+Vector3(offset,0.195,side*16.1),Vector3(0.025,0.006,2.35),border)
+		_box(c+Vector3(side*16.1,0.196,0),Vector3(0.025,0.006,34.0),border)
+		_box(c+Vector3(side*17.05,0.197,0),Vector3(0.18,0.008,34.0),accent)
+		_box(c+Vector3(0,0.197,side*17.05),Vector3(29.5,0.008,0.18),accent)
+		var planter:=c+Vector3(side*16.0,0.18,-side*7.5)
+		_box(planter+Vector3.UP*0.19,Vector3(0.85,0.38,1.65),border)
+		_box(planter+Vector3.UP*0.39,Vector3(0.71,0.04,1.51),_mat("514637",0.96))
+		for j in [-1,0,1]:
+			_box(planter+Vector3(0,0.47,float(j)*0.43),Vector3(0.55,0.18,0.38),grass)
 
 func _furniture(c:Vector3)->void:
 	var timber:=_mat("9e7046",0.76)
