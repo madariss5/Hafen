@@ -767,7 +767,26 @@ func _tree(p:Vector3)->void:
 	for id in [-1,kind]:
 		if not foliage_groups.has([tile,id]):
 			foliage_groups[[tile,id]]=[]
+	# Branches connect the trunk to the individual crown volumes.
+	if not canopies.has(-2):
+		var branch:=CylinderMesh.new()
+		branch.top_radius=0.035
+		branch.bottom_radius=0.105
+		branch.height=1.0
+		branch.radial_segments=12
+		branch.material=_mat("514637",0.9)
+		canopies[-2]=branch
+	if not foliage_groups.has([tile,-2]):
+		foliage_groups[[tile,-2]]=[]
 	var trunk_h:=height*0.43
+	for n in range(5):
+		var angle:=rot+n*TAU/5.0
+		var start:=foot+Vector3.UP*trunk_h*0.72
+		var end:=foot+Vector3(cos(angle)*height*0.18,height*0.65,sin(angle)*height*0.18)
+		var axis:Vector3=end-start
+		var orientation:=Quaternion(Vector3.UP,axis.normalized())
+		var branch_basis:=Basis(orientation).scaled_local(Vector3(1,axis.length(),1))
+		foliage_groups[[tile,-2]].append(Transform3D(branch_basis,(start+end)*0.5))
 	foliage_groups[[tile,-1]].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(Vector3(1,trunk_h,1)),foot+Vector3.UP*trunk_h*0.5))
 	for n in range(7):
 		var angle:=rot+n*TAU/6.0
