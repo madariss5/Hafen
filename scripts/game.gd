@@ -50,6 +50,12 @@ var camera_anchor:=Vector3.ZERO
 var camera_speed_filtered:=0.0
 var nav_timer:=0.0
 var nav_last_target:=Vector2(INF,INF)
+var imported:ImportedWorld
+var pack_notice:=""
+var relocating:=false
+var stream_waiting:=false
+var wait_at:=Vector2.ZERO
+var last_safe_pose:=Transform3D.IDENTITY
 
 func _ready() -> void:
 	print("HAFEN_START safe=",safe_mode," renderer=",RenderingServer.get_current_rendering_method())
@@ -68,6 +74,8 @@ func _ready() -> void:
 	_build_home()
 	_show_home()
 	print("HAFEN_MENU_READY world=",world_built)
+	if not pack_notice.is_empty():
+		_notify_world_error.call_deferred(pack_notice)
 
 func _setup_world() -> void:
 	var holder := WorldEnvironment.new()
@@ -119,10 +127,20 @@ func _setup_world() -> void:
 	sun.shadow_blur=1.28
 	sun.light_angular_distance=0.42
 	add_child(sun)
-	world = HarborWorld.new()
+	if FileAccess.file_exists(ImportedWorld.PACK_PATH):
+		var candidate:=ImportedWorld.new()
+		if candidate.prepare_from_file():
+			imported=candidate
+			world=imported
+		else:
+			pack_notice="Neues Kartenpaket nicht verwendbar: "+candidate.load_error
+			candidate.free()
+	if world==null:
+		world=HarborWorld.new()
 	add_child(world)
 	world.safe_mode=safe_mode
-	if not safe_mode:
+	# Imported collision is staged asynchronously from the showroom.
+	if not safe_mode and imported==null:
 		world.build()
 		world_built=true
 	if safe_mode:
@@ -201,6 +219,10 @@ func _setup_hud() -> void:
 	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
 
 func _spawn_traffic(stream:=false) -> void:
+	# Legacy NPC routes do not belong on imported roads. Lane-level AI
+	# will be enabled after verified OpenDRIVE lane metadata is supplied.
+	if imported!=null:
+		return
 	for i in range(8 if safe_mode else 18):
 		# All five existing licensed street LOD models, no extra moving vehicles.
 		var path:String=Catalog.CARS[i%Catalog.CARS.size()].traffic
@@ -257,7 +279,9 @@ func _spawn_traffic(stream:=false) -> void:
 			await get_tree().process_frame
 
 func _physics_process(dt: float) -> void:
-	if car == null or showroom_active:
+	if car == null or showroom_active or relocating:
+		return
+	if imported!=null and not _imported_drive_ready():
 		return
 	car.steer_in = -hud.steer
 	car.throttle_in = 0.0 if garage_open or hud.menu_open or hud.map_open or parked_gear else hud.gas
@@ -267,14 +291,28 @@ func _physics_process(dt: float) -> void:
 	_traffic(dt)
 	if hud.parking_mode and not hud.menu_open:
 		_parking(dt)
-	if car.global_position.y < -2.0 or absf(car.global_position.x)>1140 or absf(car.global_position.z)>900:
+	if imported!=null:
+		# Save a recovery pose only on actual, upright wheel contact.
+		var contacts:=0
+		for wheel in car.wheel_nodes:
+			if wheel.is_in_contact():
+				contacts+=1
+		if contacts>=3 and car.global_basis.y.y>0.85:
+			last_safe_pose=Transform3D(Basis(Vector3.UP,car.rotation.y),car.global_position+Vector3.UP*0.25)
+		if imported.outside(car.global_position) or car.global_position.y<last_safe_pose.origin.y-24.0:
+			_reset_car()
+	elif car.global_position.y < -2.0 or absf(car.global_position.x)>1140 or absf(car.global_position.z)>900:
 		_reset_car()
 
 func _process(dt: float) -> void:
 	if showroom_active:
 		_camera(dt)
 		return
-	if safe_mode:
+	if relocating:
+		_camera(dt)
+		hud.set_readout(0.0,"Kartenkacheln werden geladen …","P")
+		return
+	if safe_mode or imported!=null:
 		world.stream_tick(car.position,dt)
 	if is_instance_valid(probe) and probe.position.distance_to(car.position)>39:
 		probe.position=car.position+Vector3.UP*2
@@ -287,12 +325,13 @@ func _process(dt: float) -> void:
 	nav_timer+=dt
 	if car and hud:
 		var kmh := car.linear_velocity.length() * 3.6
-		var spot: Vector3 = world.park_spots[park_index]
+		var spot:Vector3=world.park_spots[park_index] if not world.park_spots.is_empty() else car.global_position
 		var dist := car.global_position.distance_to(spot)
 		hud.rpm=car.rpm
 		hud.current_ratio=car.gear_index+1
 		hud.signal_dir=car.signal_dir
 		hud.map_pos=car.position
+		hud.nav.elevation=car.position.y
 		hud.heading=car.rotation.y
 		hud.destination=spot
 		var description: String="%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt"
@@ -523,6 +562,9 @@ func _position_traffic(node:Node3D,distance:float)->void:
 		node.transform=StreetTraffic.surface_pose(point,direction,world.terrain_surface)
 
 func _parking(dt: float) -> void:
+	if world.park_spots.is_empty():
+		hud.parking_mode=false
+		return
 	var spot: Vector3 = world.park_spots[park_index]
 	var flat := Vector2(car.global_position.x - spot.x, car.global_position.z - spot.z).length()
 	if flat < 2.2 and car.linear_velocity.length() < 0.6:
@@ -534,7 +576,12 @@ func _parking(dt: float) -> void:
 		park_hold = 0.0
 
 func _travel(index:int)->void:
-	if index<0 or index>=world.landmarks.size() or showroom_active:
+	if index<0 or index>=world.landmarks.size() or showroom_active or relocating:
+		return
+	if imported!=null:
+		_begin_relocation()
+		var result:Dictionary=await imported.prepare_destination(index,[car.get_rid()])
+		await _finish_relocation(result)
 		return
 	var place:Dictionary=world.landmarks[index]
 	var p:Vector2=place.point
@@ -551,6 +598,15 @@ func _travel(index:int)->void:
 	_reset_look()
 
 func _reset_car() -> void:
+	if imported!=null:
+		if relocating:
+			return
+		_begin_relocation()
+		var result:Dictionary=await imported.prepare_location(last_safe_pose,[car.get_rid()])
+		if not result.get("ok",false):
+			result=await imported.prepare_destination(0,[car.get_rid()])
+		await _finish_relocation(result)
+		return
 	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.reverse=false
 	car.linear_velocity = Vector3.ZERO
@@ -559,7 +615,84 @@ func _reset_car() -> void:
 	car.reset_wheel_visuals()
 	_reset_look()
 
+func _notify_world_error(message:String)->void:
+	var dialog:=AcceptDialog.new()
+	dialog.title="Kartenpaket"
+	dialog.dialog_text=message
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+
+func _begin_relocation()->void:
+	relocating=true
+	stream_waiting=false
+	car.freeze=true
+	car.linear_velocity=Vector3.ZERO
+	car.angular_velocity=Vector3.ZERO
+	hud.cancel_touches()
+
+func _finish_relocation(result:Dictionary)->void:
+	if not result.get("ok",false):
+		# A failed target load may have evicted the old road. Restore a
+		# verified recovery point before ever releasing the vehicle.
+		var reason:String=str(result.get("error","Ziel nicht verfügbar"))
+		result=await imported.prepare_location(last_safe_pose,[car.get_rid()])
+		if not result.get("ok",false):
+			result=await imported.prepare_destination(0,[car.get_rid()])
+		_notify_world_error(reason)
+	if not result.get("ok",false):
+		relocating=false
+		stream_waiting=true
+		wait_at=Vector2(INF,INF)
+		# Never allow a fall into unloaded geometry. Reset stays available.
+		return
+	car.global_transform=result.pose
+	last_safe_pose=result.pose
+	car.linear_velocity=Vector3.ZERO
+	car.angular_velocity=Vector3.ZERO
+	car.reverse=false
+	parked_gear=false
+	hud.parking_mode=false
+	hud.waypoint=null
+	hud.nav.goal=null
+	hud.cancel_touches()
+	car.reset_wheel_visuals()
+	car.freeze=false
+	relocating=false
+	stream_waiting=false
+	_reset_look()
+
+func _imported_drive_ready()->bool:
+	var p:=car.global_position
+	var at:=Vector2(p.x,p.z)
+	if not imported.streamer.contains(at):
+		_reset_car()
+		return false
+	if stream_waiting:
+		if wait_at.is_finite() and imported.streamer.failed_at(wait_at):
+			_reset_car()
+			return false
+		if not wait_at.is_finite() or not imported.streamer.ready_at(wait_at):
+			return false
+		stream_waiting=false
+		car.freeze=false
+	# Look ahead far enough for the current velocity. The streamer loads
+	# much farther than this guard; it only triggers on late/missing IO.
+	var future:=p+car.linear_velocity*0.45
+	var ahead:=Vector2(future.x,future.z)
+	if not imported.streamer.ready_at(at) or (imported.streamer.contains(ahead) and not imported.streamer.ready_at(ahead)):
+		wait_at=at if not imported.streamer.ready_at(at) else ahead
+		stream_waiting=true
+		car.linear_velocity=Vector3.ZERO
+		car.angular_velocity=Vector3.ZERO
+		car.freeze=true
+		return false
+	return true
+
 func _toggle_garage() -> void:
+	if relocating:
+		return
 	if garage_open:
 		_close_garage(false)
 	else:
@@ -569,6 +702,9 @@ func _enter_showroom()->void:
 	if showroom_active:
 		return
 	garage_return_pose=car.global_transform
+	if imported!=null and stream_waiting:
+		garage_return_pose=last_safe_pose
+	stream_waiting=false
 	showroom_active=true
 	if safe_mode:
 		Engine.max_fps=30
@@ -609,7 +745,7 @@ func _leave_showroom()->void:
 	_reset_look()
 
 func _open_garage()->void:
-	if loading_world or garage_open:
+	if loading_world or garage_open or relocating:
 		return
 	_enter_showroom()
 	garage_open=true
@@ -739,6 +875,8 @@ func _save() -> void:
 			dir.rename("hafen_tune.json.tmp","hafen_tune.json")
 
 func _show_home()->void:
+	if relocating:
+		return
 	if garage_open:
 		_close_garage(true)
 		return
@@ -755,7 +893,10 @@ func _show_home()->void:
 	_refresh()
 
 func _start(parking:bool)->void:
-	if loading_world:
+	if loading_world or relocating:
+		return
+	if imported!=null and parking and world.park_spots.is_empty():
+		_notify_world_error("Dieses Kartenpaket enthält noch keine geprüften Parkplätze.")
 		return
 	if not world_built:
 		loading_world=true
@@ -767,7 +908,8 @@ func _start(parking:bool)->void:
 		style.bg_color=Color("08131d")
 		overlay.add_theme_stylebox_override("panel",style)
 		var label:=Label.new()
-		label.text="Nordhafen wird geladen …"
+		var region_name:="Open World" if imported!=null else "Nordhafen"
+		label.text=region_name+" wird geladen …"
 		label.add_theme_font_size_override("font_size",32)
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -780,16 +922,29 @@ func _start(parking:bool)->void:
 		var old_mask:=chase.cull_mask
 		chase.cull_mask=0
 		await world.build(true,func(phase): 
-			label.text="Nordhafen · "+phase+" …"
+			label.text=region_name+" · "+phase+" …"
 			print("HAFEN_LOAD ",phase))
+		if imported!=null and not imported.loaded:
+			chase.cull_mask=old_mask
+			overlay.queue_free()
+			loading_world=false
+			_notify_world_error(imported.load_error)
+			return
 		world_built=true
-		label.text="Nordhafen · Navigation …"
+		if imported!=null:
+			garage_return_pose=imported.initial_pose
+			last_safe_pose=imported.initial_pose
+		label.text=region_name+" · Navigation …"
 		print("HAFEN_LOAD navigation")
 		await get_tree().process_frame
 		hud.map_routes=world.map_lines
-		await hud.nav.build(world.map_lines,get_tree())
+		if imported!=null:
+			await hud.nav.build_world(imported.roads,get_tree())
+			await hud.configure_imported_map(world.map_lines,imported.map_bounds,get_tree())
+		else:
+			await hud.nav.build(world.map_lines,get_tree())
 		hud.places=world.landmarks
-		label.text="Nordhafen · Verkehr …"
+		label.text=region_name+" · Verkehr …"
 		print("HAFEN_LOAD traffic")
 		await get_tree().process_frame
 		await _spawn_traffic(true)
@@ -885,7 +1040,7 @@ func _build_home()->void:
 	column.size=Vector2(352,540)
 	column.add_theme_constant_override("separation",12)
 	_caption(column,"H A F E N K U R V E",16,Color("73d6c6"))
-	_caption(column,"Nordhafen",44,Color.WHITE)
+	_caption(column,"Open World" if imported!=null else "Nordhafen",44,Color.WHITE)
 	var rule:=HSeparator.new()
 	column.add_child(rule)
 	selected_label=_caption(column,"",26,Color.WHITE)
