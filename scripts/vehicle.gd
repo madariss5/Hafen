@@ -192,13 +192,10 @@ func drive(dt: float) -> void:
 		wheel.wheel_friction_slip=move_toward(wheel.wheel_friction_slip,target_grip,dt*9.0)
 	var surface_grip:=grip_sum/float(grounded) if grounded>0 else 1.0
 	var rolling_drag:=rolling_sum/float(grounded) if grounded>0 else 0.0
-	# Bicycle-model cornering envelope: a real car cannot hold parking-lot
-	# steering lock at motorway speed. Low-speed input range stays unchanged.
+	# Consistent arcade steering lock at all speeds; tire grip still limits cornering.
 	var low_lock:=0.59+0.075*int(tune.steer_lock)
-	var lateral_limit:=9.4*surface_grip*(1.0+0.07*int(tune.tires))
-	var speed_lock:=atan(wheelbase*lateral_limit/maxf(speed*speed,0.1))
-	var aim:=minf(low_lock,speed_lock)*steer_in*(0.68+0.32*absf(steer_in))
-	steering=move_toward(steering,aim,dt*(3.25 if absf(aim)<absf(steering) else 1.65))
+	var aim:=low_lock*clampf(steer_in,-1.0,1.0)
+	steering=move_toward(steering,aim,dt*(4.2 if absf(aim)<absf(steering) else 3.2))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
 	shift_time=maxf(0,shift_time-dt)
 	# Wheel radius, real per-model gear ratios, final drive and a slipping
@@ -444,6 +441,10 @@ func _build_wheels() -> void:
 func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 	var raw:=wheel.transform
 	var axle:=raw.basis.x.normalized()
+	# Keep the visual axle in the chassis plane; apply configured camber below.
+	var flat_axle:=Vector3(axle.x,0.0,axle.z)
+	if flat_axle.length_squared()>0.5:
+		axle=flat_axle.normalized()
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
 		return Transform3D(Basis.IDENTITY,raw.origin)
