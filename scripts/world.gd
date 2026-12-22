@@ -2,6 +2,8 @@ class_name HarborWorld
 extends Node3D
 # Original coastal city. Geometry is measured in metres; street and collision
 # layouts use one grid rather than placing randomly rotated buildings on roads.
+var traffic_signals:Array[Dictionary]=[]
+var signal_clock:=0.0
 var park_spots: Array[Vector3] = []
 var map_lines:Array[PackedVector2Array]=[]
 var landmarks:Array[Dictionary]=[]
@@ -261,6 +263,10 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 					_tree(c+offset)
 			if stream:
 				await get_tree().process_frame
+	if downtown:
+		for ix in [-2,0,2]:
+			for iz in [-2,0,2]:
+				_add_signal_intersection(origin+Vector3(ix*GRID,0,iz*GRID))
 	# Zebra markings and stop lines only at intersections, not under buildings.
 	for i in range(-rings+1,rings):
 		for j in range(-rings+1,rings):
@@ -880,3 +886,67 @@ func change_surface(kind:String,button:Button)->void:
 		button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
 	pending=false
 
+
+func _add_signal_intersection(center:Vector3)->void:
+	var record:Dictionary={"center":center,"heads":[],"phase":0}
+	for axis in range(2):
+		for side in [-1,1]:
+			var pos:=center+ (Vector3(side*9.0,0,side*7.3) if axis==0 else Vector3(-side*7.3,0,side*9.0))
+			_box(pos+Vector3.UP*2.15,Vector3(0.13,4.3,0.13),metal)
+			var head:=Node3D.new()
+			add_child(head)
+			head.position=pos+Vector3.UP*3.65
+			head.rotation.y=(PI*0.5 if axis==0 else 0.0)+(PI if side<0 else 0.0)
+			_proxy_box(head,Vector3.ZERO,Vector3(0.32,0.94,0.24),dark)
+			var lamps:Array[StandardMaterial3D]=[]
+			for k in range(3):
+				var mat:=StandardMaterial3D.new()
+				mat.albedo_color=Color("252525")
+				mat.emission_enabled=true
+				var lens:=MeshInstance3D.new()
+				var sphere:=SphereMesh.new()
+				sphere.radius=0.105
+				sphere.height=0.21
+				lens.mesh=sphere
+				lens.scale=Vector3(1,1,0.35)
+				lens.position=Vector3(0,0.29-k*0.29,0.13)
+				lens.material_override=mat
+				head.add_child(lens)
+				lamps.append(mat)
+			record.heads.append({"axis":axis,"lamps":lamps})
+	traffic_signals.append(record)
+	_update_signal(record,0)
+
+func _update_signal(record:Dictionary,phase:int)->void:
+	record.phase=phase
+	for head in record.heads:
+		var active:=0
+		if phase==0 and head.axis==0 or phase==3 and head.axis==1:
+			active=2
+		elif phase==1 and head.axis==0 or phase==4 and head.axis==1:
+			active=1
+		for k in range(3):
+			var mat:StandardMaterial3D=head.lamps[k]
+			var color:Color=[Color("ff2424"),Color("ffb323"),Color("27f65b")][k]
+			mat.albedo_color=color if k==active else Color("242424")
+			mat.emission=color if k==active else Color.BLACK
+			mat.emission_energy_multiplier=1.5
+
+func tick_signals(dt:float)->void:
+	signal_clock=fmod(signal_clock+dt,32.0)
+	for record in traffic_signals:
+		var t:=fmod(signal_clock+absf(record.center.x+record.center.z)*0.035,32.0)
+		var phase:=0 if t<12.0 else (1 if t<15.0 else (2 if t<16.0 else (3 if t<28.0 else (4 if t<31.0 else 5))))
+		if record.phase!=phase:
+			_update_signal(record,phase)
+
+func traffic_must_stop(position:Vector3,direction:Vector3)->bool:
+	var axis:=0 if absf(direction.x)>absf(direction.z) else 1
+	for record in traffic_signals:
+		var delta:Vector3=record.center-position
+		var ahead:=delta.dot(direction)
+		var lateral:float=absf(delta.z) if axis==0 else absf(delta.x)
+		if lateral<5.5 and ahead>=9.0 and ahead<15.0:
+			if not (record.phase==0 and axis==0 or record.phase==3 and axis==1):
+				return true
+	return false
