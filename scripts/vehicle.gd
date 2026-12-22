@@ -845,15 +845,13 @@ func _rebuild_aero()->void:
 
 func _node_bounds(node: Node3D) -> AABB:
 	var inverse := node.global_transform.affine_inverse()
-	var boxes: Array[AABB] = []
+	var result:=AABB(Vector3.ZERO,Vector3.ONE)
+	var found:=false
 	for n in node.find_children("*","MeshInstance3D",true,false):
-		var mi := n as MeshInstance3D
-		boxes.append(inverse * mi.global_transform * mi.get_aabb())
-	if boxes.is_empty():
-		return AABB(Vector3.ZERO,Vector3.ONE)
-	var result := boxes[0]
-	for b in boxes:
-		result=result.merge(b)
+		var mi:=n as MeshInstance3D
+		var bounds:=inverse * mi.global_transform * mi.get_aabb()
+		result=result.merge(bounds) if found else bounds
+		found=true
 	return result
 
 var rear_leds:Array[StandardMaterial3D]=[]
