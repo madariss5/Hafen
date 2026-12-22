@@ -234,8 +234,11 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 		var q := float(i) * GRID
 		map_lines.append(PackedVector2Array([Vector2(origin.x+q,origin.z-extent-ROAD_HALF),Vector2(origin.x+q,origin.z+extent+ROAD_HALF)]))
 		map_lines.append(PackedVector2Array([Vector2(origin.x-extent-ROAD_HALF,origin.z+q),Vector2(origin.x+extent+ROAD_HALF,origin.z+q)]))
-		_solid(origin+Vector3(q,0.023,0), Vector3(ROAD_HALF*2,0.046,extent*2+ROAD_HALF*2), asphalt)
+		# Horizontal strips own the intersections; vertical strips fill only the gaps.
 		_solid(origin+Vector3(0,0.024,q), Vector3(extent*2+ROAD_HALF*2,0.048,ROAD_HALF*2), asphalt)
+		for segment in range(-rings,rings):
+			var z:float=(float(segment)+0.5)*GRID
+			_solid(origin+Vector3(q,0.024,z),Vector3(ROAD_HALF*2,0.048,GRID-ROAD_HALF*2),asphalt)
 		for j in range(-rings,rings):
 			var mid := (float(j)+0.5)*GRID
 			_mark_segment(origin+Vector3(q,0.06,mid),false)
