@@ -168,3 +168,5 @@ jobs:
 # Rebuild: Android sky initialization fix 72b46d2
 
 # Rebuild: interpolation and reflection optimization 9834d87
+
+# Build trigger: tuning mesh cache and streaming optimizations 3157ce1
