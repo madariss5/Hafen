@@ -25,6 +25,8 @@ const GRID := 48.0
 const ROAD_HALF := 6.5
 
 var facade_materials:Dictionary={}
+var proxy_mesh_cache:Dictionary={}
+var shared_window_mesh:=BoxMesh.new()
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 
 func build(stream:=false, progress:=Callable()) -> void:
@@ -327,9 +329,11 @@ var stream_failures:Dictionary={}
 
 func _proxy_box(parent:Node3D,p:Vector3,size:Vector3,mat:Material)->void:
 	var instance:=MeshInstance3D.new()
-	var mesh:=BoxMesh.new()
-	mesh.size=size
-	instance.mesh=mesh
+	if not proxy_mesh_cache.has(size):
+		var mesh:=BoxMesh.new()
+		mesh.size=size
+		proxy_mesh_cache[size]=mesh
+	instance.mesh=proxy_mesh_cache[size]
 	instance.material_override=mat
 	instance.position=p
 	parent.add_child(instance)
@@ -343,7 +347,7 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	_proxy_box(proxy,Vector3.UP*(h+0.32),Vector3(w+0.35,0.28,d+0.35),roof)
 	var panes:=MultiMesh.new()
 	panes.transform_format=MultiMesh.TRANSFORM_3D
-	panes.mesh=BoxMesh.new()
+	panes.mesh=shared_window_mesh
 	var nx:=maxi(2,int(w/3.2))
 	var nz:=maxi(2,int(d/3.2))
 	panes.instance_count=stories*2*(nx+nz)
