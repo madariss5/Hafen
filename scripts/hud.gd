@@ -184,12 +184,15 @@ func cancel_touches()->void:
 		look_active.emit(false)
 	steering_angle=0.0
 
+var redraw_clock:=0.0
+
 func _process(dt: float) -> void:
 	if root==null:
 		return
 	var areas := _areas()
-	hand=touches.values().has(12)
-	if not touches.values().has(0):
+	var roles:=touches.values()
+	hand=roles.has(12)
+	if not roles.has(0):
 		steering_angle=move_toward(steering_angle,0,dt*8.2)
 	var g := 0.0
 	var b := 0.0
@@ -222,7 +225,10 @@ func _process(dt: float) -> void:
 	gas=move_toward(gas,g,dt*12.0)
 	brake=move_toward(brake,b,dt*14.0)
 	steer=move_toward(steer,st,dt*8.0)
-	root.queue_redraw()
+	redraw_clock+=dt
+	if redraw_clock>=1.0/60.0 or not OS.has_feature("android"):
+		redraw_clock=fmod(redraw_clock,1.0/60.0)
+		root.queue_redraw()
 
 var panel_styles:Dictionary={}
 
