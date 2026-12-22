@@ -470,6 +470,7 @@ func _capture_wheel_poses()->void:
 		var next:=_wheel_pose(wheel_nodes[i])
 		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
 		wheel_to[i]=next
+		wheel_rigs[i].transform=next
 	visual_physics_frame=frame
 
 func _process(_dt:float)->void:
@@ -485,7 +486,6 @@ func _process(_dt:float)->void:
 	if wheel_rigs.is_empty():
 		return
 	for i in range(wheel_rigs.size()):
-		wheel_rigs[i].transform=wheel_to[i]
 		if i<brake_frames.size():
 			var rig:=wheel_rigs[i]
 			var axle:=rig.basis.x.normalized()
