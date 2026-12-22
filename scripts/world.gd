@@ -214,6 +214,9 @@ func _flush(stream:=false) -> void:
 			mm.set_instance_transform(i, transforms[i])
 		instance.multimesh = mm
 		instance.material_override = key[1]
+		# Thin asphalt slabs cannot cast meaningful shadows onto the road.
+		if key[1]==asphalt:
+			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# Flat surface markings do not need to be rendered into shadow maps.
 		var casts_shadow:=false
 		for transform in transforms:
