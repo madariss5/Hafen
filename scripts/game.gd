@@ -46,6 +46,9 @@ var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user
 var world_built:=false
 var loading_world:=false
 var switching_car:=false
+var app_suspended:=false
+var showroom_resources:Dictionary={}
+var showroom_resource_order:Array[String]=[]
 var sky_timer:=0.0
 var camera_anchor:=Vector3.ZERO
 var camera_speed_filtered:=0.0
@@ -282,7 +285,7 @@ func _spawn_traffic(stream:=false) -> void:
 			await get_tree().process_frame
 
 func _physics_process(dt: float) -> void:
-	if car == null or showroom_active:
+	if app_suspended or switching_car or car == null or showroom_active:
 		return
 	car.steer_in = -hud.steer
 	car.throttle_in = 0.0 if garage_open or hud.menu_open or hud.map_open or parked_gear else hud.gas
@@ -296,7 +299,7 @@ func _physics_process(dt: float) -> void:
 		_reset_car()
 
 func _process(dt: float) -> void:
-	if switching_car or not is_instance_valid(car):
+	if app_suspended or switching_car or not is_instance_valid(car):
 		return
 	if showroom_active:
 		_camera(dt)
@@ -870,14 +873,24 @@ func _select_car(delta_index:int)->void:
 	var next_index:=posmod(car_index+delta_index,Catalog.CARS.size())
 	var next_spec:Dictionary=Catalog.CARS[next_index]
 	var path:String=str(next_spec.get("path",""))
-	var cached:Resource=null
-	if not next_spec.has("coach") and not path.is_empty() and ResourceLoader.exists(path):
+	var cached:Resource=showroom_resources.get(path)
+	if cached==null and not next_spec.has("coach") and not path.is_empty() and ResourceLoader.exists(path):
 		var err:=ResourceLoader.load_threaded_request(path,"PackedScene",false)
 		if err==OK:
-			while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var deadline:=Time.get_ticks_msec()+15000
+			while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec()<deadline:
 				await get_tree().process_frame
 			if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED:
 				cached=ResourceLoader.load_threaded_get(path)
+	if cached==null and not next_spec.has("coach"):
+		switching_car=false
+		return
+	if cached!=null:
+		showroom_resources[path]=cached
+		showroom_resource_order.erase(path)
+		showroom_resource_order.append(path)
+		while showroom_resource_order.size()>2:
+			showroom_resources.erase(showroom_resource_order.pop_front())
 	if is_instance_valid(car):
 		car.hide()
 		car.collision_layer=0
@@ -976,3 +989,31 @@ func _build_home()->void:
 	)
 
 
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_PAUSED:
+		app_suspended=true
+		if is_instance_valid(hud):
+			hud.touches.clear()
+			hud.positions.clear()
+			hud.gas=0.0
+			hud.brake=0.0
+			hud.steer=0.0
+			hud.hand=false
+		if is_instance_valid(car):
+			car.throttle_in=0.0
+			car.steer_in=0.0
+		print("HAFEN_APP_PAUSED")
+	elif what==NOTIFICATION_APPLICATION_RESUMED:
+		app_suspended=false
+		call_deferred("_restore_android_window")
+
+func _restore_android_window()->void:
+	if not OS.has_feature("android") or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Engine.max_fps=30 if showroom_active else 120
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if showroom_active else DisplayServer.VSYNC_DISABLED)
+	_reset_look()
+	print("HAFEN_APP_RESUMED fps=",Engine.max_fps)
