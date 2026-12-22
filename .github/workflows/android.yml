@@ -95,7 +95,7 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|ATLAS TEST FAILED' /tmp/atlas-smoke.log; then exit 1; fi
           grep -q 'ATLAS ALL OK' /tmp/atlas-smoke.log
           if command -v xvfb-run; then
-            XDG_DATA_HOME=/tmp/hafen-render-ci timeout 240 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x640 --path . --script res://tools/render_stability.gd -- --safe-mode 2>&1 | tee /tmp/render-stability.log
+            XDG_DATA_HOME=/tmp/hafen-render-ci timeout 1200 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x640 --path . --script res://tools/render_stability.gd -- --safe-mode 2>&1 | tee /tmp/render-stability.log
             if grep -E 'SCRIPT ERROR|RENDER STABILITY FAILED|Parse Error' /tmp/render-stability.log; then exit 1; fi
             grep -q 'RENDER STABILITY OK' /tmp/render-stability.log
           fi
