@@ -43,6 +43,7 @@ jobs:
           rm -rf assets/vehicles/premium assets/vehicles/kenney assets/vehicles/rgs
           python3 -c "import PIL" || python3 -m pip install Pillow
           python3 tools/foliage.py
+          python3 tools/surfaces.py
       - name: Install Android SDK directly
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -72,12 +73,17 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.5.tres
       - name: Export
         run: |
+          set -o pipefail
+          python3 -m unittest discover -s tools -p 'test_verify_apk.py'
           godot --headless --editor --path . --import 2>&1 | tee /tmp/godot-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then exit 1; fi
           python3 tools/mobile_imports.py
           godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          timeout 90 godot --headless --path . --script res://tools/surface_smoke.gd 2>&1 | tee /tmp/surface-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|SURFACE FAILED' /tmp/surface-smoke.log; then exit 1; fi
+          grep -q 'SURFACE ALL OK' /tmp/surface-smoke.log
           # Validate the combined-world loader without requiring the proprietary editor or downloaded map art.
           python3 -m unittest discover -s tools/world -p 'test_*.py'
           timeout 90 godot --headless --path . --script res://tools/world/stream_smoke.gd 2>&1 | tee /tmp/world-stream.log
@@ -113,8 +119,7 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
-          python3 tools/surfaces.py 2>&1 | tee /tmp/streets.log
-          grep -q '^SURFACES ' /tmp/streets.log
+          python3 tools/verify_apk.py build/unsigned.apk
           unzip -tq build/unsigned.apk
           du -h build/unsigned.apk
       - name: Sign APK
@@ -125,6 +130,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/Hafenkurve.apk
           stat -c "SIGNED %s bytes" build/Hafenkurve.apk
           (cd build && sha256sum Hafenkurve.apk > Hafenkurve.apk.sha256)
+          python3 tools/verify_apk.py build/Hafenkurve.apk --reference build/unsigned.apk
           unzip -tq build/Hafenkurve.apk
       - uses: actions/upload-artifact@v4
         with:
