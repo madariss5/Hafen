@@ -29,6 +29,8 @@ static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = 
 	if triplanar:
 		mat.uv1_triplanar = true
 		mat.uv1_world_triplanar = true
+		# Sharper axis selection reduces visible blending across planar faces.
+		mat.uv1_triplanar_sharpness = 8.0
 		mat.uv1_scale = Vector3.ONE * (0.32 if kind in ["brick","concrete","plaster"] else 0.19)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = mat
