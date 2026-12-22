@@ -78,6 +78,9 @@ jobs:
           godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
+          timeout 90 godot --headless --path . --script res://tools/traffic_slope_smoke.gd 2>&1 | tee /tmp/traffic-slope.log
+          if grep -E 'SCRIPT ERROR|TRAFFIC SLOPE FAILED|Parse Error' /tmp/traffic-slope.log; then exit 1; fi
+          grep -q 'TRAFFIC SLOPE ALL OK' /tmp/traffic-slope.log
           XDG_DATA_HOME=/tmp/hafen-stability-ci timeout 240 godot --headless --path . --script res://tools/stability_smoke.gd -- --safe-mode 2>&1 | tee /tmp/stability.log
           if grep -E 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/stability.log; then exit 1; fi
           grep -q 'STABILITY ALL OK' /tmp/stability.log
