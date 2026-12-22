@@ -2,6 +2,9 @@ class_name HarborWorld
 extends Node3D
 
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
+const StagedLoad = preload("res://scripts/staged_load.gd")
+var city_resources:Dictionary={}
+var city_preloaded:=false
 # Original coastal city. Geometry is measured in metres; street and collision
 # layouts use one grid rather than placing randomly rotated buildings on roads.
 var traffic_signals:Array[Dictionary]=[]
@@ -33,6 +36,26 @@ var facade_materials:Dictionary={}
 var proxy_mesh_cache:Dictionary={}
 var shared_window_mesh:=BoxMesh.new()
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
+
+func city_scene(path:String)->PackedScene:
+	if city_preloaded:
+		return city_resources.get(path) as PackedScene
+	return load(path) as PackedScene if ResourceLoader.exists(path) else null
+
+func _prepare_city_assets(progress:Callable)->void:
+	var paths:Array[String]=[]
+	for spec in Catalog.CARS:
+		paths.append(str(spec.traffic))
+	for name in TREE_ASSETS:
+		paths.append("res://assets/district/"+str(name)+".glb")
+	for i in range(paths.size()):
+		if progress.is_valid():
+			progress.call("Stadtmodelle %d/%d"%[i+1,paths.size()])
+		await get_tree().process_frame
+		var scene:=await StagedLoad.resource(get_tree(),paths[i],"PackedScene",15000) as PackedScene
+		if scene!=null:
+			city_resources[paths[i]]=scene
+	city_preloaded=true
 
 func build(stream:=false, progress:=Callable()) -> void:
 	rng.seed = 783
@@ -82,6 +105,7 @@ func build(stream:=false, progress:=Callable()) -> void:
 		_terrain()
 	_water()
 	if stream:
+		await _prepare_city_assets(progress)
 		progress.call("Innenstadt")
 		await _district(Vector3.ZERO, 4, true, true)
 		progress.call("Stadtviertel")
@@ -344,6 +368,8 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 					var tactile:=_mat("c7b58d",0.92)
 					_box(c+Vector3(corner*7.0,0.185,side*9.5),Vector3(0.8,0.025,1.8),tactile)
 					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
+			if stream:
+				await get_tree().process_frame
 
 func _district_style(c:Vector3)->String:
 	if c.z>105.0 or c.x>380.0:
@@ -508,16 +534,19 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	var nz:=maxi(2,int(d/3.2))
 	panes.instance_count=stories*2*(nx+nz)
 	var index:=0
+	var pane_transforms:Array[Transform3D]=[]
 	for floor in range(stories):
 		var y:=2.0+floor*3.3
 		for side in [-1,1]:
 			for k in range(nx):
 				var x:float=(float(k)+0.5)*w/nx-w*0.5
-				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(w/nx*0.62,1.65,0.07)),Vector3(x,y,side*(d*0.5+0.035))))
+				pane_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(w/nx*0.62,1.65,0.07)),Vector3(x,y,side*(d*0.5+0.035))))
+				panes.set_instance_transform(index,pane_transforms[index])
 				index+=1
 			for k in range(nz):
 				var z:float=(float(k)+0.5)*d/nz-d*0.5
-				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(0.07,1.65,d/nz*0.62)),Vector3(side*(w*0.5+0.035),y,z)))
+				pane_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.07,1.65,d/nz*0.62)),Vector3(side*(w*0.5+0.035),y,z)))
+				panes.set_instance_transform(index,pane_transforms[index])
 				index+=1
 	var windows:=MultiMeshInstance3D.new()
 	windows.multimesh=panes
@@ -530,7 +559,7 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	trim.mesh=shared_window_mesh
 	trim.instance_count=stories*2*(nx+nz)+4
 	for j in range(panes.instance_count):
-		var pane:=panes.get_instance_transform(j)
+		var pane:=pane_transforms[j]
 		var front:=pane.basis.x.length()>0.1
 		var sill_size:=Vector3(pane.basis.x.length()+0.22,0.12,0.24) if front else Vector3(0.24,0.12,pane.basis.z.length()+0.22)
 		var outward:=Vector3(0,0,signf(pane.origin.z)*0.08) if front else Vector3(signf(pane.origin.x)*0.08,0,0)
@@ -755,7 +784,10 @@ func _lot(c: Vector3) -> void:
 		var path:String=Catalog.CARS[posmod(i,Catalog.CARS.size())].traffic
 		if not ResourceLoader.exists(path):
 			continue
-		var parked:Node3D=load(path).instantiate()
+		var packed:=city_scene(path)
+		if packed==null:
+			continue
+		var parked:Node3D=packed.instantiate()
 		add_child(parked)
 		var b:=_bounds(parked)
 		if b.size.x>b.size.z:
@@ -915,7 +947,7 @@ func _prepare_authored_tree(kind:int)->Array:
 	var path:="res://assets/district/"+str(TREE_ASSETS[kind])+".glb"
 	if not ResourceLoader.exists(path) or not is_inside_tree():
 		return parts
-	var packed:=load(path) as PackedScene
+	var packed:=city_scene(path)
 	if packed==null:
 		return parts
 	parts=_authored_tree_meshes(packed)
@@ -956,7 +988,6 @@ func _authored_tree_meshes(packed:PackedScene)->Array:
 		if mi.mesh==null:
 			continue
 		var mesh:=mi.mesh
-		var copied:=false
 		for surface in range(mesh.get_surface_count()):
 			var mat:=mi.get_active_material(surface)
 			var base:=mat as BaseMaterial3D
@@ -967,9 +998,6 @@ func _authored_tree_meshes(packed:PackedScene)->Array:
 				cutout.alpha_scissor_threshold=0.36
 				mat=cutout
 			if mat!=mesh.surface_get_material(surface):
-				if not copied:
-					mesh=mesh.duplicate() as Mesh
-					copied=true
 				mesh.surface_set_material(surface,mat)
 		parts.append({"mesh":mesh,"transform":normalizer*mi.global_transform})
 	template.free()
