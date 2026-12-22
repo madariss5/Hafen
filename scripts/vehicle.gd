@@ -386,7 +386,7 @@ func _build_wheels() -> void:
 				var measured_radius:=0.0
 				for part in visual.find_children("*","MeshInstance3D",true,false):
 					var mi:=part as MeshInstance3D
-					mi.lod_bias=8.0
+					mi.lod_bias=2.0 if OS.has_feature("android") else 8.0
 					if not mi.mesh:
 						continue
 					var xf:=global_transform.affine_inverse()*mi.global_transform
@@ -571,7 +571,7 @@ func _style_real_model()->void:
 		if not mesh.mesh:
 			continue
 		# Only the player model receives this close-up LOD bias.
-		mesh.lod_bias=8.0
+		mesh.lod_bias=2.0 if OS.has_feature("android") else 8.0
 		for i in range(mesh.mesh.get_surface_count()):
 			var src:=mesh.get_active_material(i) as StandardMaterial3D
 			if not src:
@@ -585,8 +585,8 @@ func _style_real_model()->void:
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			var key:=mat.resource_name.to_lower()
 			if "paint 1" in key or "paint_1" in key:
-				mat.metallic=0.46
-				mat.roughness=0.24
+				mat.metallic=0.32
+				mat.roughness=0.20
 				mat.clearcoat_enabled=true
 				mat.clearcoat=0.9
 				mat.clearcoat_roughness=0.12
@@ -635,8 +635,8 @@ func _apply_real_paint()->void:
 			if is_paint:
 				if tune.painted:
 					mat.albedo_color=paint
-				mat.metallic=[0.46,0.72,0.27,0.04][int(tune.finish)]
-				mat.roughness=[0.24,0.19,0.42,0.75][int(tune.finish)]
+				mat.metallic=[0.32,0.65,0.20,0.04][int(tune.finish)]
+				mat.roughness=[0.20,0.17,0.42,0.75][int(tune.finish)]
 				mat.clearcoat_enabled=int(tune.finish)<2
 				mat.clearcoat=0.90
 				mat.clearcoat_roughness=0.13
