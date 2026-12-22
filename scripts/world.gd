@@ -24,6 +24,7 @@ const ROAD_TOP:=0.048
 const GRID := 48.0
 const ROAD_HALF := 6.5
 
+var facade_materials:Dictionary={}
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 
 func build(stream:=false, progress:=Callable()) -> void:
@@ -342,17 +343,25 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	var panes:=MultiMesh.new()
 	panes.transform_format=MultiMesh.TRANSFORM_3D
 	panes.mesh=BoxMesh.new()
-	panes.instance_count=stories*4
+	var nx:=maxi(2,int(w/3.2))
+	var nz:=maxi(2,int(d/3.2))
+	panes.instance_count=stories*2*(nx+nz)
 	var index:=0
 	for floor in range(stories):
 		var y:=2.0+floor*3.3
 		for side in [-1,1]:
-			panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(w*0.82,1.35,0.055)),Vector3(0,y,side*(d*0.5+0.025))))
-			panes.set_instance_transform(index+1,Transform3D(Basis.IDENTITY.scaled(Vector3(0.055,1.35,d*0.82)),Vector3(side*(w*0.5+0.025),y,0)))
-			index+=2
+			for k in range(nx):
+				var x:float=(float(k)+0.5)*w/nx-w*0.5
+				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(w/nx*0.62,1.65,0.07)),Vector3(x,y,side*(d*0.5+0.035))))
+				index+=1
+			for k in range(nz):
+				var z:float=(float(k)+0.5)*d/nz-d*0.5
+				panes.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3(0.07,1.65,d/nz*0.62)),Vector3(side*(w*0.5+0.035),y,z)))
+				index+=1
 	var windows:=MultiMeshInstance3D.new()
 	windows.multimesh=panes
 	windows.material_override=glass
+	windows.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	proxy.add_child(windows)
 	var body:=StaticBody3D.new()
 	var shape:=CollisionShape3D.new()
@@ -392,7 +401,7 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 			stream_failures[record.path]=true
 		stream_clock=0.0
 		return
-	if stream_clock<0.24:
+	if stream_clock<0.40:
 		return
 	stream_clock=0.0
 	var ranked:Array[Dictionary]=[]
@@ -407,7 +416,7 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 		wanted[ranked[i].i]=true
 	for i in range(street_stream.size()):
 		var record:Dictionary=street_stream[i]
-		if is_instance_valid(record.model) and not wanted.has(i):
+		if is_instance_valid(record.model) and not wanted.has(i) and (anchor.distance_squared_to(record.center)>pow(DETAIL_RADIUS+32.0,2) or ranked.size()>=DETAIL_LIMIT):
 			record.model.queue_free()
 			record.model=null
 			record.proxy.show()
@@ -471,7 +480,9 @@ func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
 	if profile>1 and _street_model(c,w,d,stories):
 		return
 	var h := float(stories)*3.3+1.1
-	var wall: Material = brick if profile == 0 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
+	if not facade_materials.has(profile):
+		facade_materials[profile]=brick if profile == 0 else Pbr.material("plaster", Color(["a7b3b6","c7bcac","d7d1c5","b2b5ae","97a1a5"][profile]))
+	var wall:Material=facade_materials[profile]
 	_solid(c+Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),wall)
 	_box(c+Vector3.UP*(h+0.30),Vector3(w+0.44,0.27,d+0.44),roof)
 	_box(c+Vector3(0,h+0.68,d*0.5),Vector3(w+0.2,0.66,0.24),concrete)
@@ -658,7 +669,7 @@ func _tree(p:Vector3)->void:
 		mat.emission_texture=mat.albedo_texture
 		mat.emission=Color("9bf078")
 		mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
-		mat.emission_energy_multiplier=0.46
+		mat.emission_energy_multiplier=0.20
 		mat.metallic_specular=0.06
 		var quad:=QuadMesh.new()
 		quad.material=mat
