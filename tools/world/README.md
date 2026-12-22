@@ -77,7 +77,7 @@ or terrain meshes.
 `origin`, local XZ `bounds` [minX,minZ,maxX,maxZ], optional local yaw,
 scene SHA-256, and a `dependencies` object mapping res paths to verified
 SHA-256 hashes. Road lines are arrays of [x,y,z] points, landmarks include
-name, position and yaw_deg.
+name, position and yaw_deg. Optional region `parking_spots` are actual reviewed [x,y,z] parking coordinates.
 
 A connector is a region with an exported geometry tile and roads. The
 top-level `links` list names pairs of connected road ends via
@@ -96,23 +96,35 @@ The default validation requires all eleven requested CARLA regions.
 The opt-out `require_all_carla_towns: false` is intended for small
 development/fixture packs only; do not present them as the combined world.
 
-## Runtime and integration checkpoint
+## Runtime integration
 
-`WorldTileStream` consumes the validated pack. It loads the spawn area
-before letting the car move, then streams scenes asynchronously within a
-550 m distance of tile bounds, retains a hysteresis margin to 850 m,
-limits concurrent loads to two, installs at most one per tick and releases
-far geometry/collision. The initial limits are tunable and need Adreno
-840 device measurements; they do not prove 120 FPS.
+The game now selects the imported-world adapter automatically only when
+`res://assets/world/combined/manifest.json` exists and validates with all eleven
+required CARLA regions, their road lines, physical tiles and named starts.
+If the manifest is absent, the old world remains unchanged; if it is invalid,
+the player sees an error and the legacy world remains available. The branch
+does not include any real CARLA model bytes yet.
 
-Before replacing `HarborWorld`, wire the real pack's paths into the game
-spawn, reset, parking, map bounds, navigation and traffic. Freeze the car
-until nearby collision is ready on new spawn/fast travel; remove the fixed
-legacy +/-1140 m x +/-900 m reset limits and replace them with pack
-coverage; use region road graph instead of the legacy tiny-city paths.
-Verify the actual driving surface and terrain on each seam, then remove
-the legacy world in its own commit. No placeholder tile or test fixture
-is activated in the game.
+The imported mode stages the nearby tiles asynchronously, checks a real static
+collision at the start/fast-travel position, and keeps the vehicle frozen until
+physics is ready. It restores a verified last driving position after a failed
+travel. A tile-coverage check replaces the old small-map reset boundaries.
+Missing collision is never replaced with an invented ground plane.
+
+The navigation graph retains road elevation, uses compact samples and joins
+only nearby 3D segment endpoints. Its minimap uses a spatial segment index
+rather than traversing the entire region every frame. The overview fits the
+actual tile bounds and pages through named destinations. Ensure the source
+polylines are split at real junctions, not just drawn through intersections.
+Roadway topology must be verified against the source OpenDRIVE. NPC routes
+from Nordhafen intentionally remain disabled in imported mode until the
+verified new lane-level traffic data is available. Park training only becomes
+available when source regions supply explicit `parking_spots` coordinates,
+not random road spawn points.
+
+The Android export preset includes the combined JSON manifest and excludes the
+collision-only fixture files. Streaming limits remain provisional until real
+assets are profiled on mobile; this does not prove 120 FPS.
 
 ## Local validation
 
@@ -120,6 +132,7 @@ is activated in the game.
 python3 -m unittest discover -s tools/world -p 'test_*.py'
 godot --headless --editor --path . --import
 godot --headless --path . --script res://tools/world/stream_smoke.gd
+godot --headless --path . --script res://tools/world/integration_smoke.gd
 ```
 
 The tiny collision-only fixture scenes are strictly for automated tests
