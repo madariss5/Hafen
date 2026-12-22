@@ -834,19 +834,26 @@ func _start(parking:bool)->void:
 		_traffic(0.0)
 		for npc in traffic:
 			npc.hide()
-		print("HAFEN_LOAD sky")
-		# Restore the detailed day sky after the heavy map construction.
-		for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
-			if ResourceLoader.exists(path):
-				var panorama:=PanoramaSkyMaterial.new()
-				panorama.panorama=load(path) as Texture2D
-				day_sky=Sky.new()
-				day_sky.radiance_size=Sky.RADIANCE_SIZE_128
-				day_sky.sky_material=panorama
-				if last_day:
-					env.sky=day_sky
-				break
+		label.text="Nordhafen · Himmel …"
+		await get_tree().process_frame
+		# Android retains the existing procedural sky to avoid HDR radiance stalls.
+		if not OS.has_feature("android"):
+			print("HAFEN_LOAD sky")
+			# Restore the detailed day sky after the heavy map construction.
+			for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
+				if ResourceLoader.exists(path):
+					var panorama:=PanoramaSkyMaterial.new()
+					panorama.panorama=load(path) as Texture2D
+					day_sky=Sky.new()
+					day_sky.radiance_size=Sky.RADIANCE_SIZE_128
+					day_sky.sky_material=panorama
+					if last_day:
+						env.sky=day_sky
+					break
 		sun.directional_shadow_max_distance=82
+		await get_tree().process_frame
+		label.text="Nordhafen · Renderer …"
+		print("HAFEN_LOAD renderer")
 		await get_tree().process_frame
 		garage_panel.surface_available=world_built and not world.street_choices().is_empty()
 		chase.cull_mask=old_mask
