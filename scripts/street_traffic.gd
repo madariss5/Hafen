@@ -65,6 +65,26 @@ static func corner_speed(route:Dictionary,distance:float,cruise:float)->float:
 	var angle:=absf(a.angle_to(b))
 	return lerpf(cruise,4.7,smoothstep(0.12,1.15,angle))
 
+# Fit a local driving plane to the road at axle and track offsets.
+# The transform origin is at the normalized model's ground contact, not
+# the lowest corner of a world-axis bounding box (which changes on hills).
+static func surface_pose(point:Vector2,direction:Vector2,height:Callable,lift:=0.126)->Transform3D:
+	var forward:=direction.normalized()
+	if forward.is_zero_approx():
+		forward=Vector2.DOWN
+	var right:=Vector2(forward.y,-forward.x)
+	var front:=point+forward*1.3
+	var back:=point-forward*1.3
+	var left:=point-right*0.8
+	var side:=point+right*0.8
+	var long_grade:=(float(height.call(front.x,front.y))-float(height.call(back.x,back.y)))/2.6
+	var cross_grade:=(float(height.call(side.x,side.y))-float(height.call(left.x,left.y)))/1.6
+	var z_axis:=Vector3(forward.x,long_grade,forward.y).normalized()
+	var x_axis:=Vector3(right.x,cross_grade,right.y).normalized()
+	var up:=z_axis.cross(x_axis).normalized()
+	x_axis=up.cross(z_axis).normalized()
+	return Transform3D(Basis(x_axis,up,z_axis),Vector3(point.x,float(height.call(point.x,point.y))+lift,point.y))
+
 static func configure_visual(model:Node3D,variant:int)->Dictionary:
 	var rear:Array[BaseMaterial3D]=[]
 	var front:Array[BaseMaterial3D]=[]
@@ -121,3 +141,4 @@ static func update_visual(data:Dictionary,dt:float,speed:float,steer:float,braki
 		material.emission_energy_multiplier=4.2 if braking else (1.3 if night else 0.12)
 	for material in data.front:
 		material.emission_energy_multiplier=3.0 if night else 0.02
+
