@@ -396,7 +396,11 @@ func _camera(dt: float) -> void:
 
 func _apply_day() -> void:
 	var ang := (time_of_day / 24.0) * TAU - PI * 0.5
-	sun.rotation_degrees = Vector3(-maxf(5.0, sin(ang)*67.0), 35.0, 0)
+	var solar_pitch:= -maxf(5.0, sin(ang)*67.0)
+	# Avoid tiny direction changes that destabilize the shadow projection.
+	var stable_pitch:=snappedf(solar_pitch,0.1)
+	if absf(sun.rotation_degrees.x-stable_pitch)>0.05 or absf(sun.rotation_degrees.y-35.0)>0.05:
+		sun.rotation_degrees=Vector3(stable_pitch,35.0,0)
 	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
 	sun.light_energy = 0.15 + day * 1.33
 	sun.light_color = Color("ffae77").lerp(Color("fff3e5"),smoothstep(0.08,0.83,day))
