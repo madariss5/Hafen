@@ -308,7 +308,8 @@ func _process(dt: float) -> void:
 	if safe_mode:
 		world.stream_tick(car.position,dt)
 	if is_instance_valid(probe) and probe.position.distance_to(car.position)>(120.0 if safe_mode else 39.0):
-		probe.position=car.position+Vector3.UP*2
+		if not safe_mode:
+			probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
 	sky_timer+=dt
 	if sky_timer>=0.25:
