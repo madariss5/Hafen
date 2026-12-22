@@ -82,7 +82,7 @@ func _run() -> void:
 				return
 		print("CITY CAR OK ",game.car.spec.id," lenses ",game.car.indicator_left.size(),"/",game.car.indicator_right.size())
 		game._show_home()
-		game._select_car(1)
+		await game._select_car(1)
 	if game.car.spec.id!=Catalog.CARS[0].id:
 		_fail("vehicle selection wrap")
 		return
