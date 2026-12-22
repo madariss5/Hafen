@@ -193,7 +193,7 @@ func _process(dt: float) -> void:
 	var roles:=touches.values()
 	hand=roles.has(12)
 	if not roles.has(0):
-		steering_angle=move_toward(steering_angle,0,dt*21.9)
+		steering_angle=move_toward(steering_angle,0.0,dt*clampf(absf(steering_angle)*6.0,2.4,18.0))
 	var g := 0.0
 	var b := 0.0
 	var st := clampf(steering_angle/TAU,-1,1) if wheel_mode else 0.0
