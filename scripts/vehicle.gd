@@ -1007,6 +1007,7 @@ func _build_headlight_projectors(side:float,front:float)->void:
 		lamp.spot_range = 42.0
 		lamp.spot_angle = 33.0
 		lamp.light_energy = 0.0
+		lamp.visible=false
 		lamp.light_color = Color("fff1dc")
 		add_child(lamp)
 
@@ -1318,6 +1319,8 @@ func _update_lights() -> void:
 	head_r.light_color=lamp_color
 	head_l.light_energy = energy
 	head_r.light_energy = energy
+	head_l.visible=lights_on
+	head_r.visible=lights_on
 
 func _set_blink(mesh: MeshInstance3D, on: bool) -> void:
 	mesh.visible=on
