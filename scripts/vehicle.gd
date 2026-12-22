@@ -615,6 +615,7 @@ func _apply_real_tuning()->void:
 
 func _apply_real_paint()->void:
 	var paint:=Color.from_string(str(tune.paint),Color("c43b2b"))
+	var paint_materials:Dictionary={}
 	for n in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
 		if not mi.mesh:
@@ -627,6 +628,9 @@ func _apply_real_paint()->void:
 			var is_paint:bool="paint 1" in key or "paint_1" in key
 			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
 			if not is_paint and not is_window:
+				continue
+			if paint_materials.has(src):
+				mi.set_surface_override_material(i,paint_materials[src])
 				continue
 			var mat:=src.duplicate() as StandardMaterial3D
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -650,6 +654,7 @@ func _apply_real_paint()->void:
 				var tint:=clampf(1.0-0.18*int(tune.tint),0.40,1.0)
 				var c:=mat.albedo_color
 				mat.albedo_color=Color(c.r*tint,c.g*tint,c.b*tint,c.a)
+			paint_materials[src]=mat
 			mi.set_surface_override_material(i,mat)
 
 func _clear_parts(list:Array[Node3D])->void:
