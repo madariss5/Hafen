@@ -122,6 +122,7 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 	var cut:=material(Color("b9c1c8"),0.96,0.20)
 	var rubber:=material(Color("15171a"),0.0,0.86)
 	var black:=material(Color("22262b"),0.25,0.52)
+	var mobile:=OS.has_feature("android")
 	var w:=width*0.5
 	var rr:float=radius*[0.70,0.76,0.81,0.85][diameter]
 	# Rounded carcass and four circumferential grooves, not a solid cylinder.
@@ -131,10 +132,10 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 		profile.append(Vector2(f*w,radius-0.005))
 		profile.append(Vector2(f*w+0.004,radius))
 	profile.append_array([Vector2(w*0.75,radius),Vector2(w*0.94,radius*0.956),Vector2(w*1.01,lerpf(rr,radius,0.34)),Vector2(w,rr*0.99),Vector2(-w,rr*0.99)])
-	revolve(root,profile,112,rubber,"Tire carcass and grooves",true)
+	revolve(root,profile,80 if mobile else 112,rubber,"Tire carcass and grooves",true)
 	var outer:=w*0.90
-	revolve(root,[Vector2(-w*0.79,rr*0.96),Vector2(-w*0.79,rr*0.82),Vector2(outer-0.022,rr*0.84),Vector2(outer,rr*0.96),Vector2(outer,rr*0.999),Vector2(-w*0.79,rr*0.96)],80,black,"Deep alloy barrel")
-	revolve(root,[Vector2(outer-0.022,rr*0.90),Vector2(outer,rr*0.90),Vector2(outer+0.005,rr*0.97),Vector2(outer-0.006,rr),Vector2(outer-0.023,rr*0.99),Vector2(outer-0.022,rr*0.90)],96,cut,"Machined rim lip")
+	revolve(root,[Vector2(-w*0.79,rr*0.96),Vector2(-w*0.79,rr*0.82),Vector2(outer-0.022,rr*0.84),Vector2(outer,rr*0.96),Vector2(outer,rr*0.999),Vector2(-w*0.79,rr*0.96)],64 if mobile else 80,black,"Deep alloy barrel")
+	revolve(root,[Vector2(outer-0.022,rr*0.90),Vector2(outer,rr*0.90),Vector2(outer+0.005,rr*0.97),Vector2(outer-0.006,rr),Vector2(outer-0.023,rr*0.99),Vector2(outer-0.022,rr*0.90)],72 if mobile else 96,cut,"Machined rim lip")
 	var count:int=[5,5,10,6,5,12,10,6,15,8][style]
 	var width_scale:float=[0.050,0.050,0.023,0.042,0.029,0.018,0.014,0.022,0.018,0.037][style]
 	for k in range(count):
@@ -162,7 +163,7 @@ static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,
 	# the non-rolling steering frame by DriveVehicle.
 	var disc:=material(Color("777c80"),0.75,0.46)
 	var dr:float=rr*0.73
-	revolve(root,[Vector2(outer-0.076,rr*0.24),Vector2(outer-0.076,dr),Vector2(outer-0.055,dr),Vector2(outer-0.055,rr*0.24),Vector2(outer-0.076,rr*0.24)],72,disc,"Vented brake disc")
+	revolve(root,[Vector2(outer-0.076,rr*0.24),Vector2(outer-0.076,dr),Vector2(outer-0.055,dr),Vector2(outer-0.055,rr*0.24),Vector2(outer-0.076,rr*0.24)],48 if mobile else 72,disc,"Vented brake disc")
 	# All twenty engraved slots are drawn in one mesh surface.
 	var slot_mesh:=SurfaceTool.new()
 	slot_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
