@@ -122,11 +122,17 @@ static func _batch_wheel(root:Node3D)->void:
 		var mat:=part.material_override
 		if mat==null:
 			continue
-		if not groups.has(mat):
-			groups[mat]=[]
-		groups[mat].append(part)
-	for mat in groups:
-		var parts:Array=groups[mat]
+		if not part.mesh is ArrayMesh:
+			continue
+		var array_mesh:=part.mesh as ArrayMesh
+		if array_mesh.surface_get_primitive_type(0)!=Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var key:=str([mat.get_instance_id(),array_mesh.surface_get_format(0),part.cast_shadow,part.lod_bias])
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(part)
+	for key in groups:
+		var parts:Array=groups[key]
 		if parts.size()<2:
 			continue
 		var st:=SurfaceTool.new()
@@ -136,7 +142,9 @@ static func _batch_wheel(root:Node3D)->void:
 		var merged:=MeshInstance3D.new()
 		merged.name="BatchedWheelSurface"
 		merged.mesh=st.commit()
-		merged.material_override=mat
+		merged.material_override=parts[0].material_override
+		merged.cast_shadow=parts[0].cast_shadow
+		merged.lod_bias=parts[0].lod_bias
 		root.add_child(merged)
 		for part in parts:
 			root.remove_child(part)
