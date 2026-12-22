@@ -214,6 +214,14 @@ func _flush(stream:=false) -> void:
 			mm.set_instance_transform(i, transforms[i])
 		instance.multimesh = mm
 		instance.material_override = key[1]
+		# Flat surface markings do not need to be rendered into shadow maps.
+		var casts_shadow:=false
+		for transform in transforms:
+			if transform.basis.y.length()>0.04:
+				casts_shadow=true
+				break
+		if not casts_shadow:
+			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 		count+=1
 		if stream and count%12==0:
