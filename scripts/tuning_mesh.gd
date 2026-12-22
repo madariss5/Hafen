@@ -378,3 +378,70 @@ static func underglow(parent:Node3D,bounds:AABB,level:int)->void:
 		lamp.omni_attenuation=1.4
 		lamp.shadow_enabled=false
 		parent.add_child(lamp)
+
+# Front projection samples (centre to outer edge), rear channels and sill kick.
+const FIT := {
+	"bmw_m4":["G82 Twin", [88,82,69,76,108,116,112,94], [-0.69,-0.43,-0.14,0.14,0.43,0.69],0.084],
+	"bmw_m2":["F87 Clubsport", [54,54,58,66,79,97,96,81], [-0.57,-0.19,0.19,0.57],0.058],
+	"nissan_gtr":["R35 Circuit", [155,153,148,138,130,124,128,134], [-0.8,-0.54,-0.29,0,0.29,0.54,0.8],0.122],
+	"audi_r8":["R8 V-Fin", [65,68,72,78,91,112,120,112], [-0.78,-0.58,-0.26,0.26,0.58,0.78],0.095],
+	"mazda_rx7":["FD Under Sweep", [139,138,132,121,108,95,78,63], [-0.64,-0.32,0,0.32,0.64],0.046]
+}
+
+static func fitted(parent:Node3D,id:String,front:Array,rear:Array,centers:Array[Vector3],radii:Array[float],widths:Array[float],level:int)->void:
+	var cfg:Array=FIT[id]
+	var scale_factor:=0.76 if level==1 else 1.0
+	var mat:=carbon()
+	var rows:Array=[]
+	var edge:Array=[]
+	var half:float=front.back().x
+	for i in range(15):
+		var p:Vector3=front[i]
+		var depth:=float(cfg[1][absi(i-7)])*0.001*scale_factor
+		var h:=maxf(0.094,p.y-0.017)
+		var z:=p.z+depth
+		var flare:=smoothstep(0.75,1.0,absf(p.x)/half)*float(cfg[3])*scale_factor
+		rows.append([Vector3(p.x,h,p.z-0.135),Vector3(p.x,h+0.032,p.z-0.026),Vector3(p.x,h+0.017,z-0.024),Vector3(p.x,h+0.011,z-0.004),Vector3(p.x,h,z),Vector3(p.x,h-0.008,z-0.016),Vector3(p.x,h-0.009,p.z-0.135)])
+		edge.append(Vector3(p.x,h,z))
+		if flare>0.0:
+			var fin:Array=[]
+			for dx in [-0.005,0.005]:
+				var x:float=p.x+dx
+				fin.append([Vector3(x,h,p.z-0.058),Vector3(x,h+flare+0.018,p.z-0.035),Vector3(x,h+0.018,z-0.009),Vector3(x,h,z-0.009)])
+			loft(parent,fin,mat,"Lip end fence")
+	loft(parent,rows,mat,str(cfg[0])+" nose",true)
+	if id in ["bmw_m4","nissan_gtr","audi_r8"] and level==2:
+		for start in [0,10]:
+			var tier:Array=[]
+			for j in range(5):
+				var p:Vector3=edge[start+j]
+				var y:=p.y+0.036+0.019*sin(PI*j/4.0)
+				tier.append([Vector3(p.x,y,p.z-0.155),Vector3(p.x,y+0.012,p.z-0.15),Vector3(p.x,y+0.009,p.z-0.026),Vector3(p.x,y,p.z-0.022)])
+			loft(parent,tier,mat,"Upper corner blade",true)
+	var pan:Array=[]
+	for p in rear:
+		var y:=maxf(0.118,p.y-0.01)
+		var z:float=p.z-0.067*scale_factor
+		pan.append([Vector3(p.x,y-0.018,z+0.39),Vector3(p.x,y+0.008,z+0.39),Vector3(p.x,y+0.048,z+0.045),Vector3(p.x,y+0.035,z),Vector3(p.x,y+0.016,z)])
+	loft(parent,pan,mat,"Rising diffuser tray",true)
+	for frac in cfg[2]:
+		var f:=7.0+7.0*float(frac)
+		var p:Vector3=rear[floori(f)].lerp(rear[ceili(f)],f-floorf(f))
+		var y:=maxf(0.118,p.y-0.01)
+		var z:=p.z-0.067*scale_factor
+		var vane:Array=[]
+		for dx in [-0.006,0.006]:
+			var x:float=p.x+dx
+			vane.append([Vector3(x,y+0.025,z+0.34),Vector3(x,y+0.045,z+0.013),Vector3(x,y-0.047*scale_factor,z-0.028),Vector3(x,y-0.049*scale_factor,z+0.2),Vector3(x,y-0.021,z+0.34)])
+		loft(parent,vane,mat,"Rear channel")
+	for side in [-1,1]:
+		var rail:Array=[]
+		for i in range(25):
+			var t:=float(i)/24
+			var z:=lerpf(centers[2].z+radii[2]+0.025,centers[0].z-radii[0]-0.025,t)
+			var kick:float=cfg[3]*pow(1.0-t,6)*scale_factor
+			var x:=lerpf(absf(centers[2].x)+widths[2]*0.43,absf(centers[0].x)+widths[0]*0.43,t)
+			var outer:float=side*(x+scale_factor*(0.039+0.029*cos(TAU*t)))
+			var inner:float=side*(x-0.136)
+			rail.append([Vector3(inner,0.13,z),Vector3(inner,0.176,z),Vector3(outer-side*0.025,0.163+kick,z),Vector3(outer,0.148+kick,z),Vector3(outer,0.127,z)])
+		loft(parent,rail,mat,"Rocker extension",true)

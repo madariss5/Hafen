@@ -13,7 +13,7 @@ const DEFAULTS := {
 	"swap":0,"intake":0,"ecu":0,"fuel":0,"exhaust":0,"tires":0,"gearbox":0,"ratio":0,"weight":0,"drive":0
 }
 const LIMITS := {
-	"engine":3,"turbo":3,"brakes":3,"suspension":3,"rim":7,"spoiler":3,"kit":0,"vinyl":3,
+	"engine":3,"turbo":3,"brakes":3,"suspension":3,"rim":7,"spoiler":3,"kit":2,"vinyl":3,
 	"front":3,"rear":3,"skirts":3,"fenders":2,"exhaust_tip":3,
 	"canards":3,"tow_hook":3,"plate":3,"underglow":5,"headlights":2,
 	"camber_front":4,"camber_rear":4,"antiroll":3,"damping":3,"spring_bias":2,"steer_lock":3,"throttle_map":2,"differential":3,"aero_balance":3,
@@ -32,6 +32,7 @@ const STAGES := ["Serie","Sport","Club","Track"]
 const SECTIONS := ["Karosserie","Räder","Lack & Folie","Motor","Fahrwerk","Antrieb","Garage"]
 const ROWS := {
 	"Karosserie":[
+		["kit","Modellpaket · Front, Seite, Heck",["Einzelteile","Street","Club"]],
 		["front","Frontsplitter",["Serie","Street","Sport","Track"]],
 		["rear","Heckdiffusor",["Serie","Street","Sport","Track"]],
 		["skirts","Seitenschweller",["Serie","Street","Sport","Track"]],

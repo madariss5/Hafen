@@ -83,7 +83,8 @@ func _setup_world() -> void:
 	night.ground_horizon_color=Color("23313d")
 	night_sky.sky_material=night
 	env.sky=day_sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution=0.48
 	env.ambient_light_color=Color("cadbec")
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
@@ -97,7 +98,9 @@ func _setup_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 82.0
-	sun.shadow_opacity=0.83
+	sun.directional_shadow_blend_splits=true
+	sun.shadow_normal_bias=1.1
+	sun.shadow_opacity=0.87
 	sun.shadow_blur=1.28
 	sun.light_angular_distance=0.42
 	add_child(sun)
@@ -108,7 +111,7 @@ func _setup_world() -> void:
 	probe.size=Vector3(105,34,105)
 	probe.max_distance=98.0
 	probe.cull_mask=1
-	probe.intensity=0.52
+	probe.intensity=0.76
 	probe.ambient_mode=ReflectionProbe.AMBIENT_DISABLED
 	probe.position=Vector3(-3.2,2,-72)
 	probe.update_mode=ReflectionProbe.UPDATE_ONCE
@@ -147,6 +150,7 @@ func _setup_hud() -> void:
 	add_child(hud)
 	hud.menu_requested.connect(_show_home)
 	hud.map_routes=world.map_lines
+	hud.nav.build(world.map_lines)
 	hud.places=world.landmarks
 	hud.travel_requested.connect(_travel)
 	hud.shift.connect(func(mode:String):
@@ -236,7 +240,8 @@ func _process(dt: float) -> void:
 		var description: String="%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt"
 		if not hud.parking_mode and hud.waypoint is Vector2:
 			var distance:=Vector2(car.position.x,car.position.z).distance_to(hud.waypoint as Vector2)
-			description="Ziel  ·  %d m"%roundi(distance)
+			hud.nav.update(Vector2(car.position.x,car.position.z),hud.waypoint,hud.heading)
+			description="%s  ·  %d m"%[hud.nav.instruction,roundi(hud.nav.remaining)]
 			if distance<12:
 				hud.waypoint=null
 		hud.set_readout(kmh,description,"P" if parked_gear else ("R" if car.reverse else "D"))
@@ -345,7 +350,9 @@ func _apply_day() -> void:
 	sun.rotation_degrees = Vector3(-maxf(5.0, sin(ang)*67.0), 35.0, 0)
 	var day := clampf(sin(ang) * 0.5 + 0.55, 0.05, 1.0)
 	sun.light_energy = 0.15 + day * 1.33
-	sun.light_color = Color("ffd2a1") if day < 0.45 else Color("ffe6cd")
+	sun.light_color = Color("ffae77").lerp(Color("fff3e5"),smoothstep(0.08,0.83,day))
+	env.fog_light_color=Color("405779").lerp(Color("ccdbe4"),day)
+	env.fog_sun_scatter=0.24
 	env.ambient_light_energy = 0.28 + day * 0.58
 	world.lights(car.position,day<0.39)
 	var is_day:=day>0.30
@@ -529,7 +536,7 @@ func _change_tune(key:String,value:Variant)->void:
 	_commit_tune()
 	if key in ["rear","exhaust_tip","spoiler"]:
 		garage_angle=PI+0.74
-	elif key in ["front","canards","tow_hook","plate","headlights"]:
+	elif key in ["kit","front","canards","tow_hook","plate","headlights"]:
 		garage_angle=0.86
 	elif key in ["wheel_style","rim","rim_diameter","tire_width","caliper","skirts","fenders","ride","camber_front","camber_rear"]:
 		garage_angle=PI*0.5

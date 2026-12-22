@@ -39,3 +39,15 @@ Regression: tools/workshop_smoke.gd tests native control signals, the workshop
 camera, all five cars' body parts, paint, tires, powertrain, original/tuned
 road contact, save/reset and profile restoration. The other existing smoke
 tests still check city, lights, driving and multi-touch camera controls.
+
+## Modellpakete
+Karosserie → Modellpaket offers Street and Club for all five models. Each car has a different splitter cross section, rocker return and diffuser channel layout, fitted at runtime from 15 measured stations per bumper, tyre width and axle locations. Selecting Einzelteile restores individual lip/side/diffuser choices. These are original 3D add-ons. No manufacturer CAD, trademarked body kits or replacements for the underlying bumpers are included.
+
+Design references (links only):
+- [G82 front lip and diffuser](https://global.adro.com/products/bmw-g82-m4-widebody-complete-v2)
+- [F87 splitter and sills](https://arnoldclarkbmwparts.com/products/f87-m-performance-splitter-side-skirt-kit)
+- [R35 circuit aero](https://varis.co.jp/product/nissan/cba-r35-circuit-ver-gt-r/)
+- [R8 aero](https://vorsteiner.com/collections/audi-r8-aero)
+- [FD under sweep](https://www.nengun.com/re-amemiya/under-sweep-rx7-fd3s)
+
+Engine playback now has a dedicated per-vehicle low pass filter varying with load, rpm and exhaust setting. Audio sources unchanged.

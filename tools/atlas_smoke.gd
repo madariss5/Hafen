@@ -17,6 +17,31 @@ func go()->void:
 		fail("road network or destinations")
 		return
 	var space:PhysicsDirectSpaceState3D=game.world.get_world_3d().direct_space_state
+	var nav=game.hud.nav
+	for a in game.world.landmarks:
+		for b in game.world.landmarks:
+			if a==b:
+				continue
+			nav.update(a.point,b.point,0.0,true)
+			if nav.route.is_empty() or nav.remaining<a.point.distance_to(b.point)-0.1:
+				fail("route "+a.name+" to "+b.name)
+				return
+			for i in range(1,nav.route.size()):
+				if nav.route[i].distance_to(nav.route[i-1])>3.3:
+					fail("route gap")
+					return
+	nav.update(Vector2(0,-72),Vector2(950,-140),0,true)
+	print("NAVIGATION OK 56 routes, airfield ",nav.remaining," ",nav.instruction)
+	game.hud.map_open=true
+	game.hud._map_press(game.hud._atlas_point(Vector2(144,144)))
+	if not game.hud.waypoint is Vector2 or game.hud.waypoint.distance_to(Vector2(144,144))>4:
+		fail("custom pin")
+		return
+	game.hud._map_press(Vector2(game.hud.root.size.x-260,36))
+	if game.hud.waypoint!=null:
+		fail("route cancellation")
+		return
+	game.hud.map_open=false
 	var road_hits:=0
 	for line in game.world.atlas.route_lines:
 		for j in [0.2,0.5,0.8]:
@@ -69,6 +94,23 @@ func go()->void:
 			if not wave or wave.mix_rate!=48000 or wave.get_length()<1.0 or wave.loop_mode!=AudioStreamWAV.LOOP_FORWARD:
 				fail("loop "+id+" "+str(j))
 				return
+		game.garage_panel._set_section("Karosserie")
+		var selector:OptionButton=game.garage_panel.options.kit
+		selector.item_selected.emit(1)
+		if car.tune.kit!=1 or not game.garage_panel.options.front.disabled:
+			fail("model package selection")
+			return
+		for level in [1,2]:
+			car.tune.kit=level
+			car.apply_tune()
+			if not car.parts_root or car.parts_root.get_child_count()<8:
+				fail("fitted kit "+id)
+				return
+			for part in car.parts_root.get_children():
+				var box:AABB=part.get_aabb()
+				if not box.is_finite() or box.position.y<0.042 or box.end.y>0.65 or box.size.z>3.3:
+					fail("part dimensions "+id+" "+part.name+" "+str(box))
+					return
 		car.tune.wheel_style=9
 		car.tune.canards=2
 		car.tune.plate=2

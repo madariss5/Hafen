@@ -11,6 +11,7 @@ func _capture()->void:
 	for k in range(Catalog.CARS.size()):
 		var car:DriveVehicle=game.car
 		car.tune=TuningData.DEFAULTS.duplicate(true)
+		car.tune.kit=2
 		car.tune.front=2
 		car.tune.rear=2
 		car.tune.skirts=2
@@ -41,6 +42,8 @@ func _capture()->void:
 	game._close_garage(false)
 	game._reset_car()
 	await _shot("04_freie_fahrt")
+	game.hud.waypoint=Vector2(950,-140)
+	game.hud.nav.update(Vector2(-3.2,-72),game.hud.waypoint,0,true)
 	game.hud.map_open=true
 	await _shot("05_atlas_karte")
 	game.hud.map_open=false

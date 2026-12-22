@@ -529,7 +529,7 @@ func _apply_real_tuning()->void:
 	if wheels!=wheel_signature:
 		wheel_signature=wheels
 		_rebuild_custom_wheels()
-	var aero:=str([tune.front,tune.rear,tune.skirts,tune.fenders,tune.spoiler,tune.exhaust_tip,tune.canards,tune.tow_hook,tune.plate,tune.underglow])
+	var aero:=str([tune.kit,tune.front,tune.rear,tune.skirts,tune.fenders,tune.spoiler,tune.exhaust_tip,tune.canards,tune.tow_hook,tune.plate,tune.underglow])
 	if aero!=aero_signature:
 		aero_signature=aero
 		_rebuild_aero()
@@ -679,7 +679,7 @@ func _rebuild_aero()->void:
 		remove_child(parts_root)
 		parts_root.queue_free()
 		parts_root=null
-	if int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)+int(tune.canards)+int(tune.tow_hook)+int(tune.plate)+int(tune.underglow)==0:
+	if int(tune.kit)+int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)+int(tune.canards)+int(tune.tow_hook)+int(tune.plate)+int(tune.underglow)==0:
 		return
 	if wheel_centers.size()!=4:
 		return
@@ -687,9 +687,12 @@ func _rebuild_aero()->void:
 	parts_root=Node3D.new()
 	parts_root.name="FittedAero"
 	add_child(parts_root)
-	TuningMesh.lip(parts_root,front_profile,true,int(tune.front))
-	TuningMesh.lip(parts_root,rear_profile,false,int(tune.rear))
-	TuningMesh.skirts(parts_root,wheel_centers,wheel_radii[0],int(tune.skirts))
+	if tune.kit>0:
+		TuningMesh.fitted(parts_root,spec.id,front_profile,rear_profile,wheel_centers,wheel_radii,wheel_widths,tune.kit)
+	else:
+		TuningMesh.lip(parts_root,front_profile,true,int(tune.front))
+		TuningMesh.lip(parts_root,rear_profile,false,int(tune.rear))
+		TuningMesh.skirts(parts_root,wheel_centers,wheel_radii[0],int(tune.skirts))
 	TuningMesh.arches(parts_root,wheel_centers,wheel_radii,wheel_widths,int(tune.fenders))
 	TuningMesh.wing(parts_root,Vector3(0,rear_deck_y+0.018,body_bounds.position.z+0.40),body_bounds.size.x,int(tune.spoiler))
 	var mid:Vector3=rear_profile[rear_profile.size()/2]
@@ -968,12 +971,23 @@ func _switch_engine_bank()->void:
 		sound_mix[i]=0.0
 		layers[i].play()
 
+var intake_filter:AudioEffectLowPassFilter
+var engine_bus:StringName
 func _build_audio() -> void:
+	engine_bus=StringName("Motor_"+str(get_instance_id()))
+	AudioServer.add_bus()
+	var bus:=AudioServer.bus_count-1
+	AudioServer.set_bus_name(bus,engine_bus)
+	intake_filter=AudioEffectLowPassFilter.new()
+	intake_filter.resonance=0.1
+	intake_filter.cutoff_hz=3400.0
+	AudioServer.add_bus_effect(bus,intake_filter)
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	active_audio_bank=bank
 	_set_sample_rpms(bank)
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
+		player.bus=engine_bus
 		player.stream=_loop_wave(bank,i)
 		player.volume_db=-65
 		add_child(player)
@@ -1166,6 +1180,8 @@ func _update_audio() -> void:
 		low+=1
 	var upper:=low+1
 	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
+	var brightness:=clampf(0.60*load_level+0.32*target/engine_limit+0.065*int(tune.exhaust),0,1)
+	intake_filter.cutoff_hz=lerpf(intake_filter.cutoff_hz,lerpf(1650,10800,brightness),0.14)
 	var gain:=(0.34+0.60*pow(load_level,0.65))*(0.42 if shift_time>0.09 else 1.0)*(1.0+0.09*int(tune.exhaust))
 	for i in range(layers.size()):
 		var weight:float=0.0
@@ -1208,6 +1224,9 @@ func _collect(node: Node, xf: Transform3D, boxes: Array[AABB]) -> void:
 		_collect(child, next, boxes)
 
 func _exit_tree()->void:
+	var bus:=AudioServer.get_bus_index(engine_bus)
+	if bus>0:
+		AudioServer.remove_bus(bus)
 	for child in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()

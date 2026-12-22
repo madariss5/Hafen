@@ -219,6 +219,14 @@ func _refresh_values()->void:
 	title_label.text=str(vehicle.spec.name)
 	var p:=vehicle.performance
 	stats_label.text="%d PS*   ·   %d kg   ·   Grip %.2f   ·   %s"%[int(p.ps),int(p.mass),float(p.friction),["AWD","RWD","FWD","AWD"][vehicle.drive_layout]]
+	if options.has("kit"):
+		var label:String=TuningMesh.FIT[vehicle.spec.id][0]
+		options.kit.set_item_text(1,label+" · Street")
+		options.kit.set_item_text(2,label+" · Club")
+		for item in ["front","rear","skirts"]:
+			if options.has(item):
+				for button in options[item].get_parent().get_children():
+					button.disabled=vehicle.tune.kit>0
 	for key in options:
 		var opt:OptionButton=options[key]
 		opt.select(clampi(int(vehicle.tune.get(key,0)),0,opt.item_count-1))
@@ -254,7 +262,7 @@ func _set_section(new_section:String)->void:
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(hint)
 	if section=="Karosserie":
-		var hint:=_label("Passgenaue Carbon-Anbauteile · Vorschau sofort",13,MUTED)
+		var hint:=_label("Modellpaket ersetzt Splitter, Schweller und Diffusor. Mit „Einzelteile“ wieder separat wählen.",13,MUTED)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(hint)
 	if section=="Garage":
@@ -285,6 +293,8 @@ func _add_option(key:String,label:String,values:Array)->void:
 	box.add_child(row)
 	var opt:=OptionButton.new()
 	opt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item=false
+	opt.clip_text=true
 	opt.custom_minimum_size.y=43
 	opt.add_theme_stylebox_override("normal",_style(Color("253943"),EDGE))
 	opt.add_theme_stylebox_override("hover",_style(Color("34505a"),ACCENT))

@@ -11,6 +11,7 @@ signal blink(dir: int)
 signal shift(mode: String)
 signal menu_requested
 signal travel_requested(index:int)
+var nav:=preload("res://scripts/navigation.gd").new()
 var map_open:=false
 var map_selected:=0
 var waypoint:Variant=null
@@ -285,6 +286,17 @@ func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,wi
 					root.draw_line(p[0],p[1],Color("82929d"),width,true)
 			prev=next
 
+	if waypoint is Vector2 and nav.goal==waypoint:
+		var line:=nav.route
+		for i in range(1,line.size(),2):
+			var a:=center+(line[i-1]-origin)*scale_factor
+			var b:=center+(line[mini(i+1,line.size()-1)]-origin)*scale_factor
+			if not Rect2(a,b-a).abs().grow(1).intersects(rect):
+				continue
+			var part:=_clip_line(a,b,rect)
+			if part.size()==2:
+				root.draw_line(part[0],part[1],Color("ffb446"),width+2.0,true)
+
 func _arrow(c:Vector2)->void:
 	var forward:=Vector2(sin(heading),cos(heading))
 	root.draw_colored_polygon(PackedVector2Array([c+forward*13,c+forward.rotated(2.5)*10,c+forward.rotated(-2.5)*10]),accent)
@@ -314,6 +326,7 @@ func _draw_atlas()->void:
 	var full:=Rect2(Vector2.ZERO,root.size)
 	root.draw_rect(full,Color("0c1923f8"))
 	_text(Vector2(30,48),"NORDHAFEN  /  KARTE",27,Color("73d6c6"))
+	_text(Vector2(350,46),("%d m  ·  %s"%[roundi(nav.remaining),nav.instruction]) if waypoint is Vector2 else "Straße antippen für ein eigenes Ziel",16,Color("ffce85"))
 	var rect:=_atlas_rect()
 	_panel(rect,Color("172e31"),10)
 	var water:=Rect2(_atlas_point(Vector2(-248,226)),Vector2(496,455)*_atlas_scale())
@@ -340,11 +353,19 @@ func _draw_atlas()->void:
 		var r:=Rect2(side+10,bottom+i*41,238,37)
 		_panel(r,Color("73d6c6") if i==1 else Color("354d58"),7)
 		_center(r,"Hierher fahren" if i==0 else "Schnellreise",16,Color("122a2c") if i==1 else Color.WHITE)
+	if waypoint is Vector2:
+		_panel(Rect2(root.size.x-338,17,177,43),Color("583833"),7)
+		_center(Rect2(root.size.x-338,17,177,43),"Route beenden",16)
 	var close:=Rect2(root.size.x-150,17,125,43)
 	_panel(close,Color("334856"),7)
 	_center(close,"Schließen",18)
 
 func _map_press(p:Vector2)->void:
+	if waypoint is Vector2 and Rect2(root.size.x-338,17,177,43).has_point(p):
+		waypoint=null
+		nav.goal=null
+		nav.route.clear()
+		return
 	if Rect2(root.size.x-150,17,125,43).has_point(p):
 		map_open=false
 		return
@@ -353,10 +374,18 @@ func _map_press(p:Vector2)->void:
 		if Rect2(side+10,117+i*42,238,38).has_point(p) or p.distance_to(_atlas_point(places[i].point))<14:
 			map_selected=i
 			return
+	if _atlas_rect().has_point(p):
+		var raw:Vector2=(p-_atlas_rect().get_center())/_atlas_scale()+Vector2(0,-195)
+		waypoint=nav.graph.get_point_position(nav.graph.get_closest_point(raw))
+		parking_mode=false
+		nav.update(Vector2(map_pos.x,map_pos.z),waypoint,heading,true)
+		return
 	var bottom:=root.size.y-120
 	if map_selected>=0 and map_selected<places.size():
 		if Rect2(side+10,bottom,238,37).has_point(p):
 			waypoint=places[map_selected].point
+			parking_mode=false
+			nav.update(Vector2(map_pos.x,map_pos.z),waypoint,heading,true)
 			map_open=false
 		elif Rect2(side+10,bottom+41,238,37).has_point(p):
 			map_open=false
