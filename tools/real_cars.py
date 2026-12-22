@@ -3,7 +3,7 @@ import bpy,bmesh,sys,math,re,os
 from mathutils import Vector,Matrix
 from pathlib import Path
 src,dst=map(Path,sys.argv[-2:]);dst.mkdir(parents=True,exist_ok=True)
-SPECS={'bmw_m4':4.794,'nissan_gtr':4.71,'audi_r8':4.43,'mazda_rx7':4.28,'bmw_m2':4.468}
+SPECS={'bmw_m4':4.794,'nissan_gtr':4.71,'audi_r8':4.43,'mazda_rx7':4.28,'bmw_m2':4.468,'mercedes_300sl':4.52}
 
 def bounds(objects):
     vs=[v.co for o in objects for v in o.data.vertices]
@@ -75,6 +75,13 @@ def prep(name,length):
             m=m.copy();m.name='Rim alloy BMW' if n=='Object_33' else 'Tire rubber BMW';o.data.materials[0]=m
         if name=='audi_r8' and n.startswith(('Object051','Object055','Object057','Object060')) and m:
             m=m.copy();m.name='Rim alloy Audi';o.data.materials[0]=m
+        if name=='mercedes_300sl' and key=='tire_mat':
+            for x,f,p in split(o,lambda c,x,f:(c.x>0)==(x>0) and (c.y<0)==f):wheelgroups[x,f].append(p)
+            continue
+        if name=='mercedes_300sl' and key=='window_mat' and m:
+            m.name='Window'
+        if name=='mercedes_300sl' and key=='base_color' and m:
+            rename_paint(m,'Mercedes 300 SL')
         if name=='bmw_m2' and key.startswith('mat_rim1'):
             if m:
                 m=m.copy();m.name='Rim alloy and tyre M2';o.data.materials[0]=m
@@ -94,6 +101,10 @@ def prep(name,length):
             rename_paint(m,name)
         def lamp(c):
             side='L' if c.x>0 else 'R'
+            if name=='mercedes_300sl':
+                if n.startswith('Cylinder_front_light'):return 'Headlight'
+                if n.startswith('small_front_light'):return 'Indicator'+side
+                if n.startswith('small_back_light'):return 'BrakelightTurn'+side
             if name=='bmw_m2':
                 if n in ('defaultMaterial.019','defaultMaterial.033','defaultMaterial.034') and abs(c.x)>.63:return 'Indicator'+side
                 if n in ('defaultMaterial.014','defaultMaterial.016','defaultMaterial.022','defaultMaterial.026','defaultMaterial.028','defaultMaterial.030'):return 'Headlight'
@@ -126,9 +137,9 @@ def prep(name,length):
                 if kind not in mapping:
                     o.data.materials.append(lenses[kind]);mapping[kind]=len(o.data.materials)-1
                 p.material_index=mapping[kind]
-        if len(o.data.polygons)>18000:
+        if len(o.data.polygons)>(4500 if name=='mercedes_300sl' else 18000):
             bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.62 if name=='bmw_m2' else .80
+            mod=o.modifiers.new('Mobile detail','DECIMATE');mod.ratio=.35 if name=='mercedes_300sl' else (.62 if name=='bmw_m2' else .80)
             bpy.ops.object.modifier_apply(modifier=mod.name)
         shell.append(o)
     # Preserve tire/rim geometry and centered independent wheel pivots.
@@ -139,12 +150,14 @@ def prep(name,length):
         for o in pieces:
             if len(o.data.polygons)>12000:
                 bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
-                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.40 if name=='bmw_m2' else .60
+                mod=o.modifiers.new('Mobile tread','DECIMATE');mod.ratio=.25 if name=='mercedes_300sl' else (.40 if name=='bmw_m2' else .60)
                 bpy.ops.object.modifier_apply(modifier=mod.name)
         group=bpy.data.objects.new('Wheel'+('Front' if f else 'Rear')+('L' if x>0 else 'R'),None)
         bpy.context.collection.objects.link(group);group.location=pivot
         obj=join(pieces,'Tire and alloy assembly')
         obj.data.transform(Matrix.Translation(-pivot));obj.parent=group;obj.matrix_parent_inverse=Matrix.Identity(4);obj.matrix_basis=Matrix.Identity(4)
+        if name=='mercedes_300sl':
+            group.location.z=(mx.z-mn.z)*.5
         print('WHEEL',name,group.name,tuple(round(q,3) for q in pivot),round((mx.z-mn.z)*.5,3),flush=True)
     join(shell,'Original body, glass and interior')
     # Preserve the attribution receipt separately and remove vendor animations.
@@ -267,3 +280,4 @@ if not os.getenv("HAFEN_ONLY"):
         tree_path=district/(slug+'.glb')
         if tree_path.is_file():
             prepare_city_tree(tree_path)
+

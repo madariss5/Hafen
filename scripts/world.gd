@@ -3,6 +3,7 @@ extends Node3D
 
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
 const StagedLoad = preload("res://scripts/staged_load.gd")
+const RegionalTowns = preload("res://scripts/regional_towns.gd")
 var city_resources:Dictionary={}
 var city_preloaded:=false
 # Original coastal city. Geometry is measured in metres; street and collision
@@ -123,11 +124,14 @@ func build(stream:=false, progress:=Callable()) -> void:
 	if stream:
 		progress.call("Küstenstraßen")
 		await atlas.build(self,true)
+		progress.call("Lindenfeld, Falkenstadt, Seeblick, Auenried")
+		await RegionalTowns.new().build(self,true)
 		progress.call("Stadtgeometrie")
 		await _flush(true)
 		await _flush_trees(true)
 	else:
 		atlas.build(self)
+		RegionalTowns.new().build(self,false)
 		_flush()
 		_flush_trees()
 	road_points = [Vector3(0, 0, -144), Vector3(0, 0, 0), Vector3(480, 0, 0)]
@@ -143,7 +147,7 @@ func height_at(x: float, z: float) -> float:
 	var drift:=maxf(absf(x+935.0)-73.0,absf(z+112.0)-103.0)
 	natural=lerpf(9.0,natural,smoothstep(0.0,95.0,air))
 	natural=lerpf(11.0,natural,smoothstep(0.0,90.0,drift))
-	return natural
+	return RegionalTowns.grade(x,z,natural)
 
 # Existing terrain triangles use diagonal a-c on a 10m grid.
 func terrain_surface(x:float,z:float)->float:
@@ -165,8 +169,8 @@ func _terrain(stream:=false) -> void:
 	ground_material.uv1_scale=Vector3.ONE*(0.19/0.18)
 	var cell := 240.0
 	var steps := 24
-	for cx in range(-5, 5):
-		for cz in range(-4, 4):
+	for cx in range(-6, 6):
+		for cz in range(-6, 4):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for ix in range(steps):
@@ -770,8 +774,8 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 				stream_failures[record.path]=true
 			break
 
-func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
-	var zone:=_district_style(c)
+func _street_model(c:Vector3,w:float,d:float,stories:int,override_zone:="")->bool:
+	var zone:=_district_style(c) if override_zone.is_empty() else override_zone
 	var choices:Array
 	match zone:
 		"industrial":
@@ -835,8 +839,8 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float,height_limit:flo
 		detail.lod_bias=0.8 if safe_mode else 2.0
 	return {"node":node,"size":size}
 
-func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
-	if _street_model(c,w,d,stories):
+func _building(c: Vector3,w: float,d: float,stories: int,profile: int,override_zone:="") -> void:
+	if _street_model(c,w,d,stories,override_zone):
 		return
 	var h := float(stories)*3.3+1.1
 	if not facade_materials.has(profile):

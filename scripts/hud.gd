@@ -26,7 +26,7 @@ var waypoint:Variant=null
 var map_routes:Array[PackedVector2Array]=[]
 var places:Array[Dictionary]=[]
 var imported_map:=false
-var atlas_bounds:=Rect2(Vector2(-1120,-910),Vector2(2240,1430))
+var atlas_bounds:=Rect2(Vector2(-1440,-1440),Vector2(2880,2300))
 var place_page:=0
 var map_grid:Dictionary={}
 var atlas_lines:=PackedVector2Array()
@@ -61,13 +61,14 @@ var info := ""
 var gear := "D"
 var controls_enabled := true
 var signal_dir := 0
+var headlights_on:=false
 var touches := {}
 var positions := {}
 const LOOK_ROLE := 13
 var font := ThemeDB.fallback_font
 var muted := Color("bdc9ce")
-var accent := Color("ffbd61")
-var background := Color("08121dce")
+var accent := Color("7fe3c7")
+var background := Color("0d141bd9")
 
 func _ready() -> void:
 	root=Control.new()
@@ -86,20 +87,31 @@ func set_readout(kmh: float, description: String, current_gear: String) -> void:
 	info=description
 	gear=current_gear
 
+# Touch targets and the painted control surfaces share the same rectangles.
+# The scene centre stays free for continuous camera orbit gestures.
 func _areas() -> Array[Rect2]:
-	var s := root.size
+	var s:=root.size
 	return [
-		Rect2(30,s.y-259,232,232) if wheel_mode else Rect2(30,s.y-104,270,72),
-		Rect2(s.x-211,s.y-211,78,179),
-		Rect2(s.x-111,s.y-254,81,222),
-		Rect2(s.x-376,24,80,54),
-		Rect2(s.x-286,24,80,54),
-		Rect2(s.x-196,24,80,54),
-		Rect2(s.x-106,24,80,54),
-		Rect2(30,s.y-325,80,56),
-		Rect2(124,s.y-325,80,56),
-		Rect2(215,s.y-325,85,56),Rect2(s.x-292,s.y-218,65,186),Rect2(24,22,92,54),Rect2(s.x-292,s.y-290,65,58)
+		Rect2(24,s.y-256,232,232) if wheel_mode else Rect2(24,s.y-108,270,82),
+		Rect2(s.x-177,s.y-193,73,166),
+		Rect2(s.x-86,s.y-240,60,213),
+		Rect2(s.x-192,24,52,52),
+		Rect2(s.x-128,24,52,52),
+		Rect2(s.x-256,24,52,52),
+		Rect2(s.x-320,24,52,52),
+		Rect2(26,s.y-316,65,48),
+		Rect2(102,s.y-316,65,48),
+		Rect2(178,s.y-316,78,48),
+		Rect2(s.x-252,s.y-213,56,186),
+		Rect2(s.x-64,24,52,52),
+		Rect2(s.x-252,s.y-277,56,52)
 	]
+
+func _map_rect()->Rect2:
+	return Rect2(24,22,186,164)
+
+func _route_rect()->Rect2:
+	return Rect2(root.size.x*0.5-220,24,440,48)
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouse and DisplayServer.is_touchscreen_available():
@@ -175,7 +187,7 @@ func _press(id: int,p: Vector2) -> void:
 		events_open=true
 		cancel_touches()
 		return
-	if Rect2(24,86,158,146).has_point(p) and controls_enabled:
+	if _map_rect().has_point(p) and controls_enabled:
 		map_open=true
 		cancel_touches()
 		return
@@ -223,9 +235,9 @@ func _press(id: int,p: Vector2) -> void:
 	# a control owns that finger until release, even if it leaves its area.
 	if touches.values().has(LOOK_ROLE):
 		return
-	if Rect2(24,86,158,146).has_point(p) or Rect2(127,23,395,52).has_point(p):
+	if _map_rect().has_point(p) or _route_rect().has_point(p):
 		return
-	if _instrument_rect().has_point(p) or (activity!=null and activity.state!="idle" and _event_status_rect().has_point(p)):
+	if _photo_button().has_point(p) or _events_button().has_point(p) or _instrument_rect().has_point(p) or (activity!=null and activity.state!="idle" and _event_status_rect().has_point(p)):
 		return
 	touches[id]=LOOK_ROLE
 	positions[id]=p
@@ -321,16 +333,23 @@ func _center(r: Rect2,t: String,size: int,color: Color=Color.WHITE) -> void:
 	_text(r.get_center()+Vector2(-width*0.5,float(size)*0.34),t,size,color)
 
 func _draw_wheel_visual()->void:
-	var center:=Vector2.ZERO
-	wheel_visual.draw_circle(center,108,Color("101c2644"))
-	wheel_visual.draw_arc(center,99,0,TAU,90,Color("101920ed"),25,true)
-	wheel_visual.draw_arc(center,110,0,TAU,90,Color("a7b3bb"),2,true)
-	for angle in [0.15,PI-0.15,PI/2]:
-		var tip:=center+Vector2.RIGHT.rotated(angle)*96
-		wheel_visual.draw_line(center,tip,Color("172029"),22,true)
-		wheel_visual.draw_line(center,tip,Color("899499"),5,true)
-	wheel_visual.draw_circle(center,35,Color("24343f"))
-	wheel_visual.draw_arc(center,99,-1.65,-1.49,10,accent,20,true)
+	var c:=Vector2.ZERO
+	# Sculpted rim, satin-metal spokes and a padded centre. Static retained
+	# geometry only rotates, it is not rebuilt when the wheel angle changes.
+	wheel_visual.draw_circle(c,109,Color("141a2188"))
+	wheel_visual.draw_arc(c,98,0,TAU,92,Color("090e13eb"),26,true)
+	wheel_visual.draw_arc(c,104,0,TAU,92,Color("333f48"),11,true)
+	wheel_visual.draw_arc(c,110,0,TAU,92,Color("a5b1b8b0"),1.7,true)
+	wheel_visual.draw_arc(c,87,0,TAU,76,Color("5a656b"),2,true)
+	for angle in [0.0,PI,PI/2]:
+		var dir:=Vector2.RIGHT.rotated(angle)
+		var n:=dir.orthogonal()
+		wheel_visual.draw_colored_polygon(PackedVector2Array([dir*20+n*15,dir*88+n*10,dir*88-n*10,dir*20-n*15]),Color("242e36"))
+		wheel_visual.draw_line(dir*43,dir*83,Color("a3afb5"),4,true)
+	wheel_visual.draw_circle(c,37,Color("101820"))
+	wheel_visual.draw_arc(c,35,0,TAU,40,Color("637078"),1.8,true)
+	wheel_visual.draw_colored_polygon(PackedVector2Array([Vector2(-13,-7),Vector2(13,-7),Vector2(9,8),Vector2(-9,8)]),Color("b8c2c5"))
+	wheel_visual.draw_arc(c,98,-1.64,-1.50,10,accent,20,true)
 
 # Both maps are rendered from the actual road network, including curved
 # outer roads; no fictitious grid surrounds the vehicle.
@@ -357,8 +376,11 @@ func _clip_line(a:Vector2,b:Vector2,rect:Rect2)->PackedVector2Array:
 ## Index map segments in small cells, so the mini-map does not scan the
 ## entire 200+ km² road network each frame. Cache the whole-region overview.
 func configure_imported_map(lines:Array[PackedVector2Array],bounds:Rect2,tree:SceneTree=null)->void:
-	imported_map=true
-	atlas_bounds=bounds.grow(40.0)
+	await configure_region_map(lines,bounds,true,tree)
+
+func configure_region_map(lines:Array[PackedVector2Array],bounds:Rect2,is_imported:bool=false,tree:SceneTree=null)->void:
+	imported_map=is_imported
+	atlas_bounds=bounds.grow(40.0) if is_imported else bounds
 	map_grid.clear()
 	atlas_lines.clear()
 	atlas_screen.clear()
@@ -385,7 +407,7 @@ func configure_imported_map(lines:Array[PackedVector2Array],bounds:Rect2,tree:Sc
 						bucket.append(u)
 						bucket.append(v)
 						map_grid[cell]=bucket
-			if i==path.size()-1 or last_overview.distance_to(b)>=50.0:
+			if i==path.size()-1 or last_overview.distance_to(b)>=(50.0 if imported_map else 12.0):
 				atlas_lines.append(last_overview)
 				atlas_lines.append(b)
 				last_overview=b
@@ -400,7 +422,7 @@ func _draw_imported_routes(center:Vector2,origin:Vector2,scale_factor:float,rect
 			for p in atlas_lines:
 				atlas_screen.append(center+(p-origin)*scale_factor)
 		if atlas_screen.size()>=2:
-			root.draw_multiline(atlas_screen,Color("82929d"),1.1,true)
+			root.draw_multiline(atlas_screen,Color("82929d"),1.1 if imported_map else 2.5,true)
 	else:
 		var low:=origin+(rect.position-center)/scale_factor
 		var high:=origin+(rect.end-center)/scale_factor
@@ -421,7 +443,7 @@ func _draw_imported_routes(center:Vector2,origin:Vector2,scale_factor:float,rect
 	_draw_route_overlay(center,origin,scale_factor,rect,width)
 
 func _draw_routes(center:Vector2,origin:Vector2,scale_factor:float,rect:Rect2,width:float)->void:
-	if imported_map:
+	if not map_grid.is_empty():
 		_draw_imported_routes(center,origin,scale_factor,rect,width)
 		return
 	var segments:=PackedVector2Array()
@@ -465,15 +487,20 @@ func _arrow(c:Vector2)->void:
 	root.draw_colored_polygon(PackedVector2Array([c+forward*13,c+forward.rotated(2.5)*10,c+forward.rotated(-2.5)*10]),accent)
 
 func _map()->void:
-	var c:=Vector2(103,159)
-	_panel(Rect2(c-Vector2(78,73),Vector2(156,146)),Color("101b26ed"))
+	var r:=_map_rect()
+	_panel(r,Color("10202ae0"),18)
+	var c:=r.get_center()+Vector2(0,-7)
 	var current:=Vector2(map_pos.x,map_pos.z)
-	_draw_routes(c,current,0.65,Rect2(c-Vector2(73,68),Vector2(146,136)),4)
+	var clip:=Rect2(r.position+Vector2(8,8),r.size-Vector2(16,30))
+	_draw_routes(c,current,0.72,clip,4)
 	if parking_mode or waypoint is Vector2:
 		var goal:Vector2=Vector2(destination.x,destination.z) if parking_mode else waypoint
-		root.draw_circle(c+((goal-current)*0.65).limit_length(61),6,Color("65d9c8"))
+		root.draw_circle(c+((goal-current)*0.72).limit_length(61),5,accent)
+	root.draw_circle(c,17,Color("0c151caa"))
 	_arrow(c)
-	_text(Vector2(32,224),"KARTE  ↗",12,Color("c7d7e0"))
+	_text(r.position+Vector2(12,21),"N",13,Color("b6c8cf"))
+	_text(r.position+Vector2(12,r.size.y-8),"KARTE",13,Color("c5d5db"))
+	_text(r.end-Vector2(27,8),"↗",17,Color("c5d5db"))
 
 func _atlas_rect()->Rect2:
 	return Rect2(24,76,root.size.x-322,root.size.y-105)
@@ -513,12 +540,13 @@ func _draw_atlas()->void:
 	_panel(Rect2(side,76,258,root.size.y-105),background)
 	_text(Vector2(side+14,105),"ZIELE",18,Color("b5d7d2"))
 	var rows:=_place_rows()
+	place_page=clampi(place_page,0,maxi(0,ceili(float(places.size())/rows)-1))
 	for i in range(place_page*rows,mini((place_page+1)*rows,places.size())):
 		var r:=Rect2(side+10,117+(i-place_page*rows)*42,238,38)
 		_panel(r,Color("28625e") if i==map_selected else Color("263844"),6)
 		_text(r.position+Vector2(12,25),str(places[i].name),16)
 	var bottom:=root.size.y-120
-	if imported_map and places.size()>rows:
+	if places.size()>rows:
 		var prev:=Rect2(side+10,bottom-34,115,29)
 		var next:=Rect2(side+130,bottom-34,118,29)
 		_panel(prev,Color("354d58"),5)
@@ -537,7 +565,7 @@ func _draw_atlas()->void:
 	_center(close,"Schließen",18)
 
 func _place_rows()->int:
-	return maxi(1,floori((root.size.y-120-34-117)/42.0)) if imported_map else maxi(1,places.size())
+	return maxi(1,floori((root.size.y-120-34-117)/42.0))
 
 func _map_press(p:Vector2)->void:
 	if waypoint is Vector2 and Rect2(root.size.x-338,17,177,43).has_point(p):
@@ -552,7 +580,7 @@ func _map_press(p:Vector2)->void:
 	var side:=root.size.x-282
 	var rows:=_place_rows()
 	var bottom:=root.size.y-120
-	if imported_map and places.size()>rows:
+	if places.size()>rows:
 		if Rect2(side+10,bottom-34,115,29).has_point(p):
 			place_page=maxi(0,place_page-1)
 			return
@@ -587,16 +615,16 @@ func _map_press(p:Vector2)->void:
 			travel_requested.emit(map_selected)
 
 func _photo_button()->Rect2:
-	return Rect2(694,23,108,52)
+	return Rect2(root.size.x-116,88,104,42)
 
 func _events_button()->Rect2:
-	return Rect2(536,23,144,52)
+	return Rect2(root.size.x-238,88,112,42)
 
 func _event_status_rect()->Rect2:
-	return Rect2(root.size.x*0.5-220,88,440,79)
+	return Rect2(root.size.x*0.5-204,82,408,68)
 
 func _instrument_rect()->Rect2:
-	return Rect2(root.size.x*0.5-141,root.size.y-128,282,104)
+	return Rect2(root.size.x*0.5-132,root.size.y-190,264,184)
 
 func _event_card(index:int)->Rect2:
 	var h:=minf(72.0,(root.size.y-143.0)/6.0-6.0)
@@ -645,18 +673,78 @@ func _event_press(p:Vector2)->void:
 
 func _draw_instrument()->void:
 	var r:=_instrument_rect()
-	_panel(r,Color("0b1924ed"),14)
-	_text(r.position+Vector2(19,20),"RPM",11,muted)
-	var gear_slot:=Rect2(r.position+Vector2(211,12),Vector2(55,56))
-	_panel(gear_slot,Color("223844"),8)
-	_center(gear_slot,("D%d"%current_ratio if gear=="D" else gear),28,accent)
-	_text(r.position+Vector2(18,70),"%03d"%roundi(speed),53,Color("f4f9fa"))
-	_text(r.position+Vector2(142,64),"km/h",16,muted)
+	var c:=r.get_center()+Vector2(0,5)
+	# Semi-circular RPM arc with a discrete redline and independent speed.
+	# There is no full-screen post-processing or costly HUD texture layer.
+	var start:=deg_to_rad(150.0)
+	var finish:=deg_to_rad(390.0)
+	root.draw_circle(c,77,Color("101820c2"))
+	root.draw_arc(c,84,start,finish,64,Color("17242de7"),13,true)
+	root.draw_arc(c,84,start,finish,64,Color("82939c70"),1.6,true)
 	var fraction:=clampf(rpm/maxf(rpm_limit,1.0),0,1.0)
-	# A compact tachometer with a real, vehicle-specific redline.
-	for j in range(24):
-		var tint:=Color("83d6be") if j<17 else (Color("ffbe70") if j<21 else Color("ee6958"))
-		root.draw_rect(Rect2(r.position+Vector2(15+j*10.6,82),Vector2(8,9)),tint if fraction>(j+0.25)/24.0 else Color("2c4350"))
+	if fraction>0.002:
+		root.draw_arc(c,84,start,lerpf(start,finish,fraction),48,accent if fraction<0.86 else Color("f6ae66"),8,true)
+	root.draw_arc(c,84,lerpf(start,finish,0.86),finish,12,Color("e85c55"),3,true)
+	for j in range(13):
+		var angle:=lerpf(start,finish,float(j)/12)
+		var d:=Vector2.RIGHT.rotated(angle)
+		root.draw_line(c+d*92,c+d*(99 if j%2==0 else 96),Color("c0ccd1"),1.5,true)
+	_center(Rect2(c-Vector2(76,38),Vector2(152,53)),"%d"%roundi(speed),48,Color.WHITE)
+	_center(Rect2(c-Vector2(55,-9),Vector2(110,24)),"km/h",15,muted)
+	_center(Rect2(c+Vector2(-30,34),Vector2(60,30)),("D%d"%current_ratio if gear=="D" else gear),23,accent)
+	_text(c+Vector2(-115,-57),"RPM",11,muted)
+
+func _control_icon(r:Rect2,kind:int,active:bool=false)->void:
+	var col:=accent if active else Color("e1e9ed")
+	var c:=r.get_center()+Vector2(0,-5)
+	_panel(r,Color("23453edb") if active else Color("101920bb"),23)
+	match kind:
+		3: # Headlight
+			root.draw_arc(c+Vector2(-5,0),9,-PI/2,PI/2,18,col,2.2,true)
+			root.draw_line(c+Vector2(-5,-9),c+Vector2(-5,9),col,2.2,true)
+			for y in [-7,0,7]:
+				root.draw_line(c+Vector2(6,y),c+Vector2(14,y+3),col,2,true)
+		4: # Camera
+			root.draw_rect(Rect2(c-Vector2(13,9),Vector2(26,18)),col,false,2.0)
+			root.draw_circle(c,5.5,col,false,2.0,true)
+			root.draw_line(c+Vector2(-6,-12),c+Vector2(5,-12),col,2,true)
+		5: # Garage
+			root.draw_polyline(PackedVector2Array([c+Vector2(-13,10),c+Vector2(-13,-4),c+Vector2(0,-13),c+Vector2(13,-4),c+Vector2(13,10),c+Vector2(-13,10)]),col,2,true)
+			for y in [-1,4,9]:
+				root.draw_line(c+Vector2(-8,y),c+Vector2(8,y),col,1.5,true)
+		6: # Recovery
+			root.draw_arc(c,10,-1.1,4.0,24,col,2.5,true)
+			root.draw_colored_polygon(PackedVector2Array([c+Vector2(11,-11),c+Vector2(12,1),c+Vector2(1,-5)]),col)
+		7,8:
+			var d:float=-1.0 if kind==7 else 1.0
+			root.draw_colored_polygon(PackedVector2Array([c+Vector2(d*14,0),c+Vector2(d*1,-10),c+Vector2(d*1,-5),c+Vector2(-13*d,-5),c+Vector2(-13*d,5),c+Vector2(d*1,5),c+Vector2(d*1,10)]),col)
+		9:
+			_center(Rect2(r.position,Vector2(r.size.x,r.size.y-4)),"WECHSEL",11,col)
+		11:
+			for y in [-7,0,7]:
+				root.draw_line(c+Vector2(-12,y),c+Vector2(12,y),col,2,true)
+		12:
+			root.draw_circle(c,13,col,false,2.0,true)
+			_center(Rect2(c-Vector2(15,14),Vector2(30,28)),"P",18,col)
+	var labels:Dictionary={3:"Licht",4:"Kamera",5:"Garage",6:"Reset",11:"Menü",12:"Hand"}
+	if labels.has(kind):
+		_center(Rect2(r.position+Vector2(0,r.size.y-17),Vector2(r.size.x,15)),labels[kind],10,col)
+
+func _draw_pedal(r:Rect2,amount:float,is_gas:bool)->void:
+	var tint:=Color("39d38e") if is_gas else Color("ed6257")
+	_panel(r,Color("111c24b8"),13)
+	var track:=r.grow(-8)
+	track.size.y-=21
+	_panel(track,Color("1b2933dc"),8)
+	var h:=track.size.y*clampf(amount,0,1)
+	if h>1.0:
+		_panel(Rect2(Vector2(track.position.x,track.end.y-h),Vector2(track.size.x,h)),tint.darkened(0.13),6)
+	for i in range(1,7):
+		var y:=lerpf(track.position.y,track.end.y,i/7.0)
+		root.draw_line(Vector2(track.position.x+9,y),Vector2(track.end.x-9,y),Color("d4e4e63a"),2,true)
+	_center(Rect2(r.position+Vector2(0,r.size.y-24),Vector2(r.size.x,22)),"GAS" if is_gas else "BREMSE",12,Color("eef4f6"))
+	if amount>0.03:
+		_center(Rect2(track.position,Vector2(track.size.x,28)),"%d%%"%roundi(amount*100),13,Color.WHITE)
 
 func _draw_hud() -> void:
 	if menu_open or workshop_open:
@@ -678,57 +766,47 @@ func _draw_hud() -> void:
 		_center(_areas()[5],"FERTIG",16)
 		return
 	_map()
-	var s:=root.size
 	var areas:=_areas()
-	_panel(Rect2(127,23,395,52),background,10)
-	_text(Vector2(144,56),info,18,muted)
+	var info_rect:=_route_rect()
+	_panel(info_rect,Color("101b25c4"),11)
+	_center(info_rect,info,17,Color("e0edf1"))
 	_draw_instrument()
-	_panel(_photo_button(),Color("244b4b") if speed<4.0 else Color("27343f"),8)
-	_center(_photo_button(),"FOTO",17,Color.WHITE if speed<4.0 else muted)
+	_panel(_photo_button(),Color("17252fc7") if speed<4.0 else Color("1a23286e"),11)
+	_center(_photo_button(),"FOTO",14,Color.WHITE if speed<4.0 else muted)
 	if activity!=null and not activity.entries.is_empty():
-		_panel(_events_button(),Color("244b4b"),8)
-		_center(_events_button(),"EVENTS",17,Color("9ce1ce"))
+		_panel(_events_button(),Color("17252fc7"),11)
+		_center(_events_button(),"EVENTS",14,accent)
 		if activity.state!="idle":
 			var event_rect:=_event_status_rect()
-			_panel(event_rect,Color("102630eb"),10)
-			_text(event_rect.position+Vector2(15,26),str(activity.active.title),19,Color("a2e3cf"))
-			_text(event_rect.position+Vector2(15,53),activity.readout(Vector2(map_pos.x,map_pos.z)),16)
+			_panel(event_rect,Color("102630d9"),10)
+			_text(event_rect.position+Vector2(15,24),str(activity.active.title),18,accent)
+			_text(event_rect.position+Vector2(15,49),activity.readout(Vector2(map_pos.x,map_pos.z)),15)
 	for i in range(areas.size()):
 		var a:=areas[i]
-		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
-		if i==0 and wheel_mode:
-			continue
-		if i==10:
+		if i==0:
+			if wheel_mode:
+				continue
+			_panel(a,Color("101b25c4"),17)
+			if buttons:
+				for side in [-1,1]:
+					var key:=Rect2(a.get_center()+Vector2(side*67-61,-32),Vector2(122,64))
+					_panel(key,Color("236d65") if steer*side>0.1 else Color("283640"))
+					_center(key,"‹" if side<0 else "›",42)
+			else:
+				root.draw_line(a.position+Vector2(28,a.size.y*0.5),a.end-Vector2(28,a.size.y*0.5),muted,3,true)
+				root.draw_circle(a.get_center()+Vector2(steer*(a.size.x*0.41),0),25,accent)
+		elif i in [1,2]:
+			_draw_pedal(a,gas if i==2 else brake,i==2)
+		elif i==10:
+			_panel(a,Color("111b24b8"),14)
 			for n in range(3):
 				var mode:String=["R","P","D"][n]
-				var slot:=Rect2(a.position+Vector2(0,n*62),Vector2(65,58))
-				_panel(slot,accent if gear==mode else background)
-				_center(slot,mode,23,Color("102332") if gear==mode else Color.WHITE)
-			continue
-		if i==11 or i==12:
-			_panel(a,Color("af4634") if i==12 and hand else background)
-			_center(a,"MENÜ" if i==11 else "(P)",18)
-			continue
-		_panel(a,Color("284f50ed") if active else background)
-		if i==0 and buttons:
-			for side in [-1,1]:
-				var key:=Rect2(a.get_center()+Vector2(side*67-61,-32),Vector2(122,64))
-				_panel(key,Color("236d65") if steer*side>0.1 else Color("27343f"))
-				_center(key,"‹" if side<0 else "›",48)
-		elif i==0:
-			root.draw_line(a.position+Vector2(24,a.size.y*0.5),a.end-Vector2(24,a.size.y*0.5),Color("84979e"),3,true)
-			root.draw_circle(a.get_center()+Vector2(steer*(a.size.x*0.41),0),25,accent)
-			_center(Rect2(a.position,Vector2(42,a.size.y)),"‹",30)
-			_center(Rect2(a.end-Vector2(42,a.size.y),Vector2(42,a.size.y)),"›",30)
-		elif i in [1,2]:
-			var amount:=gas if i==2 else brake
-			var bar:=Rect2(a.position+Vector2(8,9),Vector2(a.size.x-16,a.size.y-18))
-			for n in range(12):
-				root.draw_rect(Rect2(bar.position+Vector2(3,n*bar.size.y/12),Vector2(bar.size.x-6,3)),Color("92a6b45e"))
-			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff513baa") if i==1 else Color("38c88da8"))
-			_center(a,"GAS" if i==2 else "BREMSE",15)
+				var slot:=Rect2(a.position+Vector2(4,n*62+3),Vector2(a.size.x-8,56))
+				if gear==mode:
+					_panel(slot,Color("377a6b"),10)
+				_center(slot,mode,22,Color.WHITE if gear==mode else muted)
 		else:
-			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Tasten" if wheel_mode else ("Slider" if buttons else "Rad"),gear][i-3],15 if i<7 or i==9 else 27)
+			_control_icon(a,i,(i==3 and headlights_on) or (i==7 and signal_dir<0) or (i==8 and signal_dir>0) or (i==12 and hand))
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:

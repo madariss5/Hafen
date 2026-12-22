@@ -49,7 +49,7 @@ func _run()->void:
 	if not await _check_impacts():
 		_fail("wheel contact or obstacle collision")
 		return
-	print("MOBILE LOADING ALL OK: 10 staged switches, baked wheel geometry, city build, 120 fps target")
+	print("MOBILE LOADING ALL OK: %d staged switches, baked wheel geometry, city build, 120 fps target"%[Catalog.CARS.size()*2])
 	quit(0)
 
 func _check_lanes(world:HarborWorld)->bool:

@@ -5,6 +5,7 @@ signal close_requested
 signal menu_requested
 signal car_step(step:int)
 signal tune_changed(key:String,value:Variant)
+signal setup_requested(values:Dictionary)
 signal paint_changed(hex:String,painted:bool)
 signal orbit_dragged(delta:Vector2)
 signal camera_set(angle:float)
@@ -30,6 +31,7 @@ var status_label:Label
 var stats_label:Label
 var section_label:Label
 var options:Dictionary={}
+var fine_sliders:Dictionary={}
 var nav_buttons:Dictionary={}
 var color_picker:ColorPickerButton
 var touch_id:=-2
@@ -84,7 +86,7 @@ func _ready()->void:
 	nav.add_theme_constant_override("separation",7)
 	for item in TuningData.SECTIONS:
 		var b:=_button(item,_set_section.bind(item))
-		b.custom_minimum_size.y=51
+		b.custom_minimum_size.y=47
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		nav.add_child(b)
 		nav_buttons[item]=b
@@ -230,6 +232,13 @@ func _refresh_values()->void:
 	for key in options:
 		var opt:OptionButton=options[key]
 		opt.select(clampi(int(vehicle.tune.get(key,0)),0,opt.item_count-1))
+	for key in fine_sliders:
+		var data:Array=fine_sliders[key]
+		var value:=int(vehicle.tune.get(key,10))
+		data[0].set_value_no_signal(value)
+		data[1].text=TuningData.fine_text(key,value,float(data[2]))
+		var supported:=not str(key).begins_with("fine_gear_") or int(str(key).get_slice("_",2))<=vehicle.ratios.size()
+		data[3].visible=supported
 	if is_instance_valid(color_picker):
 		color_picker.color=Color.from_string(str(vehicle.tune.paint),Color.WHITE)
 
@@ -252,6 +261,7 @@ func _set_section(new_section:String)->void:
 		content.remove_child(child)
 		child.queue_free()
 	options.clear()
+	fine_sliders.clear()
 	profile_labels.clear()
 	color_picker=null
 	scroll.scroll_vertical=0
@@ -265,7 +275,9 @@ func _set_section(new_section:String)->void:
 		var hint:=_label("Modellpaket ersetzt Splitter, Schweller und Diffusor. Mit „Einzelteile“ wieder separat wählen.",13,MUTED)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		content.add_child(hint)
-	if section=="Garage":
+	if section=="Feinsetup":
+		_add_fine_setup()
+	elif section=="Garage":
 		_add_profiles()
 	else:
 		for row in TuningData.ROWS.get(section,[]):
@@ -282,6 +294,57 @@ func _set_section(new_section:String)->void:
 		content.add_child(note)
 	status_label.text="Auto drehen: in der freien Fläche wischen. Alle Teile kostenlos."
 	_refresh_values()
+
+func _add_fine_setup()->void:
+	var note:=_label("Feinabstimmung relativ zum verbauten Teil. Abtrieb wirkt mit gewähltem Aero-Paket; Gangwerte bleiben absteigend.",13,MUTED)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(note)
+	var presets:=HBoxContainer.new()
+	content.add_child(presets)
+	for preset in ["Straße","Rundkurs","Drift"]:
+		var button:=_button(preset,func():setup_requested.emit(TuningData.fine_preset(preset)))
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",14)
+		presets.add_child(button)
+	for row in TuningData.FINE_ROWS:
+		_add_fine_slider(str(row[0]),str(row[1]),float(row[2]))
+
+func _add_fine_slider(key:String,label:String,step:float)->void:
+	var box:=VBoxContainer.new()
+	content.add_child(box)
+	var header:=HBoxContainer.new()
+	box.add_child(header)
+	var name_label:=_label(label,15,MUTED)
+	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	header.add_child(name_label)
+	var value_label:=_label(TuningData.fine_text(key,10,step),15,ACCENT)
+	header.add_child(value_label)
+	var bar:=HBoxContainer.new()
+	box.add_child(bar)
+	var slider:=HSlider.new()
+	slider.min_value=0
+	slider.max_value=20
+	slider.step=1
+	slider.value=10
+	slider.custom_minimum_size.y=40
+	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(value:float):
+		value_label.text=TuningData.fine_text(key,int(value),step)
+	)
+	slider.drag_ended.connect(func(changed:bool):
+		if changed:
+			tune_changed.emit(key,int(slider.value))
+	)
+	for delta in [-1,1]:
+		var button:=_button("−" if delta<0 else "+",func():
+			var value:=clampi(int(slider.value)+delta,0,20)
+			tune_changed.emit(key,value)
+		)
+		button.custom_minimum_size.x=43
+		bar.add_child(button)
+		if delta<0:
+			bar.add_child(slider)
+	fine_sliders[key]=[slider,value_label,step,box]
 
 func _add_option(key:String,label:String,values:Array)->void:
 	var box:=VBoxContainer.new()
@@ -381,7 +444,7 @@ func _add_profiles()->void:
 			var kind:String=pair[1]
 			btn.pressed.connect(func():surface_requested.emit(kind,btn))
 			content.add_child(btn)
-	var credit:=_label("Fahrzeugmodelle: SRT Performance, Tanvir.Ahmed, Aditya Voxel, danok98, Manuel Contento · CC BY 4.0. Soundaufnahmen: Andreabarata, Jonas Jocys, FiExhaust, Taz Ringer, TheLittleCrow, marcelweiss. Quellen und Lizenzen in RECORDED-AUDIO.md.",12,MUTED)
+	var credit:=_label("Fahrzeugmodelle: SRT Performance, Tanvir.Ahmed, Aditya Voxel, danok98, Manuel Contento, funkyJeans (300 SL) · CC BY 4.0. Soundaufnahmen: Andreabarata, Jonas Jocys, FiExhaust, Taz Ringer, TheLittleCrow, marcelweiss. Quellen und Lizenzen in RECORDED-AUDIO.md.",12,MUTED)
 	credit.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(credit)
 	profile_requested.emit(-1,false)
@@ -397,6 +460,9 @@ func _confirm_reset()->void:
 	popup.popup_centered(Vector2i(430,190))
 
 func _reset_section()->void:
+	if section=="Feinsetup":
+		setup_requested.emit(TuningData.fine_preset("Straße"))
+		return
 	if section=="Garage":
 		return
 	for row in TuningData.ROWS.get(section,[]):
@@ -422,3 +488,4 @@ func _orbit_input(event:InputEvent)->void:
 	elif event is InputEventMouseMotion and mouse_drag:
 		orbit_dragged.emit(event.relative)
 	accept_event()
+

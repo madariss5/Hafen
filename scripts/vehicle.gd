@@ -95,7 +95,7 @@ func apply_tune() -> void:
 	performance=TuningData.performance(spec,tune)
 	mass=performance.mass
 	drive_layout=int(spec.get("stock_drive",3)) if int(tune.drive)==0 else int(tune.drive)
-	ratios=spec.get("gear_ratios",RATIOS)
+	ratios=TuningData.fine_ratios(spec,tune)
 	axle_ratio=float(spec.get("axle_ratio",3.5))
 	engine_limit=float(spec.get("rpm_limit",6900.0))
 	if int(tune.swap)>0:
@@ -107,10 +107,10 @@ func apply_tune() -> void:
 		var w:=wheel_nodes[i]
 		w.suspension_travel=susp
 		w.wheel_friction_slip=performance.friction
-		w.suspension_stiffness=(43.0+float(tune.suspension)*4.0)*([1.0,1.11,0.91][int(tune.spring_bias)] if i<2 else [1.0,0.91,1.11][int(tune.spring_bias)])
-		w.wheel_roll_influence=[0.065,0.047,0.032,0.115][int(tune.antiroll)]
-		w.damping_relaxation=[5.2,6.1,7.0,4.7][int(tune.damping)]
-		w.damping_compression=[3.6,4.2,4.9,3.0][int(tune.damping)]
+		w.suspension_stiffness=(43.0+float(tune.suspension)*4.0)*([1.0,1.11,0.91][int(tune.spring_bias)] if i<2 else [1.0,0.91,1.11][int(tune.spring_bias)])*TuningData.fine_factor(tune,"fine_spring_front" if i<2 else "fine_spring_rear",0.02)
+		w.wheel_roll_influence=[0.065,0.047,0.032,0.115][int(tune.antiroll)]/TuningData.fine_factor(tune,"fine_antiroll",0.025)
+		w.damping_relaxation=[5.2,6.1,7.0,4.7][int(tune.damping)]*TuningData.fine_factor(tune,"fine_rebound",0.025)
+		w.damping_compression=[3.6,4.2,4.9,3.0][int(tune.damping)]*TuningData.fine_factor(tune,"fine_bump",0.025)
 		w.wheel_rest_length=performance.rest
 		w.suspension_max_force=mass*9.81
 		w.use_as_traction=drive_layout==3 or (i>=2 if drive_layout==1 else i<2)
@@ -263,7 +263,7 @@ func drive(dt: float) -> void:
 	if int(tune.differential)>0 and spd>1.0:
 		apply_central_force(-global_basis.x*lateral*mass*[0.0,0.34,0.70,0.13][int(tune.differential)])
 	if int(tune.aero_balance)>0:
-		apply_central_force(-global_basis.y*minf(spd*spd*[0.0,0.38,0.67,1.0][int(tune.aero_balance)],mass*2.8))
+		apply_central_force(-global_basis.y*minf(spd*spd*[0.0,0.38,0.67,1.0][int(tune.aero_balance)]*TuningData.fine_factor(tune,"fine_aero",0.025),mass*2.8))
 	var redline:=1.0-clampf((coupled_rpm-engine_limit*0.96)/(engine_limit*0.1),0.0,1.0)
 	var push:=minf(raw_push,tractive_limit)*redline*(0.26 if shift_time>0.055 else 1.0)
 	if reverse:
@@ -276,7 +276,7 @@ func drive(dt: float) -> void:
 			wheel_nodes[i].brake=float(performance.brake)*(1.95 if i>=2 else 0.35)
 	else:
 		for i in range(wheel_nodes.size()):
-			wheel_nodes[i].brake=brake*(1.12 if i<2 else 0.88)
+			wheel_nodes[i].brake=brake*2.0*(float(performance.brake_balance) if i<2 else 1.0-float(performance.brake_balance))
 	# Aero drag remains even when airborne; tire and engine drag require
 	# surface contact. Fade rolling resistance at walking pace to avoid jitter.
 	var planar_velocity:=Vector3(linear_velocity.x,0,linear_velocity.z)
@@ -296,7 +296,7 @@ func drive(dt: float) -> void:
 	_update_audio()
 
 func steering_target(input:float,speed_mps:float,grip:float=1.0)->float:
-	var low_lock:=deg_to_rad(42.0+4.4*int(tune.steer_lock))
+	var low_lock:=deg_to_rad(42.0+4.4*int(tune.steer_lock)+0.4*(int(tune.fine_steering)-10))
 	# Mechanical stop, followed by a soft speed-dependent steering ratio.
 	# High-speed lateral acceleration is still limited; no full parking lock
 	# at motorway speed. Moderate extra authority allows the tire to slip.

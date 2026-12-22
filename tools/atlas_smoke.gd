@@ -13,7 +13,7 @@ func go()->void:
 	await process_frame
 	game._start(false)
 	await physics_frame
-	if game.world.atlas.route_lines.size()!=8 or game.world.atlas.total_length<6000 or game.world.landmarks.size()!=8:
+	if game.world.atlas.route_lines.size()!=13 or game.world.atlas.total_length<8500 or game.world.landmarks.size()!=12:
 		fail("road network or destinations")
 		return
 	var space:PhysicsDirectSpaceState3D=game.world.get_world_3d().direct_space_state
@@ -31,7 +31,7 @@ func go()->void:
 					fail("route gap")
 					return
 	nav.update(Vector2(0,-72),Vector2(950,-140),0,true)
-	print("NAVIGATION OK 56 routes, airfield ",nav.remaining," ",nav.instruction)
+	print("NAVIGATION OK 132 routes, airfield ",nav.remaining," ",nav.instruction)
 	game.hud.map_open=true
 	game.hud._map_press(game.hud._atlas_point(Vector2(144,144)))
 	if not game.hud.waypoint is Vector2 or game.hud.waypoint.distance_to(Vector2(144,144))>4:
@@ -57,8 +57,8 @@ func go()->void:
 	if road_hits<20:
 		fail("road ribbon mostly buried "+str(road_hits))
 		return
-	print("ATLAS ROAD COLLISION OK ",road_hits," of 24")
-	for i in range(8):
+	print("ATLAS ROAD COLLISION OK ",road_hits," of "+str(game.world.atlas.route_lines.size()*3))
+	for i in range(game.world.landmarks.size()):
 		game._travel(i)
 		for frame in range(80):
 			await physics_frame

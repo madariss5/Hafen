@@ -35,7 +35,7 @@ jobs:
             python3 -c 'import bpy; print("Blender Python",bpy.app.version_string)'
             python3 tools/real_cars.py /tmp/hafen-car-src "$PWD/assets/vehicles/real"
           fi
-          for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7 bmw_m2; do
+          for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7 bmw_m2 mercedes_300sl; do
             test -s "assets/vehicles/real/$model.glb"
             test -s "assets/vehicles/real_traffic/$model.glb"
           done
@@ -92,6 +92,12 @@ jobs:
           XDG_DATA_HOME=/tmp/hafen-festival-ci timeout 240 godot --headless --path . --script res://tools/festival_smoke.gd -- --safe-mode 2>&1 | tee /tmp/festival-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|FESTIVAL FAILED' /tmp/festival-smoke.log; then exit 1; fi
           grep -q 'FESTIVAL ALL OK' /tmp/festival-smoke.log
+          XDG_DATA_HOME=/tmp/hafen-region-ci timeout 240 godot --headless --path . --script res://tools/regional_smoke.gd -- --safe-mode 2>&1 | tee /tmp/regional-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|REGIONAL FAILED' /tmp/regional-smoke.log; then exit 1; fi
+          grep -q 'REGIONAL ALL OK' /tmp/regional-smoke.log
+          XDG_DATA_HOME=/tmp/hafen-fine-ci timeout 120 godot --headless --path . --script res://tools/finetune_smoke.gd -- --safe-mode 2>&1 | tee /tmp/fine-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FINE SETUP FAILED' /tmp/fine-smoke.log; then exit 1; fi
+          grep -q 'FINE SETUP ALL OK' /tmp/fine-smoke.log
           timeout 90 godot --headless --path . --script res://tools/surface_smoke.gd 2>&1 | tee /tmp/surface-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|SURFACE FAILED' /tmp/surface-smoke.log; then exit 1; fi
           grep -q 'SURFACE ALL OK' /tmp/surface-smoke.log
@@ -174,3 +180,4 @@ jobs:
 # Requested stability-fix APK build: 2026-12-22 16:51 CET
 
 # Build requested: Nordhafen Festival update (7a946cf).
+

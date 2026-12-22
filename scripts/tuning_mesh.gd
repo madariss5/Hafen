@@ -385,6 +385,7 @@ const FIT := {
 	"bmw_m2":["F87 Clubsport", [54,54,58,66,79,97,96,81], [-0.57,-0.19,0.19,0.57],0.058],
 	"nissan_gtr":["R35 Circuit", [155,153,148,138,130,124,128,134], [-0.8,-0.54,-0.29,0,0.29,0.54,0.8],0.122],
 	"audi_r8":["R8 V-Fin", [65,68,72,78,91,112,120,112], [-0.78,-0.58,-0.26,0.26,0.58,0.78],0.095],
+	"mercedes_300sl":["SL Touring", [38,42,45,46,46,45,42,38], [-0.52,-0.26,0.0,0.26,0.52],0.035],
 	"mazda_rx7":["FD Under Sweep", [139,138,132,121,108,95,78,63], [-0.64,-0.32,0,0.32,0.64],0.046]
 }
 
@@ -445,3 +446,4 @@ static func fitted(parent:Node3D,id:String,front:Array,rear:Array,centers:Array[
 			var inner:float=side*(x-0.136)
 			rail.append([Vector3(inner,0.13,z),Vector3(inner,0.176,z),Vector3(outer-side*0.025,0.163+kick,z),Vector3(outer,0.148+kick,z),Vector3(outer,0.127,z)])
 		loft(parent,rail,mat,"Rocker extension",true)
+

@@ -1,6 +1,7 @@
 extends Node3D
 
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
+const RegionalTowns = preload("res://scripts/regional_towns.gd")
 const StagedLoad = preload("res://scripts/staged_load.gd")
 const DriveEvents = preload("res://scripts/drive_events.gd")
 const EventGate = preload("res://scripts/event_gate.gd")
@@ -36,6 +37,7 @@ var camera_distance:=0.0
 var camera_reset:=true
 var tune := {}
 var traffic: Array[Node3D] = []
+var regional_traffic_clock:=0.0
 var park_hold := 0.0
 var park_index := 0
 var garage_open := false
@@ -245,6 +247,7 @@ func _setup_hud() -> void:
 	hud.map_routes=world.map_lines
 	if world_built:
 		hud.nav.build(world.map_lines)
+		hud.configure_region_map(world.map_lines,RegionalTowns.BOUNDS)
 	hud.places=world.landmarks
 	hud.travel_requested.connect(_travel)
 	hud.shift.connect(func(mode:String):
@@ -306,6 +309,7 @@ func _spawn_traffic(stream:=false) -> void:
 		var urban_count:=5 if safe_mode else 10
 		if i>=urban_count and world.atlas and not world.atlas.route_lines.is_empty():
 			node.set_meta("atlas_route",(i-urban_count)%world.atlas.route_lines.size())
+			node.set_meta("home_atlas_route",int(node.get_meta("atlas_route")))
 			node.set_meta("t",float(i)*105.0)
 		else:
 			var route:=StreetTraffic.route_for(i)
@@ -373,7 +377,7 @@ func _physics_process(dt: float) -> void:
 			last_safe_pose=Transform3D(Basis(Vector3.UP,car.rotation.y),car.global_position+Vector3.UP*0.25)
 		if imported.outside(car.global_position) or car.global_position.y<last_safe_pose.origin.y-24.0:
 			_reset_car()
-	elif car.global_position.y < -2.0 or absf(car.global_position.x)>1140 or absf(car.global_position.z)>900:
+	elif car.global_position.y < -2.0 or not RegionalTowns.BOUNDS.grow(-25.0).has_point(Vector2(car.global_position.x,car.global_position.z)):
 		_reset_car()
 
 func _process(dt: float) -> void:
@@ -429,11 +433,16 @@ func _process(dt: float) -> void:
 					event_gate.update_marker(festival,world,car.position)
 		hud.current_ratio=car.gear_index+1
 		hud.signal_dir=car.signal_dir
+		hud.headlights_on=car.lights_on
 		hud.map_pos=car.position
 		hud.nav.elevation=car.position.y
 		hud.heading=car.rotation.y
 		hud.destination=spot
 		var description: String="%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt"
+		if not hud.parking_mode and hud.waypoint==null and imported==null:
+			var region_index:=RegionalTowns.closest_region(Vector2(car.position.x,car.position.z),145.0)
+			if region_index>=0:
+				description=str(car.spec.name)+"  ·  "+str(RegionalTowns.TOWNS[region_index].name)
 		if not hud.parking_mode and hud.waypoint is Vector2:
 			var distance:=Vector2(car.position.x,car.position.z).distance_to(hud.waypoint as Vector2)
 			if nav_timer>=0.15 or nav_last_target!=hud.waypoint:
@@ -588,7 +597,55 @@ func _apply_day() -> void:
 	if car and day < 0.38:
 		car.lights_on = true
 
+# Reuse two outlying cars as local traffic when approaching a new town.
+# No added moving meshes, no new audio voices, no per-frame route allocation.
+func _regional_traffic_tick(dt:float)->void:
+	if imported!=null or traffic.size()<3 or not is_instance_valid(car):
+		return
+	regional_traffic_clock+=dt
+	if regional_traffic_clock<0.7:
+		return
+	regional_traffic_clock=0.0
+	var p:=Vector2(car.position.x,car.position.z)
+	var region:=RegionalTowns.closest_region(p,330.0)
+	for slot in range(traffic.size()-2,traffic.size()):
+		var node:=traffic[slot]
+		if not node.has_meta("home_atlas_route") or int(node.get_meta("regional_index",-1))==region:
+			continue
+		if node.position.distance_squared_to(car.position)<190.0*190.0:
+			continue
+		if region>=0:
+			var route:=RegionalTowns.traffic_loop(region,slot%2==0)
+			var farthest:=-1.0
+			var start:=0.0
+			for i in range(16):
+				var t:=float(route.length)*(float(i)+float(slot%2)*0.35)/16.0
+				var sample:Vector2=StreetTraffic.sample(route,t).point
+				var distance:=p.distance_squared_to(sample)
+				if distance>farthest:
+					farthest=distance
+					start=t
+			# Mobile car models are culled at 155 m. Do not pop a reused
+			# agent into sight while approaching a town on the road.
+			if farthest<160.0*160.0:
+				continue
+			node.set_meta("city_route",route)
+			node.set_meta("regional_index",region)
+			node.set_meta("regional_height",float(RegionalTowns.TOWNS[region].height))
+			node.remove_meta("atlas_route")
+			node.set_meta("t",start)
+		else:
+			var previous:=int(node.get_meta("home_atlas_route"))
+			node.remove_meta("city_route")
+			node.remove_meta("regional_height")
+			node.remove_meta("regional_index")
+			node.set_meta("atlas_route",previous)
+			node.set_meta("t",float(slot)*105.0)
+		_position_traffic(node,float(node.get_meta("t")))
+		node.reset_physics_interpolation()
+
 func _traffic(dt: float) -> void:
+	_regional_traffic_tick(dt)
 	world.tick_signals(dt)
 	for node in traffic:
 		var previous:=float(node.get_meta("t"))
@@ -653,7 +710,7 @@ func _position_traffic(node:Node3D,distance:float)->void:
 		var sample:=StreetTraffic.sample(route,distance)
 		var point:Vector2=sample.point
 		var direction:Vector2=sample.direction
-		node.position=Vector3(point.x,HarborWorld.ROAD_TOP+0.006,point.y)
+		node.position=Vector3(point.x,float(node.get_meta("regional_height",0.0))+HarborWorld.ROAD_TOP+0.006,point.y)
 		node.rotation=Vector3(0,atan2(direction.x,direction.y),0)
 		return
 	if node.has_meta("atlas_route"):
@@ -950,6 +1007,7 @@ func _setup_garage() -> void:
 	garage_panel.menu_requested.connect(func():_close_garage(true))
 	garage_panel.car_step.connect(_select_car)
 	garage_panel.tune_changed.connect(_change_tune)
+	garage_panel.setup_requested.connect(_change_setup)
 	garage_panel.paint_changed.connect(func(hex:String,painted:bool):
 		car.tune.paint=hex
 		car.tune.painted=painted
@@ -984,6 +1042,12 @@ func _change_tune(key:String,value:Variant)->void:
 		garage_angle=0.86
 	elif key in ["wheel_style","rim","rim_diameter","tire_width","caliper","skirts","fenders","ride","camber_front","camber_rear"]:
 		garage_angle=PI*0.5
+
+func _change_setup(values:Dictionary)->void:
+	for key in values:
+		if TuningData.LIMITS.has(key) and str(key).begins_with("fine_"):
+			car.tune[key]=values[key]
+	_commit_tune()
 
 func _commit_tune()->void:
 	car.apply_tune()
@@ -1101,6 +1165,7 @@ func _start(parking:bool)->void:
 			await hud.configure_imported_map(world.map_lines,imported.map_bounds,get_tree())
 		else:
 			await hud.nav.build(world.map_lines,get_tree())
+			await hud.configure_region_map(world.map_lines,RegionalTowns.BOUNDS,false,get_tree())
 		hud.places=world.landmarks
 		festival.configure(world)
 		label.text=region_name+" · Verkehr …"

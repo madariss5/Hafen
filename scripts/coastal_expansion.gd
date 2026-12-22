@@ -1,6 +1,8 @@
 class_name CoastalExpansion
 extends RefCounted
 
+const RegionalTowns = preload("res://scripts/regional_towns.gd")
+
 # Original, contiguous road network outside the old three towns.
 # Points are horizontal metres. All road vertices follow the *same*
 # triangulated terrain surface used by collision, not a second height field.
@@ -30,7 +32,7 @@ var total_length:=0.0
 
 func build(owner:Node3D,stream:=false)->void:
 	world=owner
-	for route in ROUTES:
+	for route in ROUTES+RegionalTowns.CONNECTORS:
 		var points:Array=route.points
 		var curve:=Curve3D.new()
 		curve.bake_interval=3.0
@@ -134,13 +136,13 @@ func _road(line:PackedVector2Array,half:float)->void:
 			_ribbon_face(marks,a+n0*(h-s*0.34),b+n1*(h-s*0.34),b+n1*(h-s*0.48),a+n0*(h-s*0.48),0.143)
 		if int(acc/5.5)%2==0:
 			_ribbon_face(marks,a+n0*0.09,b+n1*0.09,b-n1*0.09,a-n0*0.09,0.143)
-		if acc-last_tree>27.0 and i>9 and i<line.size()-9:
+		if acc-last_tree>27.0 and i>9 and i<line.size()-9 and not RegionalTowns.near_junction(a):
 			last_tree=acc
 			for s in [-1,1]:
 				var p:Vector2=a+n0*float(s)*(half+7.5+world.rng.randf_range(0,6))
 				if not _in_pad(p):
 					world._tree(_v(p,0.0))
-		if acc-last_guard>6.0 and world.terrain_surface(a.x,a.y)>4.5 and i>9 and i<line.size()-9:
+		if acc-last_guard>6.0 and world.terrain_surface(a.x,a.y)>4.5 and i>9 and i<line.size()-9 and not RegionalTowns.near_junction(a) and not RegionalTowns.in_settlement(a,12):
 			last_guard=acc
 			for s in [-1,1]:
 				var p:Vector2=a+n0*float(s)*(half+0.78)
@@ -148,7 +150,7 @@ func _road(line:PackedVector2Array,half:float)->void:
 				world._box(q+Vector3.UP*0.48,Vector3(0.10,0.96,0.12),world.metal)
 				world._box(q+Vector3.UP*0.73,Vector3(0.16,0.23,6.1),world.metal,atan2(t0.x,t0.y))
 				world._obstacle(q+Vector3.UP*0.47,Vector3(0.16,0.86,6.1),atan2(t0.x,t0.y))
-		if acc-last_lamp>67 and world.terrain_surface(a.x,a.y)<1.0 and i>12 and i<line.size()-12:
+		if acc-last_lamp>67 and world.terrain_surface(a.x,a.y)<1.0 and i>12 and i<line.size()-12 and not RegionalTowns.near_junction(a):
 			last_lamp=acc
 			world._lamp(_v(a+n0*(half+1.6),0.0))
 		acc+=a.distance_to(b)
@@ -158,7 +160,7 @@ func _road(line:PackedVector2Array,half:float)->void:
 	world.map_lines.append(line)
 
 func _in_pad(p:Vector2)->bool:
-	return absf(p.x-950)<94 and absf(p.y+70)<188 or absf(p.x+935)<80 and absf(p.y+112)<150
+	return RegionalTowns.in_settlement(p,16) or absf(p.x-950)<94 and absf(p.y+70)<188 or absf(p.x+935)<80 and absf(p.y+112)<150
 
 func _flat_box(p:Vector2,size:Vector2,mat:Material)->void:
 	world._solid(_v(p,0.06),Vector3(size.x,0.12,size.y),mat)
