@@ -12,3 +12,5 @@ The six source recordings are of real vehicles, not game audio. Six continuous 4
 | v8 | marcelweiss | [Recording](https://freesound.org/people/marcelweiss/sounds/505321/) | CC0 |
 
 CC0: https://creativecommons.org/publicdomain/zero/1.0/ ; CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ ; CC BY 3.0: https://creativecommons.org/licenses/by/3.0/ . Commons source pages declare CC BY 3.0; their independent license review was still pending when checked. No endorsement implied.
+
+The reviewed derived PCM files are vendored directly; the Android build uses tools/check_recorded_audio.py to check their hashes and WAV headers. Rebuilding the loops from sources is optional and requires Python, NumPy, SciPy and FFmpeg.

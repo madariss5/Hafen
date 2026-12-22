@@ -1,0 +1,338 @@
+{
+  "bmw_m4": {
+    "author": "Andreabarata",
+    "source": "https://freesound.org/people/Andreabarata/sounds/335345/",
+    "license": "CC0",
+    "sha256": "9db39568d7b37cdf461bcecc45c48ffd263bb60f4243e0c756c175a1f2a5f22f",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 148.23,
+        "estimated_rpm": 889,
+        "periodicity": 0.462,
+        "frames": 86597,
+        "sha256": "83deacb6386e465e2df7063b953c8c4109272c225ba868aff22c2d2852be82e5"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 156.04,
+        "estimated_rpm": 1646,
+        "periodicity": 0.325,
+        "frames": 87409,
+        "sha256": "5b2a4addaf48491b590e79d90571e4507d00e36b7b3d30c1ddf4629662d53374"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 183.98,
+        "estimated_rpm": 2569,
+        "periodicity": 0.562,
+        "frames": 87122,
+        "sha256": "6a4fa42b055ff9ff323d8fa89cb761be8c5c984b1c8e0bc5815a2ae018b5cc4a"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 159.12,
+        "estimated_rpm": 3328,
+        "periodicity": 0.425,
+        "frames": 93728,
+        "sha256": "c5d4e794460cc93d449fbc69f6016c34de3af932b4fce4a1d31c6d2b0325535c"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 184.64,
+        "estimated_rpm": 5033,
+        "periodicity": 0.342,
+        "frames": 95641,
+        "sha256": "09a9508c1a4c3297bec95fbc1dd29238e815111b2d071002c2bf08e0588f2342"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 94.11,
+        "estimated_rpm": 5896,
+        "periodicity": 0.536,
+        "frames": 97616,
+        "sha256": "5e89a408c75a05d35e810f3dbdc21f8029356b9915fef6cd30ba596646e72d80"
+      }
+    ]
+  },
+  "audi_r8": {
+    "author": "Jonas Jocys",
+    "source": "https://freesound.org/people/Jonas_Jocys/sounds/457733/",
+    "license": "CC BY 4.0",
+    "sha256": "725985a6aece34d177a23d8bb18cefac797a3510b4451502a4bf27fcbd37afe2",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 100.16,
+        "estimated_rpm": 1036,
+        "periodicity": 0.928,
+        "frames": 98973,
+        "sha256": "e5fe43e1f257d1ee60a69bf4b874e703a9680aeaa63d12f3a852445973208ff0"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 100.93,
+        "estimated_rpm": 1819,
+        "periodicity": 0.784,
+        "frames": 97006,
+        "sha256": "4e2a280134db34d9d5fd376858386f33869c1740fd03a435068832a6bff376e9"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 27.89,
+        "estimated_rpm": 2630,
+        "periodicity": 0.773,
+        "frames": 88368,
+        "sha256": "0f30f947dd6856cb086c88c649e1e5d0e85eab6559c3a653e973a78f368ff327"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 86.96,
+        "estimated_rpm": 3798,
+        "periodicity": 0.66,
+        "frames": 93814,
+        "sha256": "19166bba1ea2c317ecda845f257046389bc3e0581bdd3c52764293acfa47abb9"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 63.53,
+        "estimated_rpm": 4230,
+        "periodicity": 0.323,
+        "frames": 89112,
+        "sha256": "c9e9de3b88f581d394e1a7937e28d91f56438a750546d7378afba42761d7fea2"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 54.73,
+        "estimated_rpm": 4746,
+        "periodicity": 0.233,
+        "frames": 95140,
+        "sha256": "e02ca9e51e42fa1da3967d52909ef941c795af936f63803f0b82c76579075cc3"
+      }
+    ]
+  },
+  "nissan_gtr": {
+    "author": "FiExhaust",
+    "source": "https://commons.wikimedia.org/wiki/File:Nissan_GT-R_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_FC-YlgfD7sc).opus",
+    "license": "CC BY 3.0",
+    "sha256": "db1909e38bb7a0325763f819abcf57be74bb11e35049d78165dcad5d9dd142a3",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 168.36,
+        "estimated_rpm": 968,
+        "periodicity": 0.938,
+        "frames": 93674,
+        "sha256": "d83422a5bd634d19297eea128c48b8c5543407a8c8e940d5c8bc83ac7071d118"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 199.49,
+        "estimated_rpm": 1771,
+        "periodicity": 0.916,
+        "frames": 91252,
+        "sha256": "050b0a46b71e6e1f1d7583acd26990f7d2ab37bad0b269c530e0108bf20664e8"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 165.06,
+        "estimated_rpm": 2695,
+        "periodicity": 0.947,
+        "frames": 92099,
+        "sha256": "33319c25178a674370a33aa309f137ea730e54bcae53040404532e022f030e32"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 187.72,
+        "estimated_rpm": 3648,
+        "periodicity": 0.807,
+        "frames": 91091,
+        "sha256": "2a4b9e0d927d920dc351657c73fd3814d0b6f9e3b7dd32dae8a27574cf70eb80"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 153.29,
+        "estimated_rpm": 4856,
+        "periodicity": 0.938,
+        "frames": 91483,
+        "sha256": "4d834c8bf9d62b90688f27158efd780a68f03ba812b0a4aa3a3c624e396ca9fc"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 200.37,
+        "estimated_rpm": 6239,
+        "periodicity": 0.963,
+        "frames": 91861,
+        "sha256": "0759baf1a1b8febc102dca9398c775ade1927775dfb4a0266f09e32fb90966c8"
+      }
+    ]
+  },
+  "mazda_rx7": {
+    "author": "Taz Ringer",
+    "source": "https://commons.wikimedia.org/wiki/File:Mazda_RX-7_-_engine_and_exhaust_sound_(YouTube_4z0y1H2REvE).opus",
+    "license": "CC BY 3.0",
+    "sha256": "e5645052c9ca13e1f9fa0dd05ffbac8a580673fc08a4a55dfa236d1a0f0b87a5",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 261.75,
+        "estimated_rpm": 988,
+        "periodicity": 0.796,
+        "frames": 93674,
+        "sha256": "0bc67be4c33bf823fbfe4814617f0cef169b8982f4939c20f7af3cefb0ad98cb"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 118.75,
+        "estimated_rpm": 1815,
+        "periodicity": 0.74,
+        "frames": 97006,
+        "sha256": "ae22716b4d11dc3fa5d59e63f80d2ec5a01aca4deab0edbe2502ca17d69e3f4c"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 259.77,
+        "estimated_rpm": 2197,
+        "periodicity": 0.854,
+        "frames": 94410,
+        "sha256": "2f3b2bcf5c3becb3993e8e33e65d6a26ffde5ab646c824c283f9e8fc93d35e86"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 242.39,
+        "estimated_rpm": 3419,
+        "periodicity": 0.744,
+        "frames": 94768,
+        "sha256": "57f7df73e2bef02c309a82e986a0665dc79d38ad8346e0f23115e21d5d1ed1f5"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 256.14,
+        "estimated_rpm": 4655,
+        "periodicity": 0.584,
+        "frames": 87332,
+        "sha256": "073ec88ed4a41032ce379ab529022ce82dfea6fd8d198604d28a2f605da49e0a"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 123.92,
+        "estimated_rpm": 6202,
+        "periodicity": 0.535,
+        "frames": 90790,
+        "sha256": "f46d08196443058eadc8317489b72d41ecb0768bf35261a8b2059204c4780a9f"
+      }
+    ]
+  },
+  "four": {
+    "author": "TheLittleCrow",
+    "source": "https://freesound.org/people/TheLittleCrow/sounds/669618/",
+    "license": "CC0",
+    "sha256": "5f487dd82d5c4a75e44e651dcaa9c48617d36c0e475cb167987ebc57dba9f07d",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 64.63,
+        "estimated_rpm": 955,
+        "periodicity": 0.78,
+        "frames": 93667,
+        "sha256": "01e83711c15de0380fc2d1b980f4964100a1f9096af8b6a6bbcf33ea2a1c0ce4"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 68.48,
+        "estimated_rpm": 1528,
+        "periodicity": 0.827,
+        "frames": 91120,
+        "sha256": "d16ae27a2d643ccecc84b432854f5adc79ca8dde8475003228af93d2c7938c46"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 92.35,
+        "estimated_rpm": 2665,
+        "periodicity": 0.625,
+        "frames": 92099,
+        "sha256": "eb449cb49f81309668b07a4b66a91c6ba8a99768d4b85acbc903dad256ae3b28"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 98.18,
+        "estimated_rpm": 3728,
+        "periodicity": 0.578,
+        "frames": 93814,
+        "sha256": "59545df874de5b64a6c3b685f1339250aca89571b38fb38b33eb1deff9b28565"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 77.5,
+        "estimated_rpm": 4622,
+        "periodicity": 0.646,
+        "frames": 87332,
+        "sha256": "e9a8144079fc1bbe600ab7e274ce38a150b31cfc91c4ef74fa9a8efb10363faa"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 39.44,
+        "estimated_rpm": 5705,
+        "periodicity": 0.51,
+        "frames": 94536,
+        "sha256": "5c910b18f21124f42f1b9c3b1aa98fae37db612547e723671cfd821899786d90"
+      }
+    ]
+  },
+  "v8": {
+    "author": "marcelweiss",
+    "source": "https://freesound.org/people/marcelweiss/sounds/505321/",
+    "license": "CC0",
+    "sha256": "28c1a811eaebfd53fb7e77f272105e78b4056e905a1d38e7a0951590f1e66a85",
+    "anchors": [
+      {
+        "anchor_rpm": 950,
+        "source_second": 5.12,
+        "estimated_rpm": 945,
+        "periodicity": 0.443,
+        "frames": 93674,
+        "sha256": "0612d9e634c41487decb0fc0ecfb299618c01de1d8d9c30458c0091f3ab2817f"
+      },
+      {
+        "anchor_rpm": 1750,
+        "source_second": 3.14,
+        "estimated_rpm": 1744,
+        "periodicity": 0.332,
+        "frames": 91252,
+        "sha256": "cb9a001f8884247bda13fbb2bf21e274ac31eb8f432049e2ad6403c164724a6c"
+      },
+      {
+        "anchor_rpm": 2700,
+        "source_second": 1.49,
+        "estimated_rpm": 2145,
+        "periodicity": 0.221,
+        "frames": 89613,
+        "sha256": "3399d1bf748387feb2e45672383a8319ffea766376ddab489cc9772f0c148db1"
+      },
+      {
+        "anchor_rpm": 3700,
+        "source_second": 0.5,
+        "estimated_rpm": 2019,
+        "periodicity": 0.264,
+        "frames": 91546,
+        "sha256": "83d0ddeb2e5dc43d5e332a64e830fe92c150d3e487f0fd8bc541869074dcd750"
+      },
+      {
+        "anchor_rpm": 4850,
+        "source_second": 4.9,
+        "estimated_rpm": 2238,
+        "periodicity": 0.363,
+        "frames": 87424,
+        "sha256": "8b94acb8813e5dd6c7294961447a7ed7255631da2981ccdc0068aec41bd69665"
+      },
+      {
+        "anchor_rpm": 6250,
+        "source_second": 4.9,
+        "estimated_rpm": 2238,
+        "periodicity": 0.363,
+        "frames": 89040,
+        "sha256": "292800f6af34a3450a5ca8986720b55edb2434e83fa93c39ee0e09f432a4f1c2"
+      }
+    ]
+  }
+}

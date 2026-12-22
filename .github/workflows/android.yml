@@ -17,9 +17,7 @@ jobs:
           python3 tools/high_quality_assets.py
           python3 tools/city_pack.py
           python3 tools/engine_samples.py
-          python3 -c 'import numpy, scipy' || python3 -m pip install numpy scipy
-          python3 tools/recorded_engines.py
-          test -s assets/audio/engines/recording_receipt.json
+          python3 tools/check_recorded_audio.py
           curl -fL --retry 3 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender
           tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
