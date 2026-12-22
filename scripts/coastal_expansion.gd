@@ -57,6 +57,7 @@ func build(owner:Node3D,stream:=false)->void:
 	if stream:
 		await world.get_tree().process_frame
 	_shipyard()
+	_festival_venues()
 	if stream:
 		await world.get_tree().process_frame
 	_landscape()
@@ -216,6 +217,76 @@ func _shipyard()->void:
 			world._box(Vector3(p.x+(k-1)*9,base+3,p.y-12.65),Vector3(7,5.8,0.19),world.dark)
 		world._lamp(_v(Vector2(p.x,p.y-17),0))
 		world._container(_v(p+Vector2(-15,20),1.3),world._mat(["9e4d32","3a707d","b8a47a","425665"][i],0.7,0.25))
+
+# Original motorsport venues, built into existing graded pads. Shared
+# spatial batches handle trim, seating, railings, paint, posts and roof.
+func _festival_venues()->void:
+	var teal:Material=world._mat("286c67",0.58,0.12)
+	var white:Material=world._mat("e5dfd1",0.78)
+	var amber:Material=world._mat("d28b43",0.72)
+	var black:Material=world._mat("252f36",0.86)
+	# Runway timing zones: markings only, no collider or geometry over the lanes.
+	for z in [-145.0,55.0,72.0]:
+		for i in range(14):
+			world._box(_v(Vector2(950+(i-6.5)*2,z),0.139),Vector3(1.95,0.012,0.8),white if i%2==0 else black)
+		for side in [-1,1]:
+			var p:=Vector2(950+side*15.3,z)
+			world._box(_v(p,1.1),Vector3(0.23,2.2,0.23),world.metal)
+			world._box(_v(p,1.99),Vector3(0.46,0.35,0.43),amber)
+			world._obstacle(_v(p,1.1),Vector3(0.23,2.2,0.23))
+	# Apron grandstand sits outside the runway edge. Actual stepped seating,
+	# roof supports, fascia, rail and a viewing pavement.
+	var stand:=Vector2(983,-35)
+	_flat_box(stand,Vector2(26,42),world.concrete)
+	for i in range(5):
+		var p:=stand+Vector2(-6+i*2.7,0)
+		world._solid(_v(p,0.25+i*0.23),Vector3(2.7,0.50+i*0.46,33),world.concrete)
+		for k in range(11):
+			var seat:=p+Vector2(0,(k-5)*2.8)
+			world._box(_v(seat,0.66+i*0.46),Vector3(1.15,0.19,2.3),teal if k%3!=0 else white)
+			world._box(_v(seat+Vector2(0.48,0),0.86+i*0.46),Vector3(0.16,0.45,2.3),teal)
+	for z in [-18.0,18.0]:
+		for x in [-10.0,9.0]:
+			var post:=stand+Vector2(x,z)
+			world._box(_v(post,2.8),Vector3(0.28,5.6,0.28),world.metal)
+			world._obstacle(_v(post,2.8),Vector3(0.28,5.6,0.28))
+	world._box(_v(stand,5.6),Vector3(23,0.30,38),world.roof)
+	world._box(_v(stand+Vector2(-11.5,0),5.45),Vector3(0.23,0.72,38),teal)
+	world._sign(_v(stand+Vector2(-11.65,0),5.45),-PI/2,"NORDHAFEN  MOTOR CLUB",0.5)
+	for side in [-1,1]:
+		var p:=stand+Vector2(-9.8,side*17)
+		world._box(_v(p,0.72),Vector3(0.12,1.4,1.8),world.metal)
+		world._obstacle(_v(p,0.72),Vector3(0.12,1.4,1.8))
+	# Drift paddock garage, windows, shutters, identity, paved working apron.
+	# West of the skidpad; no wall on the circle or the entry road.
+	var shop:=Vector2(-1001,-105)
+	_flat_box(shop+Vector2(7,0),Vector2(26,47),world.concrete)
+	world._solid(_v(shop,2.8),Vector3(16,5.6,38),world.metal)
+	world._box(_v(shop,5.75),Vector3(17,0.30,39),world.roof)
+	world._box(_v(shop+Vector2(8.13,0),4.75),Vector3(0.20,1.10,37),teal)
+	world._sign(_v(shop+Vector2(8.28,0),4.81),PI/2,"HAFENWERK   PERFORMANCE",0.62)
+	for z in [-12.0,0.0,12.0]:
+		var door:=shop+Vector2(8.14,z)
+		world._box(_v(door,2.05),Vector3(0.18,3.8,8.5),black)
+		for row in range(9):
+			world._box(_v(door+Vector2(0.13,0),0.40+row*0.40),Vector3(0.09,0.055,8.3),world.metal)
+		world._box(_v(door+Vector2(0.25,0),2.85),Vector3(0.07,0.66,6.6),world.glass)
+		for side in [-1,1]:
+			var post:=door+Vector2(2.0,side*4.9)
+			world._box(_v(post,0.60),Vector3(0.18,1.20,0.18),amber)
+			world._obstacle(_v(post,0.60),Vector3(0.18,1.20,0.18))
+		_mark(shop+Vector2(12,z+4.4),Vector2(6.5,0.12))
+	# Low spectator barrier behind the paddock, open entrances at both ends.
+	for z in range(-73,-41,4):
+		var p:=Vector2(-990,z)
+		world._box(_v(p,0.55),Vector3(0.16,1.1,0.16),world.metal)
+		world._box(_v(p,0.83),Vector3(0.10,0.20,3.8),teal)
+		world._obstacle(_v(p,0.55),Vector3(0.14,1.1,3.8))
+	# Racing approach: numbered practice bays with unique linings.
+	for z in [-166.0,-155.0,-144.0]:
+		for dx in [-1.6,1.6]:
+			_mark(Vector2(-972+dx,z),Vector2(0.13,5.3))
+		_mark(Vector2(-972,z-2.65),Vector2(3.2,0.14))
 
 func _rest_stop(p:Vector2,caption:String)->void:
 	var q:=p+Vector2(0,14)

@@ -352,12 +352,14 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
+			var is_service:=not downtown and c.distance_to(Vector3(504,0,-24))<1.0
 			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
 			for sign_x in [-1,1]:
 				for section in range(-5,6):
 					var shift:=float(section)*3.1
 					_box(c+Vector3(sign_x*17.35,0.19,shift),Vector3(0.27,0.09,3.06),concrete)
-					_box(c+Vector3(shift,0.19,sign_x*17.35),Vector3(3.06,0.09,0.27),concrete)
+					if not (is_service and sign_x==1 and absf(shift)<6.5):
+						_box(c+Vector3(shift,0.19,sign_x*17.35),Vector3(3.06,0.09,0.27),concrete)
 				var drain:=c+Vector3(sign_x*17.94,0.054,sign_x*11)
 				_box(drain,Vector3(0.44,0.01,0.81),dark)
 				for k in range(-4,5):
@@ -368,7 +370,9 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
 			var is_square:=downtown and ((i==-1 and j==-1) or (i==2 and j==1) or (i==-3 and j==-2))
 			var zone:=_district_style(c)
-			if is_park:
+			if is_service:
+				_service_station(c)
+			elif is_park:
 				_lot(c)
 			elif is_square:
 				_public_square(c, i==-1)
@@ -394,7 +398,7 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 			for offset in [Vector3(-16,0,-13),Vector3(16,0,13)]:
 				_lamp(c+offset)
 			for offset in [Vector3(-14,0,15),Vector3(14,0,-15),Vector3(-15.8,0,1),Vector3(15.8,0,-1)]:
-				if not is_park and not is_square:
+				if not is_park and not is_square and not is_service:
 					_tree(c+offset)
 			if stream:
 				await get_tree().process_frame
@@ -421,6 +425,53 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
 			if stream:
 				await get_tree().process_frame
+
+# Original neighbourhood fuel/service forecourt. The access is cut through
+# the sidewalk trim; canopy supports and pump islands have real collisions.
+func _service_station(c:Vector3)->void:
+	var ivory:=_mat("e5e3d8",0.76)
+	var petrol:=_mat("236b65",0.57,0.12)
+	var yellow:=_mat("e4b85d",0.7)
+	_box(c+Vector3(0,0.185,3),Vector3(30,0.014,26),asphalt)
+	_solid(c+Vector3(0,2.38,-11.2),Vector3(27,4.4,10.4),ivory)
+	_box(c+Vector3(0,4.67,-11.2),Vector3(28,0.3,11.4),roof)
+	_box(c+Vector3(0,3.8,-5.88),Vector3(26.5,0.75,0.2),petrol)
+	_sign(c+Vector3(0,3.83,-5.73),0.0,"KAI   /   SERVICE",0.51)
+	for side in [-1,1]:
+		_box(c+Vector3(side*6.2,1.79,-5.93),Vector3(9.2,2.8,0.15),glass)
+		for j in [-1,0,1]:
+			_box(c+Vector3(side*6.2+j*3,1.79,-5.80),Vector3(0.06,2.8,0.18),metal)
+	_box(c+Vector3(0,1.54,-5.77),Vector3(2.4,2.67,0.15),glass)
+	# Four metres of vertical clearance for normal traffic.
+	_box(c+Vector3(0,4.78,5),Vector3(25.2,0.38,13.2),ivory)
+	_box(c+Vector3(0,4.83,11.66),Vector3(25.4,0.64,0.20),petrol)
+	_box(c+Vector3(0,4.47,11.77),Vector3(25.4,0.10,0.07),yellow)
+	_sign(c+Vector3(0,4.86,11.8),0,"KAI  ·  24h",0.4)
+	for x in [-8.0,8.0]:
+		var base:=c+Vector3(x,0.19,5)
+		_box(base+Vector3.UP*0.10,Vector3(1.7,0.20,7.8),concrete)
+		_obstacle(base+Vector3.UP*0.10,Vector3(1.7,0.20,7.8))
+		for z in [-2.7,2.7]:
+			var p:=base+Vector3(0,0,z)
+			_box(p+Vector3.UP*2.15,Vector3(0.24,4.3,0.24),metal)
+			_obstacle(p+Vector3.UP*2.15,Vector3(0.24,4.3,0.24))
+		for z in [-1.25,1.25]:
+			var p:=base+Vector3(0,0,z)
+			_box(p+Vector3.UP*0.89,Vector3(0.85,1.55,0.70),ivory)
+			_box(p+Vector3(0,1.27,0.37),Vector3(0.65,0.43,0.06),dark)
+			_box(p+Vector3.UP*1.72,Vector3(0.88,0.14,0.74),petrol)
+			_obstacle(p+Vector3.UP*0.89,Vector3(0.85,1.78,0.70))
+	# High street-facing sign and contrasting service-bay markings.
+	var p:=c+Vector3(-12.4,0.19,14.2)
+	_box(p+Vector3.UP*2.5,Vector3(0.35,5,0.35),metal)
+	_obstacle(p+Vector3.UP*2.5,Vector3(0.35,5,0.35))
+	_box(p+Vector3.UP*4,Vector3(3.2,2.4,0.40),petrol)
+	_sign(p+Vector3(0,4.45,0.23),0,"KAI",0.69)
+	_sign(p+Vector3(0,3.75,0.23),0,"SERVICE",0.31)
+	for x in [-4.6,4.6]:
+		_box(c+Vector3(x,0.20,6),Vector3(0.12,0.018,10),paint)
+	for x in [-2.3,2.3]:
+		_box(c+Vector3(x,0.20,14),Vector3(0.16,0.018,4),yellow)
 
 func _district_style(c:Vector3)->String:
 	if c.z>105.0 or c.x>380.0:

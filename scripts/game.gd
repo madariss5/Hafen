@@ -2,6 +2,14 @@ extends Node3D
 
 const StreetTraffic = preload("res://scripts/street_traffic.gd")
 const StagedLoad = preload("res://scripts/staged_load.gd")
+const DriveEvents = preload("res://scripts/drive_events.gd")
+const EventGate = preload("res://scripts/event_gate.gd")
+const TireTrails = preload("res://scripts/tire_trails.gd")
+var tire_trails:MultiMeshInstance3D
+var festival:=DriveEvents.new()
+var event_gate:Node3D
+var event_tick:=0.0
+var photo_return_view:=0
 var car_switching:=false
 
 var probe:ReflectionProbe
@@ -70,10 +78,17 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale=1.0
 	AudioBank.ensure()
 	_load_save()
+	festival.load_progress()
 	_setup_world()
 	_spawn_car()
 	_setup_camera()
 	_setup_hud()
+	event_gate=EventGate.new()
+	world.add_child(event_gate)
+	tire_trails=TireTrails.new()
+	world.add_child(tire_trails)
+	if world_built:
+		festival.configure(world)
 	if not safe_mode:
 		_spawn_traffic()
 	_setup_garage()
@@ -222,6 +237,10 @@ func _setup_camera() -> void:
 func _setup_hud() -> void:
 	hud = DriveHud.new()
 	add_child(hud)
+	hud.activity=festival
+	hud.activity_selected.connect(_select_event)
+	hud.activity_cancelled.connect(_cancel_event)
+	hud.photo_toggled.connect(_toggle_photo)
 	hud.menu_requested.connect(_show_home)
 	hud.map_routes=world.map_lines
 	if world_built:
@@ -321,11 +340,27 @@ func _physics_process(dt: float) -> void:
 	if imported!=null and not _imported_drive_ready():
 		return
 	car.steer_in = -hud.steer
-	car.throttle_in = 0.0 if garage_open or hud.menu_open or hud.map_open or parked_gear else hud.gas
-	car.brake_in = 1.0 if garage_open or hud.map_open else hud.brake
-	car.handbrake = hud.menu_open or hud.map_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
+	car.throttle_in = 0.0 if garage_open or hud.menu_open or hud.map_open or hud.events_open or hud.photo_open or parked_gear else hud.gas
+	car.brake_in = 1.0 if garage_open or hud.map_open or hud.events_open or hud.photo_open else hud.brake
+	car.handbrake = hud.menu_open or hud.map_open or hud.events_open or hud.photo_open or parked_gear or hud.hand or garage_open or Input.is_key_pressed(KEY_SPACE)
 	car.drive(dt)
+	if not (hud.menu_open or hud.events_open or hud.map_open or hud.photo_open):
+		tire_trails.sample(car,dt)
+	else:
+		tire_trails.break_trail()
 	_traffic(dt)
+	if festival.state!="idle" and not (hud.menu_open or hud.map_open or hud.events_open or hud.photo_open or garage_open):
+		var before:Variant=festival.target_point()
+		var contacts:=0
+		for wheel in car.wheel_nodes:
+			if wheel.is_in_contact():
+				contacts+=1
+		var forward:=Vector2(car.global_basis.z.x,car.global_basis.z.z)
+		var velocity:=Vector2(car.linear_velocity.x,car.linear_velocity.z)
+		festival.step(dt,Vector2(car.position.x,car.position.z),velocity,forward,contacts>=3,car.reverse)
+		var next:Variant=festival.target_point()
+		if before!=next:
+			_set_event_waypoint(next)
 	if hud.parking_mode and not hud.menu_open:
 		_parking(dt)
 	if imported!=null:
@@ -364,6 +399,9 @@ func _process(dt: float) -> void:
 		_camera(dt)
 		hud.set_readout(0.0,"Kartenkacheln werden geladen …","P")
 		return
+	var wanted_fps:=60 if hud.events_open or hud.map_open or hud.photo_open else 120
+	if Engine.max_fps!=wanted_fps:
+		_set_frame_budget(wanted_fps)
 	if safe_mode or imported!=null:
 		world.stream_tick(car.position,dt)
 	if is_instance_valid(probe) and probe.position.distance_to(car.position)>39:
@@ -380,6 +418,15 @@ func _process(dt: float) -> void:
 		var spot:Vector3=world.park_spots[park_index] if not world.park_spots.is_empty() else car.global_position
 		var dist := car.global_position.distance_to(spot)
 		hud.rpm=car.rpm
+		hud.rpm_limit=car.engine_limit
+		if festival.state!="idle":
+			event_tick+=dt
+			if event_tick>=0.1:
+				event_tick=0.0
+				if hud.photo_open:
+					event_gate.hide()
+				else:
+					event_gate.update_marker(festival,world,car.position)
 		hud.current_ratio=car.gear_index+1
 		hud.signal_dir=car.signal_dir
 		hud.map_pos=car.position
@@ -394,7 +441,7 @@ func _process(dt: float) -> void:
 				nav_last_target=hud.waypoint
 				hud.nav.update(Vector2(car.position.x,car.position.z),hud.waypoint,hud.heading)
 			description="%s  ·  %d m"%[hud.nav.instruction,roundi(hud.nav.remaining)]
-			if distance<12:
+			if distance<12 and festival.target_point()==null:
 				hud.waypoint=null
 		else:
 			nav_last_target=Vector2(INF,INF)
@@ -470,6 +517,8 @@ func _camera(dt: float) -> void:
 	var close:=view==0
 	var wanted_distance:=maxf(4.30,car_length*1.04) if close else maxf(6.2,car_length*1.42)
 	wanted_distance+=minf(camera_speed_filtered*0.012,0.45)
+	if hud.photo_open:
+		wanted_distance*=hud.photo_zoom
 	var target_fov:= (52.0 if close else 57.0)+minf(camera_speed_filtered*0.16,6.0)
 	var yaw:=atan2(pose.basis.z.x,pose.basis.z.z)
 	if camera_reset or camera_anchor.distance_to(pose.origin)>12.0:
@@ -634,6 +683,49 @@ func _parking(dt: float) -> void:
 	else:
 		park_hold = 0.0
 
+func _toggle_photo(active:bool)->void:
+	if active:
+		event_gate.hide()
+		photo_return_view=view
+		view=1
+		_set_frame_budget(60)
+		look_yaw=0.9
+		look_pitch=0.12
+		camera_reset=true
+	else:
+		view=photo_return_view
+		_set_frame_budget(120)
+		_reset_look()
+
+func _set_event_waypoint(point:Variant)->void:
+	hud.waypoint=point
+	nav_last_target=Vector2(INF,INF)
+	if point==null:
+		hud.nav.goal=null
+		hud.nav.route.clear()
+
+func _cancel_event()->void:
+	if festival.state!="idle":
+		festival.cancel()
+		_set_event_waypoint(null)
+		event_gate.hide()
+
+func _select_event(index:int)->void:
+	if not world_built or imported!=null or not festival.select(index):
+		return
+	hud.parking_mode=false
+	hud.map_open=false
+	hud.events_open=false
+	hud.cancel_touches()
+	_set_event_waypoint(festival.target_point())
+	event_gate.update_marker(festival,world,car.position)
+
+func _open_events_from_home()->void:
+	await _start(false)
+	if world_built and not showroom_active and imported==null:
+		hud.events_open=true
+		hud.cancel_touches()
+
 func _travel(index:int)->void:
 	if index<0 or index>=world.landmarks.size() or showroom_active or relocating:
 		return
@@ -642,6 +734,8 @@ func _travel(index:int)->void:
 		var result:Dictionary=await imported.prepare_destination(index,[car.get_rid()])
 		await _finish_relocation(result)
 		return
+	_cancel_event()
+	tire_trails.clear_trails()
 	var place:Dictionary=world.landmarks[index]
 	var p:Vector2=place.point
 	car.linear_velocity=Vector3.ZERO
@@ -657,6 +751,8 @@ func _travel(index:int)->void:
 	_reset_look()
 
 func _reset_car() -> void:
+	_cancel_event()
+	tire_trails.clear_trails()
 	if imported!=null:
 		if relocating:
 			return
@@ -684,6 +780,7 @@ func _notify_world_error(message:String)->void:
 	dialog.popup_centered()
 
 func _begin_relocation()->void:
+	tire_trails.clear_trails()
 	relocating=true
 	stream_waiting=false
 	car.freeze=true
@@ -765,6 +862,7 @@ func _enter_showroom()->void:
 		garage_return_pose=last_safe_pose
 	stream_waiting=false
 	showroom_active=true
+	tire_trails.break_trail()
 	if safe_mode:
 		_set_frame_budget(60)
 	world.hide()
@@ -802,6 +900,7 @@ func _leave_showroom()->void:
 func _open_garage()->void:
 	if loading_world or garage_open or relocating or car_switching:
 		return
+	_cancel_event()
 	_enter_showroom()
 	garage_open=true
 	home.hide()
@@ -938,6 +1037,8 @@ func _show_home()->void:
 		_close_garage(true)
 		return
 	hud.map_open=false
+	hud.events_open=false
+	_cancel_event()
 	_enter_showroom()
 	home.show()
 	hud.cancel_touches()
@@ -1001,6 +1102,7 @@ func _start(parking:bool)->void:
 		else:
 			await hud.nav.build(world.map_lines,get_tree())
 		hud.places=world.landmarks
+		festival.configure(world)
 		label.text=region_name+" · Verkehr …"
 		print("HAFEN_LOAD traffic")
 		await get_tree().process_frame
@@ -1039,6 +1141,8 @@ func _start(parking:bool)->void:
 	hud.menu_open=false
 	hud.controls_enabled=true
 	hud.parking_mode=parking
+	if parking:
+		_cancel_event()
 	chase.h_offset=0
 	chase.position=car.to_global(Vector3(0,1.85,-4.7))
 	print("HAFEN_GAMEPLAY_ENTER fps=",Engine.max_fps)
@@ -1136,9 +1240,9 @@ func _build_home()->void:
 	home.add_theme_stylebox_override("panel",panel)
 	var column:=VBoxContainer.new()
 	home.add_child(column)
-	column.position=Vector2(38,40)
-	column.size=Vector2(352,540)
-	column.add_theme_constant_override("separation",12)
+	column.position=Vector2(38,28)
+	column.size=Vector2(352,584)
+	column.add_theme_constant_override("separation",8)
 	_caption(column,"H A F E N K U R V E",16,Color("73d6c6"))
 	_caption(column,"Open World" if imported!=null else "Nordhafen",44,Color.WHITE)
 	var rule:=HSeparator.new()
@@ -1151,6 +1255,8 @@ func _build_home()->void:
 		var arrow:=_menu_button(row,"‹  Zurück" if side<0 else "Weiter  ›",_select_car.bind(side))
 		arrow.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_menu_button(column,"Freie Fahrt starten   ›",_start.bind(false),true)
+	if imported==null:
+		_menu_button(column,"Fahrfestival  ·  11 Events",_open_events_from_home)
 	_menu_button(column,"Parktraining",_start.bind(true))
 	_menu_button(column,"Hafenwerk  ·  3D-Tuning",_open_garage)
 	var options:=HBoxContainer.new()

@@ -88,6 +88,10 @@ jobs:
           XDG_DATA_HOME=/tmp/hafen-mobile-load-ci timeout 240 godot --headless --path . --script res://tools/mobile_loading_smoke.gd -- --safe-mode --mobile-load-test 2>&1 | tee /tmp/mobile-load.log
           if grep -E 'SCRIPT ERROR|Parse Error|MOBILE LOADING FAILED' /tmp/mobile-load.log; then exit 1; fi
           grep -q 'MOBILE LOADING ALL OK' /tmp/mobile-load.log
+          # Original festival, route/checkpoint, progression, photo and bounded tyre trail regression.
+          XDG_DATA_HOME=/tmp/hafen-festival-ci timeout 240 godot --headless --path . --script res://tools/festival_smoke.gd -- --safe-mode 2>&1 | tee /tmp/festival-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FESTIVAL FAILED' /tmp/festival-smoke.log; then exit 1; fi
+          grep -q 'FESTIVAL ALL OK' /tmp/festival-smoke.log
           timeout 90 godot --headless --path . --script res://tools/surface_smoke.gd 2>&1 | tee /tmp/surface-smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|SURFACE FAILED' /tmp/surface-smoke.log; then exit 1; fi
           grep -q 'SURFACE ALL OK' /tmp/surface-smoke.log

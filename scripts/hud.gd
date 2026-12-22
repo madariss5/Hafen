@@ -11,6 +11,14 @@ signal blink(dir: int)
 signal shift(mode: String)
 signal menu_requested
 signal travel_requested(index:int)
+signal activity_selected(index:int)
+signal activity_cancelled
+signal photo_toggled(active:bool)
+var photo_open:=false
+var photo_zoom:=1.0
+var activity:RefCounted
+var events_open:=false
+var rpm_limit:=7000.0
 var nav:=preload("res://scripts/navigation.gd").new()
 var map_open:=false
 var map_selected:=0
@@ -98,6 +106,10 @@ func _input(e: InputEvent) -> void:
 		return
 	if root==null or menu_open or workshop_open:
 		return
+	if events_open:
+		if e is InputEventScreenTouch and e.pressed or e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			_event_press(e.position)
+		return
 	if map_open:
 		if e is InputEventScreenTouch and e.pressed or e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 			_map_press(e.position)
@@ -138,7 +150,31 @@ func _drag(id:int,p:Vector2)->void:
 	positions[id]=p
 
 func _press(id: int,p: Vector2) -> void:
+	if photo_open:
+		if Rect2(root.size.x-158,20,134,48).has_point(p):
+			photo_open=false
+			cancel_touches()
+			photo_toggled.emit(false)
+		elif Rect2(root.size.x-294,20,58,48).has_point(p):
+			photo_zoom=clampf(photo_zoom-0.15,0.65,1.7)
+		elif Rect2(root.size.x-226,20,58,48).has_point(p):
+			photo_zoom=clampf(photo_zoom+0.15,0.65,1.7)
+		elif not touches.values().has(LOOK_ROLE):
+			touches[id]=LOOK_ROLE
+			positions[id]=p
+			look_active.emit(true)
+		return
+	if controls_enabled and speed<4.0 and _photo_button().has_point(p):
+		cancel_touches()
+		photo_zoom=1.0
+		photo_open=true
+		photo_toggled.emit(true)
+		return
 	var areas := _areas()
+	if controls_enabled and activity!=null and not activity.entries.is_empty() and _events_button().has_point(p):
+		events_open=true
+		cancel_touches()
+		return
 	if Rect2(24,86,158,146).has_point(p) and controls_enabled:
 		map_open=true
 		cancel_touches()
@@ -189,7 +225,7 @@ func _press(id: int,p: Vector2) -> void:
 		return
 	if Rect2(24,86,158,146).has_point(p) or Rect2(127,23,395,52).has_point(p):
 		return
-	if Rect2(root.size.x*0.5-105,root.size.y-105,210,77).has_point(p):
+	if _instrument_rect().has_point(p) or (activity!=null and activity.state!="idle" and _event_status_rect().has_point(p)):
 		return
 	touches[id]=LOOK_ROLE
 	positions[id]=p
@@ -221,7 +257,7 @@ func _process(dt: float) -> void:
 	var b := 0.0
 	var wheel_input:=clampf(steering_angle/WHEEL_MAX_ANGLE,-1.0,1.0)
 	var st:=signf(wheel_input)*pow(absf(wheel_input),0.82) if wheel_mode else 0.0
-	if controls_enabled and not map_open:
+	if controls_enabled and not map_open and not events_open and not photo_open:
 		for id in touches:
 			var role: int=touches[id]
 			if role>=areas.size():
@@ -244,14 +280,14 @@ func _process(dt: float) -> void:
 			st=-1.0
 		elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 			st=1.0
-	else:
+	elif not photo_open:
 		cancel_touches()
 	gas=move_toward(gas,g,dt*12.0)
 	brake=move_toward(brake,b,dt*14.0)
 	steer=move_toward(steer,st,dt*11.0)
 	# The wheel is a retained CanvasItem. Keep exactly the same geometry;
 	# rotate it directly at display rate instead of rebuilding its arcs.
-	wheel_visual.visible=wheel_mode and controls_enabled and not (menu_open or workshop_open or map_open)
+	wheel_visual.visible=wheel_mode and controls_enabled and not (menu_open or workshop_open or map_open or events_open or photo_open)
 	if wheel_visual.visible:
 		wheel_visual.position=areas[0].get_center()
 		wheel_visual.rotation=steering_angle
@@ -466,6 +502,10 @@ func _draw_atlas()->void:
 		root.draw_circle(p,7 if i==map_selected else 5,col)
 		var label:=str(places[i].name)
 		_text(p+Vector2(9,-9),label,13,Color.WHITE)
+	if activity!=null:
+		for event in activity.entries:
+			var start:Vector2=_atlas_point(event.points[0])
+			root.draw_circle(start,9,Color("d8b576"),false,2.0)
 	_arrow(_atlas_point(Vector2(map_pos.x,map_pos.z)))
 	if waypoint is Vector2:
 		root.draw_circle(_atlas_point(waypoint),10,Color("ffb55a"),false,2.0)
@@ -501,6 +541,7 @@ func _place_rows()->int:
 
 func _map_press(p:Vector2)->void:
 	if waypoint is Vector2 and Rect2(root.size.x-338,17,177,43).has_point(p):
+		activity_cancelled.emit()
 		waypoint=null
 		nav.goal=null
 		nav.route.clear()
@@ -525,6 +566,7 @@ func _map_press(p:Vector2)->void:
 			place_page=i/rows
 			return
 	if _atlas_rect().has_point(p):
+		activity_cancelled.emit()
 		var raw:Vector2=(p-_atlas_rect().get_center())/_atlas_scale()+atlas_bounds.get_center()
 		waypoint=nav.snap_point(raw)
 		parking_mode=false
@@ -532,6 +574,7 @@ func _map_press(p:Vector2)->void:
 		return
 	if map_selected>=0 and map_selected<places.size():
 		if Rect2(side+10,bottom,238,37).has_point(p):
+			activity_cancelled.emit()
 			waypoint=places[map_selected].point
 			if imported_map:
 				var p3:Vector3=places[map_selected].position
@@ -543,8 +586,89 @@ func _map_press(p:Vector2)->void:
 			map_open=false
 			travel_requested.emit(map_selected)
 
+func _photo_button()->Rect2:
+	return Rect2(694,23,108,52)
+
+func _events_button()->Rect2:
+	return Rect2(536,23,144,52)
+
+func _event_status_rect()->Rect2:
+	return Rect2(root.size.x*0.5-220,88,440,79)
+
+func _instrument_rect()->Rect2:
+	return Rect2(root.size.x*0.5-141,root.size.y-128,282,104)
+
+func _event_card(index:int)->Rect2:
+	var h:=minf(72.0,(root.size.y-143.0)/6.0-6.0)
+	var w:=(root.size.x-82.0)*0.5
+	return Rect2(32+(index%2)*(w+18),92+floori(index/2.0)*(h+6),w,h)
+
+func _draw_events()->void:
+	root.draw_rect(Rect2(Vector2.ZERO,root.size),Color("0a1620fa"))
+	_text(Vector2(32,43),"FAHRFESTIVAL",29,Color("e9f4f4"))
+	_text(Vector2(32,70),"%d Cr     •     %d Events abgeschlossen     •     %d persönliche Bestzeiten"%[activity.credits,activity.completed,activity.records.size()],16,Color("83cdbf"))
+	var close:=Rect2(root.size.x-150,24,118,48)
+	_panel(close,Color("344a53"),7)
+	_center(close,"Schließen",18)
+	if activity.state!="idle":
+		var cancel:=Rect2(root.size.x-335,24,170,48)
+		_panel(cancel,Color("563b39"),7)
+		_center(cancel,"Event abbrechen",16)
+	for i in range(activity.entries.size()):
+		var event:Dictionary=activity.entries[i]
+		var r:=_event_card(i)
+		var selected:bool=activity.active.get("id","")==event.id
+		var tint:=Color("dcae74") if event.kind in ["drag","speed"] else (Color("d49be1") if event.kind=="drift" else Color("83d3bf"))
+		_panel(r,Color("294e4e") if selected else Color("1b2c37"),7)
+		root.draw_rect(Rect2(r.position+Vector2(0,7),Vector2(4,r.size.y-14)),tint)
+		_text(r.position+Vector2(14,22),str(event.title),20)
+		_text(r.position+Vector2(14,43),str(activity.type_name(event.kind))+"  ·  "+str(event.region),14,tint)
+		_text(r.position+Vector2(14,62),activity.rule(event),13,muted)
+		if activity.records.has(event.id):
+			var record:String=activity.format_value(event.kind,float(activity.records[event.id]))
+			_text(r.position+Vector2(r.size.x-125,22),record,16,Color("f1d49a"))
+	_text(Vector2(32,root.size.y-17),"Event wählen → Navi zum Start folgen. Schnellreisen und Reset beenden einen laufenden Versuch.",15,muted)
+
+func _event_press(p:Vector2)->void:
+	if Rect2(root.size.x-150,24,118,48).has_point(p):
+		events_open=false
+		return
+	if activity.state!="idle" and Rect2(root.size.x-335,24,170,48).has_point(p):
+		activity_cancelled.emit()
+		return
+	for i in range(activity.entries.size()):
+		if _event_card(i).has_point(p):
+			activity_selected.emit(i)
+			events_open=false
+			cancel_touches()
+			return
+
+func _draw_instrument()->void:
+	var r:=_instrument_rect()
+	_panel(r,Color("0b1924ed"),14)
+	_text(r.position+Vector2(19,20),"RPM",11,muted)
+	var gear_slot:=Rect2(r.position+Vector2(211,12),Vector2(55,56))
+	_panel(gear_slot,Color("223844"),8)
+	_center(gear_slot,("D%d"%current_ratio if gear=="D" else gear),28,accent)
+	_text(r.position+Vector2(18,70),"%03d"%roundi(speed),53,Color("f4f9fa"))
+	_text(r.position+Vector2(142,64),"km/h",16,muted)
+	var fraction:=clampf(rpm/maxf(rpm_limit,1.0),0,1.0)
+	# A compact tachometer with a real, vehicle-specific redline.
+	for j in range(24):
+		var tint:=Color("83d6be") if j<17 else (Color("ffbe70") if j<21 else Color("ee6958"))
+		root.draw_rect(Rect2(r.position+Vector2(15+j*10.6,82),Vector2(8,9)),tint if fraction>(j+0.25)/24.0 else Color("2c4350"))
+
 func _draw_hud() -> void:
 	if menu_open or workshop_open:
+		return
+	if photo_open:
+		for i in range(3):
+			var r:=Rect2(root.size.x-294+i*68,20,58 if i<2 else 134,48)
+			_panel(r,Color("12232bdc"),7)
+			_center(r,["−","+","Fertig"][i],21)
+		return
+	if events_open and activity!=null:
+		_draw_events()
 		return
 	if map_open:
 		_draw_atlas()
@@ -558,14 +682,17 @@ func _draw_hud() -> void:
 	var areas:=_areas()
 	_panel(Rect2(127,23,395,52),background,10)
 	_text(Vector2(144,56),info,18,muted)
-	var r:=Rect2(s.x*0.5-105,s.y-105,210,77)
-	_panel(r,background,17)
-	_text(r.position+Vector2(18,54),"%03d" % roundi(speed),43)
-	_text(r.position+Vector2(116,34),"km/h",16,muted)
-	_text(r.position+Vector2(119,57),("D%d"%current_ratio if gear=="D" else gear),21,accent)
-	for j in range(24):
-		var tint:=Color("fc6044") if j>19 else accent
-		root.draw_rect(Rect2(r.position+Vector2(12+j*7.8,66),Vector2(6,4)),tint if rpm>j*290 else Color("506173"))
+	_draw_instrument()
+	_panel(_photo_button(),Color("244b4b") if speed<4.0 else Color("27343f"),8)
+	_center(_photo_button(),"FOTO",17,Color.WHITE if speed<4.0 else muted)
+	if activity!=null and not activity.entries.is_empty():
+		_panel(_events_button(),Color("244b4b"),8)
+		_center(_events_button(),"EVENTS",17,Color("9ce1ce"))
+		if activity.state!="idle":
+			var event_rect:=_event_status_rect()
+			_panel(event_rect,Color("102630eb"),10)
+			_text(event_rect.position+Vector2(15,26),str(activity.active.title),19,Color("a2e3cf"))
+			_text(event_rect.position+Vector2(15,53),activity.readout(Vector2(map_pos.x,map_pos.z)),16)
 	for i in range(areas.size()):
 		var a:=areas[i]
 		var active:= i==1 and brake>0.01 or i==2 and gas>0.01 or i==7 and signal_dir<0 or i==8 and signal_dir>0
@@ -598,7 +725,7 @@ func _draw_hud() -> void:
 			var bar:=Rect2(a.position+Vector2(8,9),Vector2(a.size.x-16,a.size.y-18))
 			for n in range(12):
 				root.draw_rect(Rect2(bar.position+Vector2(3,n*bar.size.y/12),Vector2(bar.size.x-6,3)),Color("92a6b45e"))
-			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff513baa") if i==1 else Color("efa22caa"))
+			root.draw_rect(Rect2(Vector2(bar.position.x,bar.end.y-bar.size.y*amount),Vector2(bar.size.x,bar.size.y*amount)),Color("ff513baa") if i==1 else Color("38c88da8"))
 			_center(a,"GAS" if i==2 else "BREMSE",15)
 		else:
 			_center(a,["LICHT","KAM","GARAGE","RESET","◀","▶","Tasten" if wheel_mode else ("Slider" if buttons else "Rad"),gear][i-3],15 if i<7 or i==9 else 27)
