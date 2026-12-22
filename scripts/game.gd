@@ -82,9 +82,11 @@ func _setup_world() -> void:
 	var sky := Sky.new()
 	sky.radiance_size=Sky.RADIANCE_SIZE_128
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color=Color("427eae")
-	sky_mat.sky_horizon_color=Color("b8c8d7")
-	sky_mat.ground_horizon_color=Color("aeb8b6")
+	sky_mat.sky_top_color=Color("397db8")
+	sky_mat.sky_horizon_color=Color("d4e4ef")
+	sky_mat.ground_horizon_color=Color("a5b1b8")
+	sky_mat.sky_curve=0.22
+	sky_mat.ground_curve=0.18
 	sky.sky_material = sky_mat
 	day_sky=sky
 	for path in ["res://assets/sky/coast.hdr","res://assets/sky/coast.exr"]:
@@ -102,8 +104,8 @@ func _setup_world() -> void:
 	night.ground_horizon_color=Color("23313d")
 	night_sky.sky_material=night
 	env.sky=day_sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_sky_contribution=0.48
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution=0.65
 	env.ambient_light_color=Color("cadbec")
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = not safe_mode
@@ -112,8 +114,8 @@ func _setup_world() -> void:
 	env.fog_enabled = not safe_mode
 	env.fog_density = 0.00063
 	env.fog_sky_affect=0.18
-	env.tonemap_exposure=0.93
-	env.tonemap_white=4.2
+	env.tonemap_exposure=1.0
+	env.tonemap_white=3.5
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 82.0
@@ -453,7 +455,7 @@ func _apply_day() -> void:
 	var day:=smoothstep(-0.15,0.28,solar_elevation)
 	var solar_pitch:=-solar_elevation*67.0
 	# Avoid tiny direction changes that destabilize the shadow projection.
-	var stable_pitch:=snappedf(solar_pitch,0.1)
+	var stable_pitch:=snappedf(solar_pitch,0.5 if safe_mode else 0.1)
 	if absf(sun.rotation_degrees.x-stable_pitch)>0.05 or absf(sun.rotation_degrees.y-35.0)>0.05:
 		sun.rotation_degrees=Vector3(stable_pitch,35.0,0)
 	# Twilight gradually loses direct sunlight. Night no longer has a bright
