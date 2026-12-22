@@ -11,6 +11,7 @@ signal blink(dir: int)
 signal shift(mode: String)
 signal menu_requested
 var menu_open:=false
+var workshop_open:=false
 var wheel_mode:=true
 var steering_angle:=0.0
 var map_pos:=Vector3.ZERO
@@ -68,7 +69,7 @@ func _areas() -> Array[Rect2]:
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouse and DisplayServer.is_touchscreen_available():
 		return
-	if root==null or menu_open:
+	if root==null or menu_open or workshop_open:
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed and not e.canceled:
@@ -250,7 +251,7 @@ func _map()->void:
 	root.draw_colored_polygon(PackedVector2Array([c+forward*13,c+forward.rotated(2.5)*10,c+forward.rotated(-2.5)*10]),accent)
 
 func _draw_hud() -> void:
-	if menu_open:
+	if menu_open or workshop_open:
 		return
 	if not controls_enabled:
 		_panel(_areas()[5],background)

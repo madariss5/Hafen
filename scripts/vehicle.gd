@@ -2,7 +2,9 @@ class_name DriveVehicle
 extends VehicleBody3D
 
 var spec: Dictionary
-var tune := {"engine":0, "brakes":0, "suspension":0, "turbo":0, "spoiler":0, "kit":0, "rim":0, "vinyl":0, "paint": Color("c43b2b")}
+var tune := TuningData.DEFAULTS.duplicate(true)
+var performance:Dictionary={}
+var active_audio_bank:=""
 var steer_in := 0.0
 var throttle_in := 0.0
 var brake_in := 0.0
@@ -30,6 +32,20 @@ var wheel_rigs: Array[Node3D] = []
 var wheel_from: Array[Transform3D] = []
 var wheel_to: Array[Transform3D] = []
 var visual_physics_frame := -1
+var wheel_centers:Array[Vector3]=[]
+var wheel_radii:Array[float]=[]
+var wheel_widths:Array[float]=[]
+var custom_wheels:Array[Node3D]=[]
+var brake_frames:Array[Node3D]=[]
+var parts_root:Node3D
+var appearance_signature:=""
+var wheel_signature:=""
+var aero_signature:=""
+var front_profile:Array=[]
+var rear_profile:Array=[]
+var rear_deck_y:=0.8
+var showcase:=false
+var showcase_floor:=Vector3.ZERO
 var premium := false
 var spoiler_level := -1
 var body_bounds := AABB(Vector3(-0.9,0,-2.1),Vector3(1.8,1.3,4.2))
@@ -37,9 +53,8 @@ var body_bounds := AABB(Vector3(-0.9,0,-2.1),Vector3(1.8,1.3,4.2))
 func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	spec = car_spec
 	premium = bool(spec.get("premium", false))
-	if saved.size() > 0:
-		for k in saved.keys():
-			tune[k] = saved[k]
+	tune=TuningData.normalize(saved)
+	performance=TuningData.performance(spec,tune)
 	mass = float(spec.mass)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, 0.12, 0.04)
@@ -53,19 +68,32 @@ func setup(car_spec: Dictionary, saved: Dictionary) -> void:
 	_build_audio()
 	_build_shadow()
 	apply_tune()
-	if tune.has("painted") and bool(tune.painted):
+	if not spec.get("real",false) and tune.painted:
 		_paint_model()
 
 func apply_tune() -> void:
-	var engine_mul := 1.0 + 0.08 * int(tune.engine) + 0.12 * int(tune.turbo)
-	var susp := 0.12 + 0.025 * int(tune.suspension)
-	for w in wheel_nodes:
-		w.suspension_travel = susp
-		w.wheel_friction_slip = 2.5 + float(tune.suspension) * 0.22
-		w.suspension_stiffness = 43.0 + float(tune.suspension) * 4.0
-	set_meta("power", float(spec.power) * engine_mul)
-	_fit_spoiler()
-	_update_rims()
+	tune=TuningData.normalize(tune)
+	performance=TuningData.performance(spec,tune)
+	mass=performance.mass
+	center_of_mass=Vector3(0,0.12-0.008*int(tune.weight),0.04)
+	var susp:=0.12+0.025*int(tune.suspension)
+	for i in range(wheel_nodes.size()):
+		var w:=wheel_nodes[i]
+		w.suspension_travel=susp
+		w.wheel_friction_slip=performance.friction
+		w.suspension_stiffness=43.0+float(tune.suspension)*4.0
+		w.wheel_rest_length=performance.rest
+		w.suspension_max_force=mass*9.81
+		w.use_as_traction=(int(tune.drive) in [0,3]) or (i>=2 if int(tune.drive)==1 else i<2)
+	set_meta("power",performance.power)
+	_switch_engine_bank()
+	if spec.get("real",false):
+		_apply_real_tuning()
+	else:
+		_fit_spoiler()
+		_update_rims()
+	if showcase:
+		_set_showcase_pose()
 
 var gear_index:=0
 var rpm:=850.0
@@ -123,7 +151,7 @@ func drive(dt: float) -> void:
 	steering=move_toward(steering,aim,dt*(2.45 if absf(aim)<absf(steering) else 1.65))
 	load_level=move_toward(load_level,0.0 if handbrake or brake_in>0.04 else throttle_in,dt*4.8)
 	shift_time=maxf(0,shift_time-dt)
-	var axle:=speed*104.0
+	var axle:=speed*104.0*float(performance.get("final_ratio",1.0))
 	if reverse or speed<1:
 		gear_index=0
 	elif shift_time<=0:
@@ -134,17 +162,21 @@ func drive(dt: float) -> void:
 		elif engine<1380+1040*load_level and gear_index>0:
 			gear_index-=1
 		if old!=gear_index:
-			shift_time=0.23
+			shift_time=float(performance.get("shift_seconds",0.23))
 	var ratio:=float(RATIOS[gear_index])
 	rpm=lerpf(rpm,clampf(maxf(850+load_level*1570,axle*ratio),850,6900),1-exp(-dt*12))
-	var force:=minf(float(get_meta("power"))*2.35,mass*9.3)
-	var push:=force*load_level*pow(ratio/3.56,0.83)*(0.26 if shift_time>0.08 else 1.0)
+	# Low gears are traction limited; in higher gears extra engine power
+	# actually increases acceleration rather than being clipped before gearing.
+	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,float(performance.friction)-2.5))
+	var raw_push:=float(get_meta("power"))*2.35*load_level*pow(ratio/3.56,0.83)*float(performance.final_ratio)
+	var redline:=1.0-clampf((axle*ratio-6650.0)/750.0,0.0,1.0)
+	var push:=minf(raw_push,tractive_limit)*redline*(0.26 if shift_time>0.055 else 1.0)
 	if reverse:
 		push*=-0.52*clampf((11-speed)/2,0,1)
-	engine_force=0.0 if handbrake or brake_in>0.04 else push*0.25
-	brake=brake_in*float(spec.brake)*(1.0+0.1*int(tune.brakes))*1.45
+	engine_force=0.0 if handbrake or brake_in>0.04 else push*(0.5 if int(tune.drive) in [1,2] else 0.25)
+	brake=brake_in*float(performance.brake)*1.45
 	if handbrake:
-		brake=float(spec.brake)*1.75
+		brake=float(performance.brake)*1.75
 	if spd>0.15:
 		apply_central_force(-linear_velocity.normalized()*(mass*0.13+0.42*spd*spd+mass*0.37*(1-load_level)))
 	if global_basis.y.y>0.6:
@@ -264,6 +296,10 @@ func _build_wheels() -> void:
 					visual.reparent(rig,false)
 					visual.transform=Transform3D(relative.basis,Vector3.ZERO)
 					wheel_rigs.append(rig)
+					wheel_centers.append(center)
+					wheel_radii.append(radius)
+					var wb:=_node_bounds(visual)
+					wheel_widths.append(clampf(wb.size.x*relative.basis.x.length(),0.18,0.38))
 					wheel_from.append(rig.transform)
 					wheel_to.append(rig.transform)
 				else:
@@ -317,12 +353,57 @@ func _capture_wheel_poses()->void:
 	visual_physics_frame=frame
 
 func _process(_dt:float)->void:
+	if showcase:
+		return
 	if wheel_rigs.is_empty():
 		return
 	_capture_wheel_poses()
 	var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 	for i in range(wheel_rigs.size()):
 		wheel_rigs[i].transform=wheel_from[i].interpolate_with(wheel_to[i],fraction)
+		if i<brake_frames.size():
+			var rig:=wheel_rigs[i]
+			var axle:=rig.basis.x.normalized()
+			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
+			brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),rig.position)
+
+func enter_showcase(floor_at:Vector3)->void:
+	showcase=true
+	showcase_floor=floor_at
+	freeze=true
+	linear_velocity=Vector3.ZERO
+	angular_velocity=Vector3.ZERO
+	steering=0.0
+	steer_in=0.0
+	throttle_in=0.0
+	brake_in=0.0
+	load_level=0.0
+	for player in layers:
+		player.volume_db=-65
+	_set_showcase_pose()
+
+func _set_showcase_pose()->void:
+	if not showcase:
+		return
+	var height:=0.055+float(performance.get("rest",0.24))-0.24
+	global_transform=Transform3D(Basis.IDENTITY,showcase_floor+Vector3.UP*height)
+	for i in range(wheel_rigs.size()):
+		var center:=wheel_centers[i]
+		center.y=wheel_radii[i]-height
+		wheel_rigs[i].transform=Transform3D(Basis.IDENTITY,center)
+		if i<brake_frames.size():
+			brake_frames[i].transform=wheel_rigs[i].transform
+	if shadow_patch:
+		shadow_patch.visible=true
+		shadow_patch.global_transform=Transform3D(Basis.IDENTITY,showcase_floor+Vector3.UP*0.009)
+
+func leave_showcase(pose:Transform3D)->void:
+	showcase=false
+	global_transform=pose
+	linear_velocity=Vector3.ZERO
+	angular_velocity=Vector3.ZERO
+	freeze=false
+	reset_wheel_visuals()
 
 func _style_real_model()->void:
 	var parts:=model.find_children("*","MeshInstance3D",true,false)
@@ -351,6 +432,182 @@ func _style_real_model()->void:
 				mat.metallic=0.0
 				mat.roughness=0.82
 			mesh.set_surface_override_material(i,mat)
+
+func _apply_real_tuning()->void:
+	var appearance:=str([tune.painted,tune.paint,tune.finish,tune.vinyl,tune.stripe_color,tune.tint])
+	if appearance!=appearance_signature:
+		appearance_signature=appearance
+		_apply_real_paint()
+	var wheels:=str([tune.wheel_style,tune.rim,tune.rim_diameter,tune.tire_width,tune.caliper])
+	if wheels!=wheel_signature:
+		wheel_signature=wheels
+		_rebuild_custom_wheels()
+	var aero:=str([tune.front,tune.rear,tune.skirts,tune.fenders,tune.spoiler,tune.exhaust_tip])
+	if aero!=aero_signature:
+		aero_signature=aero
+		_rebuild_aero()
+
+func _apply_real_paint()->void:
+	var paint:=Color.from_string(str(tune.paint),Color("c43b2b"))
+	for n in model.find_children("*","MeshInstance3D",true,false):
+		var mi:=n as MeshInstance3D
+		if not mi.mesh:
+			continue
+		for i in range(mi.mesh.get_surface_count()):
+			var src:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not src:
+				continue
+			var key:=src.resource_name.to_lower()
+			var is_paint:bool="paint 1" in key or "paint_1" in key
+			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
+			if not is_paint and not is_window:
+				continue
+			var mat:=src.duplicate() as StandardMaterial3D
+			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if is_paint:
+				if tune.painted:
+					mat.albedo_color=paint
+				mat.metallic=[0.46,0.72,0.27,0.04][int(tune.finish)]
+				mat.roughness=[0.24,0.19,0.42,0.75][int(tune.finish)]
+				mat.clearcoat_enabled=int(tune.finish)<2
+				mat.clearcoat=0.90
+				mat.clearcoat_roughness=0.13
+				if int(tune.vinyl)>0:
+					var vinyl:=ShaderMaterial.new()
+					vinyl.shader=preload("res://shaders/tuning_vinyl.gdshader")
+					vinyl.set_shader_parameter("pattern",int(tune.vinyl))
+					vinyl.set_shader_parameter("stripe_color",Color(TuningData.STRIPE_COLORS[int(tune.stripe_color)]))
+					mat.next_pass=vinyl
+				else:
+					mat.next_pass=null
+			else:
+				var tint:=clampf(1.0-0.18*int(tune.tint),0.40,1.0)
+				var c:=mat.albedo_color
+				mat.albedo_color=Color(c.r*tint,c.g*tint,c.b*tint,c.a)
+			mi.set_surface_override_material(i,mat)
+
+func _clear_parts(list:Array[Node3D])->void:
+	for item in list:
+		if is_instance_valid(item):
+			item.get_parent().remove_child(item)
+			item.queue_free()
+	list.clear()
+
+func _layer_parts(node:Node3D)->void:
+	for v in node.find_children("*","VisualInstance3D",true,false):
+		v.layers=2
+
+func _rebuild_custom_wheels()->void:
+	_clear_parts(custom_wheels)
+	_clear_parts(brake_frames)
+	var custom:bool=int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id=="mazda_rx7" and int(tune.rim)>0)
+	for v in wheel_visuals:
+		v.visible=not custom
+	if not custom:
+		_update_rims()
+		return
+	for i in range(wheel_rigs.size()):
+		var width:float=wheel_widths[i]*(1.0+0.05*int(tune.tire_width))
+		var side:=signf(wheel_centers[i].x)
+		var custom_wheel:=TuningMesh.wheel(wheel_rigs[i],wheel_radii[i],width,maxi(1,int(tune.wheel_style)),int(tune.rim_diameter),int(tune.rim),side)
+		custom_wheels.append(custom_wheel)
+		_layer_parts(custom_wheel)
+		var holder:=Node3D.new()
+		holder.name="CaliperSteeringFrame"
+		add_child(holder)
+		holder.position=wheel_rigs[i].position
+		brake_frames.append(holder)
+		TuningMesh.brake_caliper(holder,wheel_radii[i],width,side,int(tune.caliper),int(tune.rim_diameter))
+		_layer_parts(holder)
+
+func _measure_aero()->void:
+	if not front_profile.is_empty():
+		return
+	var count:=15
+	var half:=minf(body_bounds.size.x*0.43,absf(wheel_centers[0].x)+wheel_widths[0]*0.26)
+	for i in range(count):
+		var x:=lerpf(-half,half,float(i)/(count-1))
+		front_profile.append(Vector3(x,0.18,-100.0))
+		rear_profile.append(Vector3(x,0.19,100.0))
+	var rear_edge:=body_bounds.position.z
+	var front_edge:=body_bounds.end.z
+	rear_deck_y=0.52
+	for n in model.find_children("*","MeshInstance3D",true,false):
+		var mi:=n as MeshInstance3D
+		if not mi.mesh:
+			continue
+		var xf:=global_transform.affine_inverse()*mi.global_transform
+		for k in range(mi.mesh.get_surface_count()):
+			var pts:PackedVector3Array=mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+			for vertex in pts:
+				var p:=xf*vertex
+				if p.z<rear_edge+0.55 and absf(p.x)<half*0.80 and p.y<body_bounds.size.y*0.79:
+					rear_deck_y=maxf(rear_deck_y,p.y)
+				if absf(p.x)>half+0.09 or p.y<0.08 or p.y>0.43:
+					continue
+				var i:=clampi(roundi((p.x+half)/(half*2.0)*(count-1)),0,count-1)
+				if p.z>front_edge-0.65:
+					var f:Vector3=front_profile[i]
+					if p.z>f.z+0.075:
+						f.y=p.y
+						f.z=p.z
+					elif p.z>f.z-0.075:
+						f.y=minf(f.y,p.y)
+						f.z=maxf(f.z,p.z)
+					front_profile[i]=f
+				if p.z<rear_edge+0.65:
+					var r:Vector3=rear_profile[i]
+					if p.z<r.z-0.075:
+						r.y=p.y
+						r.z=p.z
+					elif p.z<r.z+0.075:
+						r.y=minf(r.y,p.y)
+						r.z=minf(r.z,p.z)
+					rear_profile[i]=r
+	for i in range(count):
+		var f:Vector3=front_profile[i]
+		var r:Vector3=rear_profile[i]
+		var frac:=absf(float(i)/(count-1)*2.0-1.0)
+		if f.z<-90:
+			f.z=front_edge-0.06-0.15*frac*frac
+		if r.z>90:
+			r.z=rear_edge+0.06+0.15*frac*frac
+		f.y=clampf(f.y,0.10,0.36)
+		r.y=clampf(r.y,0.11,0.35)
+		front_profile[i]=f
+		rear_profile[i]=r
+	# Smooth adjacent cross sections, removing tiny discontinuities in scan
+	# vertex distribution while retaining the actual vehicle outline.
+	for pass_index in range(2):
+		var ff:=front_profile.duplicate()
+		var rr:=rear_profile.duplicate()
+		for i in range(1,count-1):
+			ff[i]=(front_profile[i-1]+front_profile[i]*2.0+front_profile[i+1])*0.25
+			rr[i]=(rear_profile[i-1]+rear_profile[i]*2.0+rear_profile[i+1])*0.25
+		front_profile=ff
+		rear_profile=rr
+
+func _rebuild_aero()->void:
+	if is_instance_valid(parts_root):
+		remove_child(parts_root)
+		parts_root.queue_free()
+		parts_root=null
+	if int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)==0:
+		return
+	if wheel_centers.size()!=4:
+		return
+	_measure_aero()
+	parts_root=Node3D.new()
+	parts_root.name="FittedAero"
+	add_child(parts_root)
+	TuningMesh.lip(parts_root,front_profile,true,int(tune.front))
+	TuningMesh.lip(parts_root,rear_profile,false,int(tune.rear))
+	TuningMesh.skirts(parts_root,wheel_centers,wheel_radii[0],int(tune.skirts))
+	TuningMesh.arches(parts_root,wheel_centers,wheel_radii,wheel_widths,int(tune.fenders))
+	TuningMesh.wing(parts_root,Vector3(0,rear_deck_y+0.018,body_bounds.position.z+0.40),body_bounds.size.x,int(tune.spoiler))
+	var mid:Vector3=rear_profile[rear_profile.size()/2]
+	TuningMesh.exhaust(parts_root,Vector3(0,clampf(mid.y,0.18,0.29),mid.z-0.015),body_bounds.size.x,int(tune.exhaust_tip))
+	_layer_parts(parts_root)
 
 func _node_bounds(node: Node3D) -> AABB:
 	var inverse := node.global_transform.affine_inverse()
@@ -591,8 +848,26 @@ func _build_interior() -> void:
 	cockpit.current = false
 	add_child(cockpit)
 
+func _sound_bank(kind:String)->String:
+	return str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four","rotary":"four","i6":"six"}.get(kind,"six"))
+
+func _switch_engine_bank()->void:
+	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
+	if layers.is_empty() or active_audio_bank==bank:
+		return
+	active_audio_bank=bank
+	for i in range(layers.size()):
+		var wav:=load("res://assets/audio/engines/%s_%d.wav"%[bank,i]) as AudioStreamWAV
+		if wav:
+			wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin=0
+			wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
+			layers[i].stream=wav
+			layers[i].play()
+
 func _build_audio() -> void:
-	var bank:String = str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four","rotary":"four","i6":"six"}.get(spec.sound,"six"))
+	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
+	active_audio_bank=bank
 	sample_rpms=[800.0,1000.0,2000.0,3000.0,4000.0,5000.0] if bank=="diesel" else [1000.0,2000.0,3000.0,4000.0,5000.0,6000.0]
 	for i in range(6):
 		var player:=AudioStreamPlayer.new()
@@ -670,7 +945,7 @@ func _update_rims() -> void:
 	if not premium:
 		return
 	var level := int(tune.rim)
-	var colors := [Color("c5c6c7"),Color("20242a"),Color("b19a67"),Color("747e89")]
+	var colors := TuningData.RIM_COLORS
 	for wheel in wheel_visuals:
 		for n in wheel.find_children("*","MeshInstance3D",true,false):
 			var mi := n as MeshInstance3D
@@ -689,7 +964,7 @@ func _update_rims() -> void:
 						continue
 					var mat := source.duplicate() as StandardMaterial3D
 					mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-					mat.albedo_color=colors[clampi(level,0,3)]
+					mat.albedo_color=Color(colors[clampi(level,0,colors.size()-1)])
 					mat.metallic=0.87
 					mat.roughness=0.25
 					mi.set_surface_override_material(i,mat)
@@ -780,14 +1055,14 @@ func _update_audio() -> void:
 		return
 	var spd := linear_velocity.length()
 	var target:=maxf(790.0,rpm)
-	if str(spec.sound)=="diesel":
+	if str(performance.get("sound",spec.sound))=="diesel":
 		target=clampf(800+(rpm-850)*0.66,800,5100)
 	var low:=0
 	while low<4 and target>float(sample_rpms[low+1]):
 		low+=1
 	var upper:=low+1
 	var blend:=clampf(inverse_lerp(sample_rpms[low],sample_rpms[upper],target),0,1)
-	var gain:=(0.24+0.74*pow(load_level,0.7))*(0.46 if shift_time>0.09 else 1.0)
+	var gain:=(0.24+0.74*pow(load_level,0.7))*(0.46 if shift_time>0.09 else 1.0)*(1.0+0.08*int(tune.exhaust))
 	for i in range(layers.size()):
 		var weight:float=0.0
 		if i==low:

@@ -69,6 +69,9 @@ jobs:
           grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
           timeout 150 godot --headless --path . --script res://tools/camera_smoke.gd 2>&1 | tee /tmp/camera-smoke.log
           grep -q 'CAMERA ORBIT ALL OK' /tmp/camera-smoke.log
+          XDG_DATA_HOME=/tmp/hafen-workshop-ci timeout 240 godot --headless --path . --script res://tools/workshop_smoke.gd 2>&1 | tee /tmp/workshop-smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|WORKSHOP TEST FAILED' /tmp/workshop-smoke.log; then exit 1; fi
+          grep -q 'WORKSHOP ALL OK' /tmp/workshop-smoke.log
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
@@ -99,7 +102,7 @@ jobs:
         continue-on-error: true
         run: |
           if command -v xvfb-run; then
-            timeout 420 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x480 --path . --script res://tools/preview.gd
+            timeout 420 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x640 --path . --script res://tools/preview.gd
           fi
       - uses: actions/upload-artifact@v4
         if: always()

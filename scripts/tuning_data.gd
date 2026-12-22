@@ -1,0 +1,83 @@
+class_name TuningData
+extends RefCounted
+
+# Stock values and bounded upgrades. The existing per-car tune dictionary stays
+# backward compatible: older paint, rim, engine and suspension values survive.
+const DEFAULTS := {
+	"engine":0,"turbo":0,"brakes":0,"suspension":0,"rim":0,"spoiler":0,"kit":0,"vinyl":0,
+	"front":0,"rear":0,"skirts":0,"fenders":0,"exhaust_tip":0,
+	"wheel_style":0,"rim_diameter":0,"tire_width":0,"caliper":0,"ride":0,"finish":0,
+	"paint":"c43b2b","painted":false,"stripe_color":0,"tint":0,
+	"swap":0,"intake":0,"ecu":0,"fuel":0,"exhaust":0,"tires":0,"gearbox":0,"ratio":0,"weight":0,"drive":0
+}
+const LIMITS := {
+	"engine":3,"turbo":3,"brakes":3,"suspension":3,"rim":7,"spoiler":3,"kit":0,"vinyl":3,
+	"front":3,"rear":3,"skirts":3,"fenders":2,"exhaust_tip":3,
+	"wheel_style":5,"rim_diameter":3,"tire_width":3,"caliper":5,"ride":3,"finish":3,
+	"stripe_color":5,"tint":3,"swap":5,"intake":3,"ecu":3,"fuel":3,"exhaust":3,"tires":3,
+	"gearbox":3,"ratio":3,"weight":3,"drive":3
+}
+const RIM_COLORS := ["c5c6c7","20242a","b19a67","747e89","e8e4de","805742","1c3e58","bf4430"]
+const CALIPER_COLORS := ["a7adb3","b42125","f2bd30","297abb","21262c","cbd1d7"]
+const STRIPE_COLORS := ["1b1e22","f4f3ed","cb342f","1d579d","d7b446","5e6267"]
+const PAINT_COLORS := ["e8e4dc","1b1d22","515964","233c56","185883","198b83","345f42","c43b2b","8a202f","d4a017","a64a1a","715681","c7a6a0","9daeb4","b59370","373b40"]
+const SWAPS := ["Serie","2.0 Turbo I4","3.0 Turbo I6","3.8 Bi-Turbo V6","5.0 V8","6.2 V8 Kompressor"]
+const SOUND := ["","i4t","i6","v6","v8","v8"]
+const SWAP_POWER := [1.0,0.84,1.08,1.19,1.24,1.43]
+const STAGES := ["Serie","Sport","Club","Track"]
+const SECTIONS := ["Karosserie","Räder","Lack & Folie","Motor","Fahrwerk","Antrieb","Garage"]
+const ROWS := {
+	"Karosserie":[
+		["front","Frontsplitter",["Serie","Street","Sport","Track"]],
+		["rear","Heckdiffusor",["Serie","Street","Sport","Track"]],
+		["skirts","Seitenschweller",["Serie","Street","Sport","Track"]],
+		["fenders","Kotflügel-Aufsätze",["Serie","Sport","Wide"]],
+		["spoiler","Zusatz-Heckflügel",["Serie","Ducktail","GT","Track"]],
+		["exhaust_tip","Endrohr-Blenden",["Serie","Doppel rund","Titan","Vier rund"]]],
+	"Räder":[
+		["wheel_style","Felgenmodell",["Original","5-Speiche","10-Speiche","6-Speiche","Y-Speiche","Mehrspeiche"]],
+		["rim","Felgenfinish",["Silber / Serie","Schwarz","Bronze","Titan","Weiß","Kupfer","Blau","Rot"]],
+		["rim_diameter","Felgendurchmesser",["Serie","Groß","Sport","Track"]],
+		["tire_width","Reifenbreite",["Serie","105 %","110 %","115 %"]],
+		["caliper","Bremssattel",["Silber","Rot","Gelb","Blau","Schwarz","Weiß"]]],
+	"Lack & Folie":[
+		["finish","Lack-Finish",["Glanz","Metallic","Seidenmatt","Matt"]],
+		["vinyl","Rennfolierung",["Keine","Doppelstreifen","Versatzstreifen","Mittelstreifen"]],
+		["stripe_color","Folienfarbe",["Schwarz","Weiß","Rot","Blau","Gold","Grau"]],
+		["tint","Scheibentönung",["Serie","Leicht","Mittel","Dunkel"]]],
+	"Motor":[
+		["swap","Motorumbau",SWAPS],["engine","Motor intern",STAGES],["turbo","Aufladung",STAGES],
+		["intake","Ansaugung",STAGES],["ecu","Steuergerät",STAGES],["fuel","Kraftstoffsystem",STAGES],["exhaust","Abgasanlage",STAGES]],
+	"Fahrwerk":[
+		["ride","Bodenfreiheit",["Serie","Tief (-25 mm)","Hoch (+30 mm)","Sehr hoch (+60 mm)"]],
+		["suspension","Federung",STAGES],["brakes","Bremsanlage",STAGES],["tires","Reifenmischung",["Straße","Sport","Semi-Slick","Track"]],
+		["weight","Gewicht",["Serie","-4 %","-8 %","-12 %"]]],
+	"Antrieb":[
+		["drive","Antriebsart",["Serie (AWD)","Heckantrieb","Frontantrieb","Allrad"]],
+		["gearbox","Schaltgeschwindigkeit",["Serie","Sport","Schnell","Renngetriebe"]],
+		["ratio","Achsübersetzung",["Serie","Kurz","Sehr kurz","Lang"]]]
+}
+
+static func normalize(saved:Dictionary)->Dictionary:
+	var t:=DEFAULTS.duplicate(true)
+	for key in saved:
+		if LIMITS.has(key) and (saved[key] is int or saved[key] is float):
+			t[key]=clampi(int(saved[key]),0,int(LIMITS[key]))
+		elif key=="paint" and (saved[key] is String or saved[key] is Color):
+			t[key]=str(saved[key]) if saved[key] is String else (saved[key] as Color).to_html(false)
+		elif key=="painted" and saved[key] is bool:
+			t[key]=saved[key]
+	return t
+
+static func performance(spec:Dictionary,t:Dictionary)->Dictionary:
+	var swap:=int(t.swap)
+	var multiplier:float=SWAP_POWER[swap]*(1.0+0.08*t.engine+0.12*t.turbo+0.035*t.intake+0.05*t.ecu+0.025*t.fuel+0.035*t.exhaust)
+	var mass:float=float(spec.mass)*(1.0-0.04*int(t.weight))
+	var power:float=float(spec.power)*multiplier
+	var friction:float=2.5+0.22*t.suspension+0.34*t.tires
+	var final_ratio:float=[1.0,1.13,1.26,0.87][int(t.ratio)]
+	var base_ps:float={"bmw_m4":510.0,"nissan_gtr":570.0,"audi_r8":430.0,"mazda_rx7":280.0}.get(spec.id,400.0)
+	return {"mass":mass,"power":power,"ps":roundi(base_ps*multiplier),"brake":float(spec.brake)*(1.0+0.12*t.brakes),
+		"friction":friction,"final_ratio":final_ratio,"shift_seconds":[0.23,0.18,0.135,0.09][int(t.gearbox)],
+		"rest":[0.24,0.215,0.27,0.30][int(t.ride)],"sound":str(spec.sound) if swap==0 else SOUND[swap],
+		"drive":int(t.drive),"power_multiplier":multiplier}

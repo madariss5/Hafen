@@ -39,7 +39,12 @@ func _run() -> void:
 			return
 	print("TRAFFIC HEIGHT OK ",game.traffic.size())
 	for k in range(Catalog.CARS.size()):
-		# Each showroom selection is a real model and stays grounded.
+		# Each showroom selection uses the real car, then test ground contact
+		# on the city road, not the intentionally frozen tuning stage.
+		if not game.car.showcase or not game.car.freeze:
+			_fail("showroom pose")
+			return
+		game._start(false)
 		for frame in range(90):
 			await physics_frame
 		if not game.car.spec.get("real",false) or game.car.wheel_visuals.size()!=4 or game.car.position.y<0.015 or game.car.position.y>0.20:
@@ -53,6 +58,7 @@ func _run() -> void:
 				_fail("vehicle road contact "+game.car.spec.id)
 				return
 		print("CITY CAR OK ",game.car.spec.id," lenses ",game.car.indicator_left.size(),"/",game.car.indicator_right.size())
+		game._show_home()
 		game._select_car(1)
 	if game.car.spec.id!=Catalog.CARS[0].id:
 		_fail("vehicle selection wrap")

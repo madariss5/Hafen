@@ -555,12 +555,14 @@ func change_surface(kind:String,button:Button)->void:
 		if entry[0]==kind:
 			choices.append(entry[1])
 	if choices.is_empty():
-		button.text="Standard"
+		if is_instance_valid(button):
+			button.text="Standard"
 		return
 	pending=true
 	var index: int=(int(surface_index.get(kind,-1))+1)%choices.size()
 	var slug: String=choices[index]
-	button.text="Lädt …"
+	if is_instance_valid(button):
+		button.text="Lädt …"
 	var textures: Array[Texture2D]=[]
 	for i in range(3):
 		await get_tree().process_frame
@@ -570,7 +572,8 @@ func change_surface(kind:String,button:Button)->void:
 		if bytes.size()>8:
 			result=im.load_png_from_buffer(bytes) if bytes[0]==137 else im.load_jpg_from_buffer(bytes)
 		if result!=OK:
-			button.text="Ladefehler"
+			if is_instance_valid(button):
+				button.text="Ladefehler"
 			pending=false
 			return
 		im.convert(Image.FORMAT_RGB8)
@@ -585,6 +588,7 @@ func change_surface(kind:String,button:Button)->void:
 	material.roughness_texture=textures[2]
 	material.albedo_color=Color.WHITE
 	surface_index[kind]=index
-	button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
+	if is_instance_valid(button):
+		button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
 	pending=false
 

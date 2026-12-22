@@ -1,0 +1,297 @@
+class_name TuningMesh
+extends RefCounted
+
+# Original parametric vehicle parts. No copied meshes from another game.
+# All dimensions are fitted to the licensed vehicle's measured wheel centres
+# and lower silhouette. These are additive aftermarket components.
+static var _carbon:StandardMaterial3D
+
+static func material(color:Color,metal:float,rough:float)->StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=color
+	m.metallic=metal
+	m.roughness=rough
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+static func carbon()->StandardMaterial3D:
+	if _carbon:
+		return _carbon
+	_carbon=material(Color("24282c"),0.36,0.27)
+	_carbon.clearcoat_enabled=true
+	_carbon.clearcoat=0.8
+	var img:=Image.create(128,128,false,Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var weave:=((x/4+y/4)%2)
+			var value:=0.30+0.12*float(weave)+0.06*sin(float((x+y)%8)*PI/4)
+			img.set_pixel(x,y,Color(value,value,value))
+	img.generate_mipmaps()
+	_carbon.albedo_texture=ImageTexture.create_from_image(img)
+	_carbon.uv1_triplanar=true
+	_carbon.uv1_scale=Vector3.ONE*7.0
+	return _carbon
+
+static func _add_mesh(parent:Node3D,st:SurfaceTool,mat:Material,label:String)->MeshInstance3D:
+	st.generate_normals()
+	var mi:=MeshInstance3D.new()
+	mi.name=label
+	mi.mesh=st.commit()
+	mi.material_override=mat
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.lod_bias=8.0
+	parent.add_child(mi)
+	return mi
+
+static func _face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+static func _quad(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3)->void:
+	_face(st,a,b,c)
+	_face(st,a,c,d)
+
+# Loft closed cross sections, with real surface thickness and rounded edges.
+static func loft(parent:Node3D,sections:Array,mat:Material,label:String,smooth:bool=false)->MeshInstance3D:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0 if smooth else -1)
+	var n:int=sections[0].size()
+	for i in range(sections.size()-1):
+		for j in range(n):
+			var next:=(j+1)%n
+			_quad(st,sections[i][j],sections[i][next],sections[i+1][next],sections[i+1][j])
+	for j in range(1,n-1):
+		_face(st,sections[0][0],sections[0][j+1],sections[0][j])
+		var last:int=sections.size()-1
+		_face(st,sections[last][0],sections[last][j],sections[last][j+1])
+	return _add_mesh(parent,st,mat,label)
+
+static func revolve(parent:Node3D,profile:Array,segments:int,mat:Material,label:String,grooves:bool=false)->MeshInstance3D:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	for j in range(profile.size()-1):
+		for k in range(segments):
+			var a:=TAU*float(k)/segments
+			var b:=TAU*float(k+1)/segments
+			var p:Vector2=profile[j]
+			var q:Vector2=profile[j+1]
+			# Use consistent radii at shared angular vertices. This produces
+			# shallow tread cuts without cracks, and outward-facing normals.
+			var pa:=p.y
+			var pb:=p.y
+			var qa:=q.y
+			var qb:=q.y
+			if grooves:
+				var g0:=0.0025 if k%8==0 else 0.0
+				var g1:=0.0025 if (k+1)%8==0 else 0.0
+				if absf(p.x)<0.075 and p.y>profile[0].y+0.02:
+					pa-=g0
+					pb-=g1
+				if absf(q.x)<0.075 and q.y>profile[0].y+0.02:
+					qa-=g0
+					qb-=g1
+			_quad(st,Vector3(p.x,pa*cos(a),pa*sin(a)),Vector3(q.x,qa*cos(a),qa*sin(a)),Vector3(q.x,qb*cos(b),qb*sin(b)),Vector3(p.x,pb*cos(b),pb*sin(b)))
+	return _add_mesh(parent,st,mat,label)
+
+static func _spoke(parent:Node3D,angle:float,x:float,r0:float,r1:float,wide:float,sweep:float,mat:Material)->void:
+	var rows:Array=[]
+	for i in range(6):
+		var f:=float(i)/5.0
+		var r:=lerpf(r0,r1,f)
+		var a:=angle+sweep*(f*f)
+		var radial:=Vector3(0,cos(a),sin(a))
+		var tangent:=Vector3(0,-sin(a),cos(a))
+		var w:=wide*(0.72+0.35*sin(f*PI)+0.2*f)
+		var depth:=0.013*(1.0-f)+0.004
+		var c:=Vector3(x-0.032*sin(f*PI),0,0)+radial*r
+		rows.append([c+tangent*w+Vector3.RIGHT*depth,c-tangent*w+Vector3.RIGHT*depth,c-tangent*w-Vector3.RIGHT*0.012,c+tangent*w-Vector3.RIGHT*0.012])
+	loft(parent,rows,mat,"Forged spoke",true)
+
+static func wheel(parent:Node3D,radius:float,width:float,style:int,diameter:int,finish:int,side:float)->Node3D:
+	var root:=Node3D.new()
+	root.name="AftermarketWheel"
+	parent.add_child(root)
+	if side<0:
+		root.rotation.y=PI
+	var alloy:=material(Color(TuningData.RIM_COLORS[finish]),0.84,0.24)
+	var cut:=material(Color("b9c1c8"),0.96,0.20)
+	var rubber:=material(Color("15171a"),0.0,0.86)
+	var black:=material(Color("22262b"),0.25,0.52)
+	var w:=width*0.5
+	var rr:float=radius*[0.70,0.76,0.81,0.85][diameter]
+	# Rounded carcass and four circumferential grooves, not a solid cylinder.
+	var profile:Array=[Vector2(-w,rr*0.99),Vector2(-w*1.01,lerpf(rr,radius,0.33)),Vector2(-w*0.92,radius*0.96),Vector2(-w*0.73,radius)]
+	for f in [-0.57,-0.27,0.06,0.39,0.67]:
+		profile.append(Vector2(f*w-0.004,radius))
+		profile.append(Vector2(f*w,radius-0.005))
+		profile.append(Vector2(f*w+0.004,radius))
+	profile.append_array([Vector2(w*0.75,radius),Vector2(w*0.94,radius*0.956),Vector2(w*1.01,lerpf(rr,radius,0.34)),Vector2(w,rr*0.99),Vector2(-w,rr*0.99)])
+	revolve(root,profile,112,rubber,"Tire carcass and grooves",true)
+	var outer:=w*0.90
+	revolve(root,[Vector2(-w*0.79,rr*0.96),Vector2(-w*0.79,rr*0.82),Vector2(outer-0.022,rr*0.84),Vector2(outer,rr*0.96),Vector2(outer,rr*0.999),Vector2(-w*0.79,rr*0.96)],80,black,"Deep alloy barrel")
+	revolve(root,[Vector2(outer-0.022,rr*0.90),Vector2(outer,rr*0.90),Vector2(outer+0.005,rr*0.97),Vector2(outer-0.006,rr),Vector2(outer-0.023,rr*0.99),Vector2(outer-0.022,rr*0.90)],96,cut,"Machined rim lip")
+	var count:int=[5,5,10,6,5,12][style]
+	var width_scale:float=[0.050,0.050,0.023,0.042,0.029,0.018][style]
+	for k in range(count):
+		var a:=TAU*float(k)/count
+		if style==4:
+			_spoke(root,a-0.085,outer-0.018,rr*0.22,rr*0.92,width_scale,-0.075,alloy)
+			_spoke(root,a+0.085,outer-0.018,rr*0.22,rr*0.92,width_scale,0.075,alloy)
+		else:
+			_spoke(root,a,outer-0.018,rr*0.20,rr*0.93,width_scale,0.06 if style==5 else 0.02,alloy)
+	revolve(root,[Vector2(outer-0.024,0.012),Vector2(outer-0.024,rr*0.25),Vector2(outer+0.003,rr*0.25),Vector2(outer+0.01,rr*0.18),Vector2(outer+0.01,0.012),Vector2(outer-0.024,0.012)],48,alloy,"Hub")
+	for k in range(5):
+		var a:=TAU*k/5.0
+		var lug:=MeshInstance3D.new()
+		var mesh:=CylinderMesh.new()
+		mesh.top_radius=0.010
+		mesh.bottom_radius=0.012
+		mesh.height=0.015
+		mesh.radial_segments=6
+		lug.mesh=mesh
+		lug.material_override=cut
+		lug.rotation.z=PI*0.5
+		lug.position=Vector3(outer+0.012,rr*0.14*cos(a),rr*0.14*sin(a))
+		root.add_child(lug)
+	# Ventilated disc rotates with the hub. Caliper is separately attached to
+	# the non-rolling steering frame by DriveVehicle.
+	var disc:=material(Color("777c80"),0.75,0.46)
+	var dr:float=rr*0.73
+	revolve(root,[Vector2(outer-0.076,rr*0.24),Vector2(outer-0.076,dr),Vector2(outer-0.055,dr),Vector2(outer-0.055,rr*0.24),Vector2(outer-0.076,rr*0.24)],72,disc,"Vented brake disc")
+	# All twenty engraved slots are drawn in one mesh surface.
+	var slot_mesh:=SurfaceTool.new()
+	slot_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(20):
+		var a:=TAU*k/20.0
+		var point:=Vector3(outer-0.053,dr*0.79*cos(a),dr*0.79*sin(a))
+		var tangent:=Vector3(0,-sin(a+0.28),cos(a+0.28))*0.026
+		var radial:=Vector3(0,cos(a+0.28),sin(a+0.28))*0.004
+		_quad(slot_mesh,point+tangent+radial,point+tangent-radial,point-tangent-radial,point-tangent+radial)
+	_add_mesh(root,slot_mesh,black,"Machined brake slots")
+	return root
+
+static func brake_caliper(parent:Node3D,radius:float,width:float,side:float,color:int,diameter:int)->Node3D:
+	var root:=Node3D.new()
+	root.name="FixedCaliper"
+	parent.add_child(root)
+	if side<0:
+		root.rotation.y=PI
+	var rr:float=radius*[0.70,0.76,0.81,0.85][diameter]
+	var mat:=material(Color(TuningData.CALIPER_COLORS[color]),0.34,0.24)
+	var rows:Array=[]
+	for k in range(8):
+		var a:=lerpf(-0.88,0.05,float(k)/7.0)
+		var ax:=width*0.45-0.062
+		var r:float=rr*0.72
+		var v:=Vector3(0,cos(a),sin(a))
+		rows.append([Vector3(ax-0.033,0,0)+v*(r-0.022),Vector3(ax+0.031,0,0)+v*(r-0.022),Vector3(ax+0.04,0,0)+v*(r+0.025),Vector3(ax-0.030,0,0)+v*(r+0.025)])
+	loft(root,rows,mat,"Fixed forged caliper",true)
+	return root
+
+# A fitted splitter/diffuser follows a sampled lower bumper silhouette.
+# Each profile point is (lateral x, lower y, bumper z).
+static func lip(parent:Node3D,profile:Array,front:bool,level:int)->void:
+	if level==0 or profile.size()<2:
+		return
+	var dir:=1.0 if front else -1.0
+	var depth:float=[0.0,0.075,0.12,0.17][level]
+	var rows:Array=[]
+	for i in range(profile.size()):
+		var p:Vector3=profile[i]
+		var f:float=absf(float(i)/(profile.size()-1)*2.0-1.0)
+		var y:=maxf(0.09,p.y-0.028)
+		var d:=depth*(1.0-f*0.42)
+		var z:=p.z
+		rows.append([Vector3(p.x,y,z-dir*0.13),Vector3(p.x,y+0.018,z-dir*0.10),Vector3(p.x,y+0.016,z+dir*(d-0.012)),Vector3(p.x,y+0.004,z+dir*d),Vector3(p.x,y-0.009,z+dir*(d-0.008)),Vector3(p.x,y-0.01,z-dir*0.13)])
+	loft(parent,rows,carbon(),"Front splitter" if front else "Rear diffuser",true)
+	if not front:
+		var middle:Vector3=profile[profile.size()/2]
+		for k in range(-level,level+1):
+			var x:=float(k)*0.20
+			var z:=middle.z
+			var y:=maxf(0.10,middle.y)
+			var seq:Array=[]
+			for side in [-1,1]:
+				var px:float=x+side*0.009
+				seq.append([Vector3(px,y+0.048,z+0.15),Vector3(px,y+0.032,z-0.035),Vector3(px,y-0.045,z-depth*0.72),Vector3(px,y-0.045,z+0.15)])
+			loft(parent,seq,carbon(),"Diffuser vane")
+
+static func skirts(parent:Node3D,centers:Array[Vector3],radius:float,level:int)->void:
+	if level==0:
+		return
+	for side in [-1,1]:
+		var f:Vector3=centers[0] if side==1 else centers[1]
+		var r:Vector3=centers[2] if side==1 else centers[3]
+		var rows:Array=[]
+		for i in range(13):
+			var t:=float(i)/12.0
+			var z:=lerpf(r.z+radius*0.92,f.z-radius*0.92,t)
+			var x:=lerpf(absf(r.x),absf(f.x),t)+0.09
+			var d:float=(0.045+level*0.019)*sin(t*PI)*0.7+0.035
+			var y:=0.14+0.033*absf(2*t-1)
+			rows.append([Vector3(side*(x-0.10),y+0.06,z),Vector3(side*x,y+0.035,z),Vector3(side*(x+d),y,z),Vector3(side*(x+d-0.016),y-0.016,z),Vector3(side*(x-0.10),y-0.015,z)])
+		loft(parent,rows,carbon(),"Sculpted sill",true)
+
+static func arches(parent:Node3D,centers:Array[Vector3],radii:Array[float],widths:Array[float],level:int)->void:
+	if level==0:
+		return
+	for i in range(centers.size()):
+		var c:Vector3=centers[i]
+		var side:=signf(c.x)
+		var r:float=radii[i]+0.048
+		var rows:Array=[]
+		for j in range(19):
+			var t:=float(j)/18
+			var a:=lerpf(-1.25,1.25,t)
+			var radial:=Vector3(0,cos(a),sin(a))
+			var x:=absf(c.x)+widths[i]*0.5-0.035
+			var out:=0.024+level*0.022*sin(t*PI)
+			var p:=Vector3(side*x,c.y,c.z)
+			rows.append([p+radial*(r-0.008),p+Vector3(side*out,0,0)+radial*(r+0.008),p+Vector3(side*out*0.7,0,0)+radial*(r+0.047),p+Vector3(-side*0.035,0,0)+radial*(r+0.052)])
+		loft(parent,rows,carbon(),"Fender extension",true)
+
+static func wing(parent:Node3D,center:Vector3,width:float,level:int)->void:
+	if level==0:
+		return
+	var rise:float=[0.0,0.025,0.14,0.24][level]
+	var span:=width*(0.62 if level==1 else 0.88)
+	var chord:float=[0.0,0.085,0.18,0.22][level]
+	var rows:Array=[]
+	for i in range(17):
+		var f:=float(i)/16.0*2.0-1.0
+		var y:=center.y+rise+absf(f)*0.025
+		var z:=center.z-absf(f)*0.035
+		rows.append([Vector3(f*span*0.5,y,z+chord*0.50),Vector3(f*span*0.5,y+0.022,z+chord*0.20),Vector3(f*span*0.5,y+0.018,z-chord*0.37),Vector3(f*span*0.5,y+0.004,z-chord*0.52),Vector3(f*span*0.5,y-0.008,z-chord*0.40),Vector3(f*span*0.5,y-0.012,z+chord*0.18)])
+	loft(parent,rows,carbon(),"Multi-section airfoil",true)
+	if level>1:
+		for side in [-1,1]:
+			var x:float=side*span*0.32
+			var support:Array=[]
+			for s in [-1,1]:
+				var xx:float=x+s*0.012
+				support.append([Vector3(xx,center.y-0.018,center.z+0.065),Vector3(xx,center.y+rise,center.z-0.025),Vector3(xx,center.y+rise,center.z+0.025),Vector3(xx,center.y-0.018,center.z+0.115)])
+			loft(parent,support,carbon(),"Wing support")
+			var end:Array=[]
+			for s in [-1,1]:
+				var xx:float=side*span*0.5+s*0.008
+				end.append([Vector3(xx,center.y+rise-0.028,center.z-0.13),Vector3(xx,center.y+rise+0.066,center.z-0.10),Vector3(xx,center.y+rise+0.04,center.z+0.075),Vector3(xx,center.y+rise-0.01,center.z+0.10)])
+			loft(parent,end,carbon(),"Wing end plate")
+
+static func exhaust(parent:Node3D,center:Vector3,width:float,level:int)->void:
+	if level==0:
+		return
+	var mat:=material(Color("8198a8") if level==2 else Color("b6b9b9"),0.93,0.22)
+	var inner:=material(Color("12161a"),0.4,0.72)
+	for side in [-1,1]:
+		for pair in range(2 if level==3 else 1):
+			var pipe:=Node3D.new()
+			parent.add_child(pipe)
+			pipe.position=center+Vector3(side*(width*0.30+pair*0.101),0,0)
+			pipe.rotation.y=PI*0.5
+			var r:=0.047 if level==3 else 0.055
+			revolve(pipe,[Vector2(-0.095,r*0.83),Vector2(-0.02,r*1.04),Vector2(0.015,r*1.03),Vector2(0.024,r*0.93),Vector2(0.018,r*0.79),Vector2(-0.07,r*0.79),Vector2(-0.095,r*0.83)],40,mat,"Rolled exhaust tip")
+			revolve(pipe,[Vector2(-0.075,0.001),Vector2(-0.075,r*0.79),Vector2(-0.065,r*0.79),Vector2(-0.065,0.001)],36,inner,"Dark exhaust bore")

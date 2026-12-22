@@ -1,0 +1,38 @@
+# Hafenwerk — showroom and tuning workshop
+
+Enter **Hafenwerk · 3D-Tuning** from the main menu or tap GARAGE while driving.
+The selected drivable model itself is parked in an isolated workshop. Drag the
+uncovered 3D area, choose Front/Seite/Heck, and use +/- to zoom. Fahren returns
+to the previous road location at rest. Parts can be installed without currency,
+accounts, network access or purchases.
+
+- Karosserie: fitted carbon front splitter, rear diffuser, sculpted side sills,
+  fender extensions, additional wing and hollow exhaust tips. The components
+  are original parametric meshes following the licensed vehicle silhouette.
+  They are additions, not bespoke replacement bumper/hood meshes.
+- Räder: five accessory alloy geometries, eight finishes, three larger alloy
+  diameters (constant outer tyre diameter), width, six caliper colours, rounded
+  tyre carcass and tread grooves. The custom disc rotates while the caliper
+  follows the steering frame. Original wheels remain available.
+- Lack & Folie: factory paint, 16 swatches, custom colour picker, four finishes,
+  three stripe layouts, six stripe colours, and recognised window tinting.
+  Audi's source glass remains opaque. Stripe shader is applied to paint
+  surfaces only.
+- Motor, Fahrwerk, Antrieb: six engine selections (including stock), upgrades
+  for engine, turbo, intake, ECU, fuel, exhaust, brakes, spring rates, ride
+  height, tyre grip, weight, drivetrain, shift delay, final gearing. Simulation
+  power figures are not certified manufacturer specifications. Engine swaps
+  re-use the existing licensed engine sound classes, not new recordings.
+- Garage: three persistent setup slots per vehicle, reset to stock, existing
+  optional 4K city surface choices and model credits.
+
+Existing per-car entries in user://hafen_tune.json are normalized without
+changing the file location. Presets live under _profiles. Invalid values are
+clamped and writes go through a temporary file. No city, parking, driving
+camera or original model is removed. No multiplayer, account system, character
+editor or real-money store is introduced.
+
+Regression: tools/workshop_smoke.gd tests native control signals, the workshop
+camera, all four cars' body parts, paint, tires, powertrain, original/tuned
+road contact, save/reset and profile restoration. The other existing smoke
+tests still check city, lights, driving and multi-touch camera controls.

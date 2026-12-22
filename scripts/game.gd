@@ -30,7 +30,13 @@ var parked_gear:=false
 var home:Panel
 var orbit:=0.0
 var selected_label:Label
-var garage_panel: Panel
+var garage_panel: WorkshopUI
+var garage_stage:WorkshopStage
+var garage_return_pose:=Transform3D.IDENTITY
+var garage_angle:=0.86
+var garage_pitch:=0.22
+var garage_zoom:=6.3
+var showroom_active:=false
 var day_sky: Sky
 var night_sky: Sky
 var last_day := true
@@ -122,6 +128,8 @@ func _spawn_car() -> void:
 		part.layers=2
 	car.global_position = Vector3(-3.2,0.24,-72.0)
 	car.rotation = Vector3.ZERO
+	if showroom_active:
+		car.enter_showcase(WorkshopStage.ORIGIN)
 	_reset_look()
 
 func _setup_camera() -> void:
@@ -178,7 +186,7 @@ func _spawn_traffic() -> void:
 		traffic.append(node)
 
 func _physics_process(dt: float) -> void:
-	if car == null:
+	if car == null or showroom_active:
 		return
 	car.steer_in = -hud.steer
 	car.throttle_in = 0.0 if garage_open or hud.menu_open or parked_gear else hud.gas
@@ -192,6 +200,9 @@ func _physics_process(dt: float) -> void:
 		_reset_car()
 
 func _process(dt: float) -> void:
+	if showroom_active:
+		_camera(dt)
+		return
 	if probe.position.distance_to(car.position)>39:
 		probe.position=car.position+Vector3.UP*2
 	time_of_day = fmod(time_of_day + dt * 0.005, 24.0)
@@ -231,7 +242,22 @@ func _reset_look()->void:
 func _camera(dt: float) -> void:
 	if car == null:
 		return
-	if hud.menu_open or garage_open:
+	if showroom_active:
+		chase.current=true
+		chase.fov=39.0 if garage_open else 37.0
+		chase.far=45.0
+		var radius:float=(garage_zoom if garage_open else 6.9)*clampf(car.body_bounds.size.z/4.7,0.90,1.10)
+		chase.h_offset=0.36 if garage_open else -radius*0.19
+		var at:=car.global_position+Vector3.UP*car.body_bounds.size.y*0.49
+		orbit+=dt*0.12
+		var a:=garage_angle if garage_open else 0.86+sin(orbit)*0.27
+		var pitch:=garage_pitch if garage_open else 0.22
+		var direction:=Vector3(sin(a)*cos(pitch),sin(pitch),cos(a)*cos(pitch))
+		chase.global_position=at+direction*radius
+		chase.look_at(at,Vector3.UP)
+		return
+	chase.far=1450.0
+	if hud.menu_open:
 		chase.current=true
 		orbit+=dt*0.13
 		var distance:=maxf(6.7,car.body_bounds.size.z*1.48)
@@ -341,122 +367,186 @@ func _reset_car() -> void:
 	_reset_look()
 
 func _toggle_garage() -> void:
-	garage_open = not garage_open
-	garage_panel.visible = garage_open
 	if garage_open:
-		_refresh()
+		_close_garage(false)
 	else:
-		_reset_look()
+		_open_garage()
+
+func _enter_showroom()->void:
+	if showroom_active:
+		return
+	garage_return_pose=car.global_transform
+	showroom_active=true
+	world.hide()
+	for npc in traffic:
+		npc.hide()
+	sun.hide()
+	probe.hide()
+	env.ambient_light_color=Color("d9e3ed")
+	env.ambient_light_energy=0.64
+	garage_stage.show()
+	car.enter_showcase(WorkshopStage.ORIGIN)
+
+func _leave_showroom()->void:
+	if not showroom_active:
+		return
+	showroom_active=false
+	garage_stage.hide()
+	world.show()
+	for npc in traffic:
+		npc.show()
+	sun.show()
+	probe.show()
+	car.leave_showcase(garage_return_pose)
+	env.ambient_light_color=Color("cadbec")
+	chase.far=1450.0
+	chase.h_offset=0
+	_reset_look()
+
+func _open_garage()->void:
+	if garage_open:
+		return
+	_enter_showroom()
+	garage_open=true
+	home.hide()
 	hud.cancel_touches()
-	hud.controls_enabled = not garage_open
+	hud.workshop_open=true
+	hud.menu_open=false
+	hud.controls_enabled=false
+	garage_angle=0.86
+	garage_pitch=0.22
+	garage_zoom=6.6
+	garage_panel.show()
+	_refresh()
+	_camera(0.0)
+
+func _close_garage(to_home:bool)->void:
+	if not garage_open:
+		return
+	garage_open=false
+	garage_panel.hide()
+	if not to_home:
+		_leave_showroom()
+	hud.workshop_open=false
+	hud.cancel_touches()
+	hud.menu_open=to_home
+	hud.controls_enabled=not to_home
+	if to_home:
+		home.show()
+	_reset_look()
+	_refresh()
+	_camera(0.0)
 
 func _setup_garage() -> void:
-	garage_panel = Panel.new()
-	garage_panel.visible = false
-	garage_panel.custom_minimum_size = Vector2(520, 420)
-	garage_panel.position = Vector2(28,48)
-	garage_panel.size = Vector2(520,550)
-	var frame:=StyleBoxFlat.new()
-	frame.bg_color=Color("08131df5")
-	frame.set_corner_radius_all(14)
-	garage_panel.add_theme_stylebox_override("panel",frame)
+	garage_stage=WorkshopStage.new()
+	add_child(garage_stage)
+	garage_stage.build()
+	garage_panel=WorkshopUI.new()
+	garage_panel.surface_available=not world.street_choices().is_empty()
 	hud.root.add_child(garage_panel)
-	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 16
-	box.offset_top = 12
-	box.offset_right = -16
-	garage_panel.add_child(box)
-	var title := Label.new()
-	title.text = "WERKSTATT     /     Fahrzeug & Abstimmung"
-	box.add_child(title)
-	var list := ItemList.new()
-	car_list=list
-	list.custom_minimum_size = Vector2(480, 135)
-	for spec in Catalog.CARS:
-		list.add_item(spec.name)
-	list.item_selected.connect(func(i):
-		car_index = i
-		_spawn_car()
-		_refresh()
+	garage_panel.hide()
+	garage_panel.close_requested.connect(func():_close_garage(false))
+	garage_panel.menu_requested.connect(func():_close_garage(true))
+	garage_panel.car_step.connect(_select_car)
+	garage_panel.tune_changed.connect(_change_tune)
+	garage_panel.paint_changed.connect(func(hex:String,painted:bool):
+		car.tune.paint=hex
+		car.tune.painted=painted
+		_commit_tune()
 	)
-	box.add_child(list)
-	for pair in [["Motor", "engine"], ["Bremsen", "brakes"], ["Fahrwerk", "suspension"], ["Turbo", "turbo"], ["Felgen", "rim"]]:
-		var row := HBoxContainer.new()
-		var lab := Label.new()
-		lab.text = pair[0]
-		lab.custom_minimum_size = Vector2(120, 28)
-		row.add_child(lab)
-		var slider := HSlider.new()
-		slider.min_value = 0
-		slider.max_value = 3
-		slider.step = 1
-		slider.custom_minimum_size = Vector2(280, 28)
-		var key: String = pair[1]
-		sliders[key]=slider
-		slider.value_changed.connect(func(v):
-			if car == null:
-				return
-			car.tune[key] = int(v)
-			car.apply_tune()
-			tune[car.spec.id] = car.tune.duplicate()
+	garage_panel.camera_set.connect(func(angle:float):garage_angle=angle)
+	garage_panel.zoom_changed.connect(func(step:float):garage_zoom=clampf(garage_zoom+step,4.7,8.2))
+	garage_panel.orbit_dragged.connect(func(delta:Vector2):
+		garage_angle=wrapf(garage_angle-delta.x*0.0065,-PI,PI)
+		garage_pitch=clampf(garage_pitch-delta.y*0.0040,0.04,0.63)
+	)
+	garage_panel.lights_requested.connect(func():
+		car.lights_on=not car.lights_on
+		car._update_lights()
+	)
+	garage_panel.reset_requested.connect(func():
+		car.tune=TuningData.DEFAULTS.duplicate(true)
+		_commit_tune()
+	)
+	garage_panel.profile_requested.connect(_profile_action)
+	garage_panel.surface_requested.connect(world.change_surface)
+
+func _change_tune(key:String,value:Variant)->void:
+	if not TuningData.LIMITS.has(key):
+		return
+	car.tune[key]=value
+	_commit_tune()
+	if key in ["rear","exhaust_tip","spoiler"]:
+		garage_angle=PI+0.74
+	elif key=="front":
+		garage_angle=0.86
+	elif key in ["wheel_style","rim","rim_diameter","tire_width","caliper","skirts","fenders","ride"]:
+		garage_angle=PI*0.5
+
+func _commit_tune()->void:
+	car.apply_tune()
+	tune[car.spec.id]=car.tune.duplicate(true)
+	_save()
+	_refresh()
+
+func _profile_action(slot:int,save_slot:bool)->void:
+	if not is_instance_valid(car):
+		return
+	var profiles:Dictionary=tune.get("_profiles",{}) if tune.get("_profiles",{}) is Dictionary else {}
+	var stored:Dictionary=profiles.get(str(car.spec.id),{}) if profiles.get(str(car.spec.id),{}) is Dictionary else {}
+	if slot>=0 and slot<3:
+		if save_slot:
+			stored[str(slot)]=car.tune.duplicate(true)
+			profiles[str(car.spec.id)]=stored
+			tune["_profiles"]=profiles
 			_save()
-		)
-		row.add_child(slider)
-		box.add_child(row)
-	var paints := HBoxContainer.new()
-	for hex in ["c43b2b", "1d4e89", "e8e4dc", "1b1d22", "d4a017", "2f6b4f"]:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(48, 32)
-		b.modulate = Color(hex)
-		b.pressed.connect(func():
-			car.tune.paint = hex
-			car.tune.painted = true
-			car._paint_model()
-			car.apply_tune()
-			tune[car.spec.id] = car.tune.duplicate()
-			_save()
-		)
-		paints.add_child(b)
-	box.add_child(paints)
-	var credit := Label.new()
-	credit.text = "Fahrzeugmodelle: SRT Performance (BMW), Tanvir.Ahmed (Nissan), Aditya Voxel (Audi), danok98 (Mazda). CC BY 4.0, bearbeitet.\nSound: CryHam / Stunt Rally 3, CC BY 4.0."
-	credit.add_theme_font_size_override("font_size",12)
-	credit.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(credit)
-	if not world.street_choices().is_empty():
-		var options:=HBoxContainer.new()
-		box.add_child(options)
-		for pair in [["Straße 4K","road"],["Beton 4K","walk"],["Wand 4K","wall"]]:
-			var button:=Button.new()
-			button.text=pair[0]
-			button.custom_minimum_size=Vector2(145,38)
-			button.pressed.connect(world.change_surface.bind(pair[1],button))
-			options.add_child(button)
+		elif stored.get(str(slot)) is Dictionary:
+			car.tune=TuningData.normalize(stored[str(slot)])
+			_commit_tune()
+	var occupied:Array[bool]=[]
+	for i in range(3):
+		occupied.append(stored.get(str(i)) is Dictionary)
+	garage_panel.set_profile_status(occupied)
 
 func _load_save() -> void:
 	if not FileAccess.file_exists("user://hafen_tune.json"):
 		return
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string("user://hafen_tune.json"))
 	if typeof(parsed) == TYPE_DICTIONARY:
-		tune = parsed
+		# Keep old per-car keys while ignoring malformed values.
+		for key in parsed:
+			if parsed[key] is Dictionary:
+				tune[key]=parsed[key]
 
 func _save() -> void:
-	var f := FileAccess.open("user://hafen_tune.json", FileAccess.WRITE)
+	var f := FileAccess.open("user://hafen_tune.json.tmp", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(tune))
+		f.flush()
+		f.close()
+		var dir:=DirAccess.open("user://")
+		if dir:
+			dir.rename("hafen_tune.json.tmp","hafen_tune.json")
 
 func _show_home()->void:
+	if garage_open:
+		_close_garage(true)
+		return
+	_enter_showroom()
 	home.show()
 	hud.cancel_touches()
 	_reset_look()
 	hud.menu_open=true
 	hud.controls_enabled=false
 	garage_panel.hide()
+	hud.workshop_open=false
 	garage_open=false
 	_refresh()
 
 func _start(parking:bool)->void:
+	if garage_open:
+		_close_garage(false)
+	_leave_showroom()
 	home.hide()
 	_reset_look()
 	chase.fov=52
@@ -479,7 +569,7 @@ func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false
 	for state in ["normal","hover","pressed","focus"]:
 		var style:=StyleBoxFlat.new()
 		style.set_corner_radius_all(7)
-		style.bg_color=Color("ffb74c") if primary else Color("20303ef2")
+		style.bg_color=Color("73d6c6") if primary else Color("20333cf2")
 		if state=="pressed":
 			style.bg_color=style.bg_color.lightened(0.18)
 		b.add_theme_stylebox_override(state,style)
@@ -491,11 +581,11 @@ func _menu_button(parent:Control,title:String,action:Callable,primary:bool=false
 
 func _refresh()->void:
 	selected_label.text=str(car.spec.name)
-	car_list.select(car_index)
-	car_list.ensure_current_is_visible()
-	stats.text="%02d / %02d      %s     •     %d kg"%[car_index+1,Catalog.CARS.size(),str(car.spec.sound).to_upper(),int(car.mass)]
-	for key in sliders:
-		sliders[key].set_value_no_signal(car.tune.get(key,0))
+	stats.text="%02d / %02d       %d PS*   •   %d kg"%[car_index+1,Catalog.CARS.size(),int(car.performance.ps),int(car.mass)]
+	if is_instance_valid(garage_panel):
+		garage_panel.bind_car(car)
+		if garage_open:
+			_profile_action(-1,false)
 
 func _caption(parent:Control,caption:String,pt:int,tint:Color)->Label:
 	var label:=Label.new()
@@ -520,7 +610,7 @@ func _build_home()->void:
 	column.position=Vector2(38,40)
 	column.size=Vector2(352,540)
 	column.add_theme_constant_override("separation",12)
-	_caption(column,"H A F E N K U R V E     /     01",16,Color("ffbd61"))
+	_caption(column,"H A F E N K U R V E",16,Color("73d6c6"))
 	_caption(column,"Nordhafen",44,Color.WHITE)
 	var rule:=HSeparator.new()
 	column.add_child(rule)
@@ -533,10 +623,7 @@ func _build_home()->void:
 		arrow.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_menu_button(column,"Freie Fahrt starten   ›",_start.bind(false),true)
 	_menu_button(column,"Parktraining",_start.bind(true))
-	_menu_button(column,"Werkstatt",func():
-		_start(false)
-		_toggle_garage()
-	)
+	_menu_button(column,"Hafenwerk  ·  3D-Tuning",_open_garage)
 	var options:=HBoxContainer.new()
 	column.add_child(options)
 	var sound:=_menu_button(options,"Ton an",func(): pass)

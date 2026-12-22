@@ -4,30 +4,43 @@ func _initialize()->void:
 
 func _capture()->void:
 	var game=load("res://main.tscn").instantiate()
-	game.car_index=0
 	root.add_child(game)
 	root.msaa_3d=Viewport.MSAA_2X
-	game.chase.far=210.0
-	game.sun.directional_shadow_max_distance=45.0
+	await _shot("00_hafenwerk_hauptmenue")
+	game._open_garage()
 	for k in range(Catalog.CARS.size()):
-		game._show_home()
-		game.orbit=0
-		await _shot(str(game.car.spec.id))
-		game._start(false)
-		game.car.lights_on=true
-		game.car.signal_dir=-1
-		await _shot(str(game.car.spec.id)+"_rear")
+		var car:DriveVehicle=game.car
+		car.tune=TuningData.DEFAULTS.duplicate(true)
+		car.tune.front=2
+		car.tune.rear=2
+		car.tune.skirts=2
+		car.tune.fenders=1
+		car.tune.spoiler=1 if k==0 else 2
+		car.tune.exhaust_tip=2
+		car.tune.wheel_style=[4,2,3,5][k]
+		car.tune.rim_diameter=2
+		car.tune.rim=[2,1,0,3][k]
+		car.tune.caliper=2
+		car.tune.ride=1
+		car.tune.paint=["286777","b12430","909da6","d3c3a2"][k]
+		car.tune.painted=true
+		car.tune.finish=1
+		car.apply_tune()
+		game.garage_panel.bind_car(car)
+		game.garage_angle=0.96
+		game.garage_panel._set_section("Karosserie")
+		await _shot("01_"+str(car.spec.id)+"_body")
 		if k==0:
-			game.look_held=true
-			game.look_yaw=PI*0.52
-			await _shot("bmw_m4_side")
-			game.look_yaw=PI
-			await _shot("bmw_m4_front")
-			game._reset_look()
+			game.garage_panel._set_section("Räder")
+			game.garage_angle=PI*0.5
+			await _shot("02_bmw_wheels")
+			game.garage_panel._set_section("Motor")
+			game.garage_angle=0.86
+			await _shot("03_bmw_motor")
 		game._select_car(1)
-	game.time_of_day=21.5
-	game.car.lights_on=true
-	await _shot("night")
+	game._close_garage(false)
+	game._reset_car()
+	await _shot("04_freie_fahrt")
 	game.set_process(false)
 	game.set_physics_process(false)
 	game.queue_free()
@@ -38,11 +51,11 @@ func _capture()->void:
 	quit()
 
 func _shot(name:String)->void:
-	for i in range(5):
+	for i in range(6):
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var shot:=root.get_texture().get_image()
-	shot.resize(960,480,Image.INTERPOLATE_LANCZOS)
+	shot.resize(1280,640,Image.INTERPOLATE_LANCZOS)
 	print("Saving ",name)
 	DirAccess.make_dir_recursive_absolute("/tmp/hafen-previews")
 	shot.save_jpg("/tmp/hafen-previews/"+name+".jpg",0.9)
