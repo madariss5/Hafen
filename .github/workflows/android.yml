@@ -148,3 +148,5 @@ jobs:
           if-no-files-found: warn
 
 # Requested APK build: 2026-12-22 15:22 CET
+
+# Build requested after vehicle and world optimizations.
