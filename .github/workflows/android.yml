@@ -156,3 +156,5 @@ jobs:
 # Rebuild: threaded showroom switch 6df07df
 
 # Rebuild: await asynchronous showroom switch in smoke tests
+
+# Rebuild: deferred parked vehicles 360eb5c
