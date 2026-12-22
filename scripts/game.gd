@@ -44,6 +44,8 @@ var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user
 var world_built:=false
 var loading_world:=false
 var sky_timer:=0.0
+var nav_timer:=0.0
+var nav_last_target:=Vector2(INF,INF)
 
 func _ready() -> void:
 	print("HAFEN_START safe=",safe_mode," renderer=",RenderingServer.get_current_rendering_method())
@@ -224,6 +226,9 @@ func _spawn_traffic(stream:=false) -> void:
 		shape.position=Vector3(0,box.size.y*0.49,0)
 		collider.add_child(shape)
 		node.add_child(collider)
+		if safe_mode:
+			for part in mesh.find_children("*","MeshInstance3D",true,false):
+				(part as MeshInstance3D).visibility_range_end=180.0
 		traffic.append(node)
 		if stream:
 			node.hide()
@@ -257,6 +262,7 @@ func _process(dt: float) -> void:
 		sky_timer=0
 		_apply_day()
 	_camera(dt)
+	nav_timer+=dt
 	if car and hud:
 		var kmh := car.linear_velocity.length() * 3.6
 		var spot: Vector3 = world.park_spots[park_index]
@@ -270,10 +276,15 @@ func _process(dt: float) -> void:
 		var description: String="%s  ·  Parken %d  ·  %d m" % [car.spec.name, park_index + 1, roundi(dist)] if hud.parking_mode else str(car.spec.name)+"   /   Freie Fahrt"
 		if not hud.parking_mode and hud.waypoint is Vector2:
 			var distance:=Vector2(car.position.x,car.position.z).distance_to(hud.waypoint as Vector2)
-			hud.nav.update(Vector2(car.position.x,car.position.z),hud.waypoint,hud.heading)
+			if nav_timer>=0.15 or nav_last_target!=hud.waypoint:
+				nav_timer=0.0
+				nav_last_target=hud.waypoint
+				hud.nav.update(Vector2(car.position.x,car.position.z),hud.waypoint,hud.heading)
 			description="%s  ·  %d m"%[hud.nav.instruction,roundi(hud.nav.remaining)]
 			if distance<12:
 				hud.waypoint=null
+		else:
+			nav_last_target=Vector2(INF,INF)
 		hud.set_readout(kmh,description,"P" if parked_gear else ("R" if car.reverse else "D"))
 	if Input.is_key_pressed(KEY_Z):
 		pass
