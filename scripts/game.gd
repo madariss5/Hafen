@@ -207,6 +207,10 @@ func _spawn_traffic(stream:=false) -> void:
 		add_child(node)
 		var mesh:Node3D=load(path).instantiate()
 		node.add_child(mesh)
+		# Moving traffic does not contribute to baked global illumination.
+		for child in mesh.find_children("*","MeshInstance3D",true,false):
+			var visual:=child as MeshInstance3D
+			visual.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		var box:=world._bounds(mesh)
 		if box.size.x>box.size.z:
 			mesh.rotation.y+=PI/2
