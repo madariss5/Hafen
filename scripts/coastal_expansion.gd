@@ -91,6 +91,8 @@ func _mesh(st:SurfaceTool,mat:Material,label:String,collide:bool)->void:
 	mi.name=label
 	mi.mesh=mesh
 	mi.material_override=mat
+	if label in ["Atlas asphalt road","Road markings","Gravel shoulder"]:
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mi)
 	if collide:
 		var body:=StaticBody3D.new()
@@ -147,7 +149,7 @@ func _road(line:PackedVector2Array,half:float)->void:
 			last_lamp=acc
 			world._lamp(_v(a+n0*(half+1.6),0.0))
 		acc+=a.distance_to(b)
-	_mesh(asphalt,world.asphalt,"Atlas asphalt road",true)
+	_mesh(asphalt,world.asphalt_ribbon,"Atlas asphalt road",true)
 	_mesh(shoulder,world.concrete,"Gravel shoulder",false)
 	_mesh(marks,world.paint,"Road markings",false)
 	world.map_lines.append(line)
