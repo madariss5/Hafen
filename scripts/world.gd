@@ -271,9 +271,18 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 	for i in range(-rings+1,rings):
 		for j in range(-rings+1,rings):
 			var c := origin+Vector3(i*GRID,0.061,j*GRID)
-			for n in range(-4,5):
-				_box(c+Vector3(float(n)*1.1,0,8),Vector3(0.55,0.016,2.4),paint)
-			_box(c+Vector3(0,0,-9),Vector3(11.6,0.016,0.18),paint)
+			for side in [-1,1]:
+				for n in range(-5,6):
+					var stripe:=float(n)*1.05
+					_box(c+Vector3(stripe,0,side*8.0),Vector3(0.52,0.016,2.1),paint)
+					_box(c+Vector3(side*8.0,0,stripe),Vector3(2.1,0.016,0.52),paint)
+				_box(c+Vector3(-side*3.1,0,side*10.0),Vector3(5.7,0.016,0.24),paint)
+				_box(c+Vector3(side*10.0,0,side*3.1),Vector3(0.24,0.016,5.7),paint)
+				# Tactile paving at each crossing entrance.
+				for corner in [-1,1]:
+					var tactile:=_mat("c7b58d",0.92)
+					_box(c+Vector3(corner*7.0,0.185,side*9.5),Vector3(0.8,0.025,1.8),tactile)
+					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
 
 func _mark_segment(c: Vector3, horizontal: bool) -> void:
 	for side in [-1,1]:
@@ -946,7 +955,7 @@ func traffic_must_stop(position:Vector3,direction:Vector3)->bool:
 		var delta:Vector3=record.center-position
 		var ahead:=delta.dot(direction)
 		var lateral:float=absf(delta.z) if axis==0 else absf(delta.x)
-		if lateral<5.5 and ahead>=9.0 and ahead<15.0:
+		if lateral<5.5 and ahead>=9.0 and ahead<19.0:
 			if not (record.phase==0 and axis==0 or record.phase==3 and axis==1):
 				return true
 	return false
