@@ -1134,14 +1134,30 @@ func _parking() -> void:
 			_box(p+Vector3(side*1.5,0.013,0),Vector3(0.11,0.025,5.7),line)
 			_box(p+Vector3(0,0.013,side*2.8),Vector3(3.1,0.025,0.11),line)
 
+const STREET_ROOT := "res://assets/streets/"
+const STREET_SUFFIXES := ["albedo", "normal", "roughness"]
 var surface_sets: Array=[]
 var surface_index: Dictionary={}
+var surfaces_checked:=false
 var pending:=false
 func street_choices() -> Array:
-	if surface_sets.is_empty() and FileAccess.file_exists("res://streets/index.hkm"):
-		var data=JSON.parse_string(FileAccess.get_file_as_string("res://streets/index.hkm"))
+	if not surfaces_checked:
+		surfaces_checked=true
+		var data=JSON.parse_string(FileAccess.get_file_as_string(STREET_ROOT+"index.json")) if FileAccess.file_exists(STREET_ROOT+"index.json") else []
 		if data is Array:
-			surface_sets=data
+			for entry in data:
+				if not entry is Array or entry.size()!=2 or entry[0] not in ["road","walk","wall"] or not entry[1] is String:
+					continue
+				var slug:String=entry[1]
+				if slug.is_empty() or not slug.is_valid_identifier():
+					continue
+				var available:=true
+				for suffix in STREET_SUFFIXES:
+					if not ResourceLoader.exists(STREET_ROOT+slug+"_"+suffix+".png","Texture2D"):
+						available=false
+						break
+				if available:
+					surface_sets.append(entry)
 	return surface_sets
 
 func change_surface(kind:String,button:Button)->void:
@@ -1161,31 +1177,36 @@ func change_surface(kind:String,button:Button)->void:
 	if is_instance_valid(button):
 		button.text="Lädt …"
 	var textures: Array[Texture2D]=[]
-	for i in range(3):
-		await get_tree().process_frame
-		var bytes:=FileAccess.get_file_as_bytes("res://streets/%s_%d.hkm"%[slug,i])
-		var im:=Image.new()
-		var result: int=ERR_INVALID_DATA
-		if bytes.size()>8:
-			result=im.load_png_from_buffer(bytes) if bytes[0]==137 else im.load_jpg_from_buffer(bytes)
-		if result!=OK:
-			if is_instance_valid(button):
-				button.text="Ladefehler"
-			pending=false
-			return
-		if safe_mode and maxi(im.get_width(),im.get_height())>2048:
-			var factor:=2048.0/float(maxi(im.get_width(),im.get_height()))
-			im.resize(roundi(im.get_width()*factor),roundi(im.get_height()*factor),Image.INTERPOLATE_LANCZOS)
-		im.convert(Image.FORMAT_RGB8)
-		if i==2:
-			im.convert(Image.FORMAT_L8)
-		im.generate_mipmaps(i==1)
-		textures.append(ImageTexture.create_from_image(im))
+	# Imported textures retain Android VRAM compression. Load on a background
+	# thread, rather than decoding three large 4K images on the render thread.
+	for suffix in STREET_SUFFIXES:
+		var path:String=STREET_ROOT+slug+"_"+suffix+".png"
+		var requested:=ResourceLoader.load_threaded_request(path,"Texture2D")
+		if requested!=OK and requested!=ERR_BUSY:
+			break
+		var deadline:=Time.get_ticks_msec()+20000
+		var status:=ResourceLoader.load_threaded_get_status(path)
+		while status==ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec()<deadline:
+			await get_tree().process_frame
+			status=ResourceLoader.load_threaded_get_status(path)
+		if status!=ResourceLoader.THREAD_LOAD_LOADED:
+			break
+		var texture:=ResourceLoader.load_threaded_get(path) as Texture2D
+		if texture==null:
+			break
+		textures.append(texture)
+	if textures.size()!=STREET_SUFFIXES.size():
+		if is_instance_valid(button):
+			button.text="Ladefehler"
+		pending=false
+		return
 	var materials:Array[StandardMaterial3D]=[]
 	materials.append(asphalt if kind=="road" else (concrete if kind=="walk" else brick))
 	if kind=="road":
 		materials.append(asphalt_ribbon)
 	for material in materials:
+		if material==null:
+			continue
 		material.albedo_texture=textures[0]
 		material.normal_enabled=true
 		material.normal_texture=textures[1]
@@ -1275,3 +1296,4 @@ func traffic_speed_limit(position:Vector3,direction:Vector3,cruise:float)->float
 				# Vehicle centre stops ahead of the stop line by a half car length.
 				limit=minf(limit,sqrt(2.0*3.6*maxf(0.0,ahead-12.65)))
 	return limit
+
