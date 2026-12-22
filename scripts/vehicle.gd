@@ -1016,7 +1016,12 @@ func _build_interior() -> void:
 
 func _sound_bank(kind:String)->String:
 	var recording:String=str(spec.get("recording",spec.id)) if int(tune.swap)==0 else str({"v8":"v8","v6":"nissan_gtr","i6":"bmw_m4","i4t":"four","i4":"four","rotary":"mazda_rx7"}.get(kind,"bmw_m4"))
-	if ResourceLoader.exists("res://assets/audio/engines/rec_%s_0.wav"%recording):
+	var complete:=true
+	for i in range(6):
+		if not ResourceLoader.exists("res://assets/audio/engines/rec_%s_%d.wav"%[recording,i],"AudioStreamWAV"):
+			complete=false
+			break
+	if complete:
 		return "rec_"+recording
 	return str({"v8":"v8","v6":"six","diesel":"diesel","i4t":"four","i4":"four","rotary":"four","i6":"six"}.get(kind,"six"))
 
@@ -1056,8 +1061,10 @@ func _switch_engine_bank()->void:
 
 func _build_audio() -> void:
 	if OS.has_feature("android"):
-		print("HAFEN_AUDIO_SAFE: vehicle playback disabled for crash isolation")
-		return
+		# Opt-in recovery path; keep the known-safe default until device testing.
+		if not bool(ProjectSettings.get_setting("hafenkurve/audio/android_engine_enabled",false)):
+			return
+		print("HAFEN_AUDIO_SAFE: validated engine playback enabled")
 	var bank:=_sound_bank(str(performance.get("sound",spec.sound)))
 	active_audio_bank=bank
 	_set_sample_rpms(bank)
