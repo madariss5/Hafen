@@ -1,5 +1,7 @@
 class_name HarborWorld
 extends Node3D
+
+const StreetTraffic = preload("res://scripts/street_traffic.gd")
 # Original coastal city. Geometry is measured in metres; street and collision
 # layouts use one grid rather than placing randomly rotated buildings on roads.
 var traffic_signals:Array[Dictionary]=[]
@@ -289,18 +291,35 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 				_pedestrian_paving(c)
 				_furniture(c)
 			var is_park := (not downtown and i==0 and j==0) or downtown and ((i==0 and j==0) or (i == -2 and j == 1) or (i==1 and j==0))
+			var is_square:=downtown and ((i==-1 and j==-1) or (i==2 and j==1) or (i==-3 and j==-2))
+			var zone:=_district_style(c)
 			if is_park:
 				_lot(c)
+			elif is_square:
+				_public_square(c, i==-1)
 			else:
 				var profile := rng.randi_range(0,4)
 				var stories := rng.randi_range(2,7) if downtown else rng.randi_range(1,3)
 				var w := rng.randf_range(24,30)
 				var d := rng.randf_range(22,29)
+				if zone=="residential":
+					stories=2
+					w=minf(w,18.0)
+					d=minf(d,20.0)
+					_residential_garden(c)
+				elif zone=="industrial":
+					stories=2
+					# Service aprons remain within the block, not in the live lanes.
+					_box(c+Vector3(0,0.187,-14.0),Vector3(26.0,0.012,5.0),asphalt)
+					for bay in range(-2,3):
+						_box(c+Vector3(bay*4.5,0.197,-14.0),Vector3(0.10,0.008,4.8),paint)
+				elif zone=="oldtown":
+					stories=3
 				_building(c,w,d,stories,profile)
 			for offset in [Vector3(-16,0,-13),Vector3(16,0,13)]:
 				_lamp(c+offset)
 			for offset in [Vector3(-14,0,15),Vector3(14,0,-15),Vector3(-15.8,0,1),Vector3(15.8,0,-1)]:
-				if not is_park:
+				if not is_park and not is_square:
 					_tree(c+offset)
 			if stream:
 				await get_tree().process_frame
@@ -325,6 +344,59 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 					var tactile:=_mat("c7b58d",0.92)
 					_box(c+Vector3(corner*7.0,0.185,side*9.5),Vector3(0.8,0.025,1.8),tactile)
 					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
+
+func _district_style(c:Vector3)->String:
+	if c.z>105.0 or c.x>380.0:
+		return "industrial"
+	if c.x< -380.0 or c.z< -115.0:
+		return "residential"
+	if c.x< -38.0:
+		return "oldtown"
+	if absf(c.x)<78.0 and absf(c.z)<95.0:
+		return "financial"
+	return "mixed"
+
+func _residential_garden(c:Vector3)->void:
+	# Two garden wings and a paved entrance leave room for the authored house.
+	for side in [-1,1]:
+		_box(c+Vector3(side*12.0,0.188,0),Vector3(5.2,0.016,25.0),grass)
+		_box(c+Vector3(side*14.50,0.205,0),Vector3(0.14,0.04,25.0),concrete)
+	_box(c+Vector3(0,0.188,-13.1),Vector3(18.0,0.016,5.0),grass)
+	_box(c+Vector3(0,0.201,-13.1),Vector3(2.1,0.014,5.0),concrete)
+
+func _public_square(c:Vector3,market:bool)->void:
+	var stone:=_mat("9e9c94",0.88)
+	var soil:=_mat("514637",0.96)
+	var timber:=_mat("79563d",0.82)
+	# A pedestrian plaza with broad access from all four sides.
+	_box(c+Vector3.UP*0.188,Vector3(29.0,0.016,29.0),stone)
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var garden:=c+Vector3(x*8.6,0.18,z*8.6)
+			_box(garden+Vector3.UP*0.075,Vector3(8.8,0.15,8.8),concrete)
+			_box(garden+Vector3.UP*0.157,Vector3(8.42,0.014,8.42),grass)
+			_box(garden+Vector3.UP*0.175,Vector3(1.7,0.018,1.7),soil)
+			_tree(garden)
+			# Benches face the public paths rather than the road.
+			var seat:=c+Vector3(x*4.0,0.66,z*8.6)
+			_box(seat,Vector3(0.52,0.10,2.4),timber)
+			_box(seat+Vector3(x*0.24,0.29,0),Vector3(0.09,0.44,2.4),timber)
+			for leg in [-1,1]:
+				_box(seat+Vector3(0,-0.23,leg*0.90),Vector3(0.36,0.42,0.09),metal)
+	if market:
+		# A shallow stone basin with an opaque water surface avoids extra
+		# reflection passes, and its central plinth has real collision.
+		var water_material:=_mat("49717a",0.23,0.20)
+		for rim in [-1,1]:
+			_solid(c+Vector3(rim*3.05,0.42,0),Vector3(0.44,0.48,6.54),concrete)
+			_solid(c+Vector3(0,0.42,rim*3.05),Vector3(5.66,0.48,0.44),concrete)
+		_box(c+Vector3.UP*0.43,Vector3(5.62,0.028,5.62),water_material)
+		_solid(c+Vector3.UP*0.64,Vector3(1.15,0.92,1.15),stone)
+		_box(c+Vector3.UP*1.17,Vector3(1.65,0.18,1.65),concrete)
+		var post:=c+Vector3(0,1.45,-14.5)
+		_box(post-Vector3.UP*0.63,Vector3(0.09,1.28,0.09),metal)
+		_box(post,Vector3(3.2,0.55,0.13),dark)
+		_sign(post+Vector3(0,0,-0.075),PI,"MARKTPLATZ",0.31)
 
 func _mark_segment(c: Vector3, horizontal: bool, arrows:=false) -> void:
 	for side in [-1,1]:
@@ -405,12 +477,29 @@ func _proxy_box(parent:Node3D,p:Vector3,size:Vector3,mat:Material)->void:
 	instance.position=p
 	parent.add_child(instance)
 
+const BUILDING_HEIGHTS:Dictionary={
+	"apartment-tower-block":30.0,"art-deco-apartment-building":17.0,"bookstore-storefront":5.6,
+	"brick-apartment-building":13.0,"brick-bakery-shop":5.6,"brownstone-townhouse":10.0,
+	"car-mechanic-workshop":5.5,"concrete-parking-garage":12.5,"corner-cafe-building":6.2,
+	"downtown-storefront-row":11.0,"glass-office-building":24.0,"glass-skyscraper-tower":43.0,
+	"hotel-building":23.0,"industrial-metal-warehouse":8.0,"mid-rise-office-building":19.0,
+	"modern-apartment-building":15.0,"modern-coffee-shop":5.5,"modern-office-building":20.0,
+	"modern-townhouse":8.0,"parisian-apartment-building":16.5,"pizza-restaurant-building":5.6,
+	"restaurant-building":6.5,"small-apartment-building":10.0,"townhouse-row":10.0
+}
+
+func _asset_height(path:String)->float:
+	return float(BUILDING_HEIGHTS.get(path.get_file().get_basename(),12.0))
+
 func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
-	var h:=float(stories)*3.3+1.1
+	var h:=_asset_height(path)
+	stories=maxi(1,roundi((h-1.1)/3.3))
 	var proxy:=Node3D.new()
 	proxy.position=c
 	add_child(proxy)
-	_proxy_box(proxy,Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),brick)
+	var zone:=_district_style(c)
+	var facade:=brick if zone=="oldtown" else (metal if zone=="industrial" else concrete)
+	_proxy_box(proxy,Vector3.UP*(h*0.5+0.18),Vector3(w,h,d),facade)
 	_proxy_box(proxy,Vector3.UP*(h+0.32),Vector3(w+0.35,0.28,d+0.35),roof)
 	var panes:=MultiMesh.new()
 	panes.transform_format=MultiMesh.TRANSFORM_3D
@@ -470,7 +559,7 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	body.add_child(shape)
 	body.position=c+Vector3.UP*(h*0.5+0.18)
 	add_child(body)
-	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body})
+	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body,"proxy_size":block.size})
 
 func stream_tick(anchor:Vector3,dt:float)->void:
 	if not safe_mode or street_stream.is_empty():
@@ -485,7 +574,7 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 		if status==ResourceLoader.THREAD_LOAD_LOADED:
 			var packed:=ResourceLoader.load_threaded_get(record.path) as PackedScene
 			if packed and anchor.distance_to(record.center)<DETAIL_RADIUS+20:
-				var result:=_place_street(packed,record.center,record.w,record.d)
+				var result:=_place_street(packed,record.center,record.w,record.d,_asset_height(record.path))
 				if not result.is_empty():
 					record.model=result.node
 					record.proxy.hide()
@@ -515,10 +604,16 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 		wanted[ranked[i].i]=true
 	for i in range(street_stream.size()):
 		var record:Dictionary=street_stream[i]
-		if is_instance_valid(record.model) and not wanted.has(i) and (anchor.distance_squared_to(record.center)>pow(DETAIL_RADIUS+32.0,2) or ranked.size()>=DETAIL_LIMIT):
+		var distance_sq:=anchor.distance_squared_to(record.center)
+		if is_instance_valid(record.model) and not wanted.has(i) and distance_sq>55.0*55.0 and (distance_sq>pow(DETAIL_RADIUS+32.0,2) or ranked.size()>=DETAIL_LIMIT):
 			record.model.queue_free()
 			record.model=null
 			record.proxy.show()
+			# Restore the proxy collider when the detailed model is evicted.
+			var restored:=BoxShape3D.new()
+			restored.size=record.proxy_size
+			record.shape.set_deferred("shape",restored)
+			record.body.set_deferred("position",record.center+Vector3.UP*(restored.size.y*0.5+0.18))
 	for candidate in ranked:
 		var i:int=candidate.i
 		if not wanted.has(i):
@@ -533,13 +628,26 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 			break
 
 func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
-	var choices:Array=["brownstone-townhouse","modern-townhouse","townhouse-row","small-apartment-building","brick-bakery-shop","corner-cafe-building"]
-	if stories>=5:
-		choices=["apartment-tower-block","glass-office-building","glass-skyscraper-tower","hotel-building","mid-rise-office-building","modern-office-building"]
-	elif stories>=3:
-		choices=["art-deco-apartment-building","brick-apartment-building","downtown-storefront-row","modern-apartment-building","parisian-apartment-building","bookstore-storefront","restaurant-building"]
+	var zone:=_district_style(c)
+	var choices:Array
+	match zone:
+		"industrial":
+			choices=["industrial-metal-warehouse","car-mechanic-workshop","concrete-parking-garage","modern-office-building"]
+		"residential":
+			choices=["brownstone-townhouse","modern-townhouse","townhouse-row","small-apartment-building"]
+		"oldtown":
+			choices=["art-deco-apartment-building","brick-apartment-building","parisian-apartment-building","brick-bakery-shop","bookstore-storefront","corner-cafe-building","pizza-restaurant-building"]
+		"financial":
+			choices=["apartment-tower-block","glass-office-building","glass-skyscraper-tower","hotel-building","mid-rise-office-building","modern-office-building","modern-coffee-shop"]
+		_:
+			choices=["downtown-storefront-row","modern-apartment-building","restaurant-building","small-apartment-building","modern-coffee-shop"]
 	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),choices.size())
-	var path:="res://assets/district/"+str(choices[index])+".glb"
+	var slug:=str(choices[index])
+	var path:="res://assets/district/"+slug+".glb"
+	# Small establishments have human-scale footprints, never the whole 35m lot.
+	if _asset_height(path)<7.0:
+		w=minf(w,13.0)
+		d=minf(d,14.0)
 	if not ResourceLoader.exists(path):
 		return false
 	if safe_mode:
@@ -548,7 +656,7 @@ func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
 	var packed:=load(path) as PackedScene
 	if not packed:
 		return false
-	var result:=_place_street(packed,c,w,d)
+	var result:=_place_street(packed,c,w,d,_asset_height(path))
 	if result.is_empty():
 		return false
 	var size:Vector3=result.size
@@ -562,7 +670,7 @@ func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
 	add_child(body)
 	return true
 
-func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
+func _place_street(packed:PackedScene,c:Vector3,w:float,d:float,height_limit:float=58.0)->Dictionary:
 	var node:=packed.instantiate() as Node3D
 	if node==null:
 		return {}
@@ -572,7 +680,7 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
 	if minf(b.size.x,b.size.z)<0.01:
 		node.free()
 		return {}
-	var factor:=minf(minf(w/b.size.x,d/b.size.z),58.0/maxf(b.size.y,0.1))
+	var factor:=minf(minf(w/b.size.x,d/b.size.z),height_limit/maxf(b.size.y,0.1))
 	# Preserve authored proportions and leave a small clearance to adjacent lots.
 	factor*=0.96
 	node.scale*=factor
@@ -653,6 +761,11 @@ func _lot(c: Vector3) -> void:
 		if b.size.x>b.size.z:
 			parked.rotation.y=PI/2
 			b=_bounds(parked)
+		# Park nose-in toward the aisle, with varied original paint surfaces.
+		if i<0:
+			parked.rotation.y+=PI
+			b=_bounds(parked)
+		StreetTraffic.configure_visual(parked,roundi(c.x+c.z)+i)
 		var scale_factor:=1.0
 		parked.scale*=scale_factor
 		var slot:=c+Vector3((i+0.5)*3.1,0.19,11 if i<0 else -11)
@@ -789,12 +902,99 @@ func _lamp(p: Vector3) -> void:
 
 var canopies:Dictionary={}
 var foliage_groups:Dictionary={}
+const TREE_ASSETS:=["elm-tree","large-green-oak-tree","tall-poplar-tree","sugar-maple-tree"]
+const TREE_TRIANGLE_BUDGET:=36000
+var authored_tree_parts:Dictionary={}
+var authored_tree_groups:Dictionary={}
+
+func _prepare_authored_tree(kind:int)->Array:
+	if authored_tree_parts.has(kind):
+		return authored_tree_parts[kind]
+	var parts:Array=[]
+	authored_tree_parts[kind]=parts
+	var path:="res://assets/district/"+str(TREE_ASSETS[kind])+".glb"
+	if not ResourceLoader.exists(path) or not is_inside_tree():
+		return parts
+	var packed:=load(path) as PackedScene
+	if packed==null:
+		return parts
+	parts=_authored_tree_meshes(packed)
+	authored_tree_parts[kind]=parts
+	return parts
+
+func _authored_tree_meshes(packed:PackedScene)->Array:
+	var parts:Array=[]
+	var template:=packed.instantiate() as Node3D
+	if template==null:
+		return parts
+	template.hide()
+	add_child(template)
+	var bounds:=_bounds(template)
+	var meshes:=template.find_children("*","MeshInstance3D",true,false)
+	var triangles:=0
+	for child in meshes:
+		var mi:=child as MeshInstance3D
+		if mi.mesh:
+			for surface in range(mi.mesh.get_surface_count()):
+				var count:int
+				if mi.mesh is ArrayMesh:
+					var imported:=mi.mesh as ArrayMesh
+					count=imported.surface_get_array_index_len(surface)
+					if count<=0:
+						count=imported.surface_get_array_len(surface)
+				else:
+					var arrays:=mi.mesh.surface_get_arrays(surface)
+					count=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else arrays[Mesh.ARRAY_VERTEX].size()
+				triangles+=ceili(float(count)/3.0)
+	if bounds.size.y<0.05 or meshes.size()>8 or triangles>TREE_TRIANGLE_BUDGET or triangles==0:
+		template.free()
+		return parts
+	var center:=bounds.get_center()
+	var normalizer:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE/bounds.size.y),-Vector3(center.x,bounds.position.y,center.z)/bounds.size.y)
+	for child in meshes:
+		var mi:=child as MeshInstance3D
+		if mi.mesh==null:
+			continue
+		var mesh:=mi.mesh
+		var copied:=false
+		for surface in range(mesh.get_surface_count()):
+			var mat:=mi.get_active_material(surface)
+			var base:=mat as BaseMaterial3D
+			if base and base.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA:
+				# Preserve leaf cutouts without costly sorted blending.
+				var cutout:=base.duplicate() as BaseMaterial3D
+				cutout.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				cutout.alpha_scissor_threshold=0.36
+				mat=cutout
+			if mat!=mesh.surface_get_material(surface):
+				if not copied:
+					mesh=mesh.duplicate() as Mesh
+					copied=true
+				mesh.surface_set_material(surface,mat)
+		parts.append({"mesh":mesh,"transform":normalizer*mi.global_transform})
+	template.free()
+	return parts
+
+func _queue_authored_tree(kind:int,tile:Vector2i,foot:Vector3,height:float,yaw:float)->bool:
+	var parts:=_prepare_authored_tree(kind)
+	if parts.is_empty():
+		return false
+	var placement:=Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3.ONE*height),foot)
+	for i in range(parts.size()):
+		var key:=[tile,kind,i]
+		if not authored_tree_groups.has(key):
+			authored_tree_groups[key]=[]
+		authored_tree_groups[key].append(placement*parts[i].transform)
+	return true
+
 func _tree(p:Vector3)->void:
 	var height:=rng.randf_range(7.5,11.0)
 	var rot:=rng.randf_range(0,PI)
 	var tile:=Vector2i(floori(p.x/48),floori(p.z/48))
 	var kind:=rng.randi_range(0,3)
 	var foot:=p+Vector3.UP*0.16
+	if _queue_authored_tree(kind,tile,foot,height,rot):
+		return
 	if not canopies.has(-1):
 		var trunk:=CylinderMesh.new()
 		trunk.top_radius=0.105
@@ -805,28 +1005,12 @@ func _tree(p:Vector3)->void:
 		canopies[-1]=trunk
 	if not canopies.has(kind):
 		var mat:=StandardMaterial3D.new()
-		var path:="res://assets/canopy/leaves%d.png"%kind
-		if ResourceLoader.exists(path):
-			mat.albedo_texture=load(path)
-		else:
-			mat.albedo_color=Color("59934b")
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		mat.alpha_scissor_threshold=0.42
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.roughness=0.94
-		mat.emission_enabled=true
-		mat.emission_texture=mat.albedo_texture
-		mat.emission=Color("9bf078")
-		mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
-		mat.emission_energy_multiplier=0.20
 		mat.metallic_specular=0.06
+		mat.albedo_color=[Color("527b36"),Color("648e40"),Color("3e692e"),Color("78994a")][kind]
 		var crown:=SphereMesh.new()
 		crown.radial_segments=24
 		crown.rings=16
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_DISABLED
-		mat.albedo_texture=null
-		mat.emission_enabled=false
-		mat.albedo_color=[Color("527b36"),Color("648e40"),Color("3e692e"),Color("78994a")][kind]
 		crown.material=mat
 		canopies[kind]=crown
 	for id in [-1,kind]:
@@ -861,6 +1045,27 @@ func _tree(p:Vector3)->void:
 
 func _flush_trees(stream:=false)->void:
 	var count:=0
+	# All trees in a 48m tile share their imported mesh/material resources.
+	# Nearby foliage keeps real silhouettes and authored textures; imported
+	# mesh LODs are selected conservatively on mobile.
+	for key in authored_tree_groups:
+		var multimesh:=MultiMesh.new()
+		multimesh.transform_format=MultiMesh.TRANSFORM_3D
+		multimesh.mesh=authored_tree_parts[key[1]][key[2]].mesh
+		var transforms:Array=authored_tree_groups[key]
+		multimesh.instance_count=transforms.size()
+		for i in range(transforms.size()):
+			multimesh.set_instance_transform(i,transforms[i])
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=multimesh
+		group.visibility_range_end=215.0
+		group.lod_bias=0.72 if safe_mode else 1.0
+		group.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		add_child(group)
+		count+=1
+		if stream and count%12==0:
+			await get_tree().process_frame
+	authored_tree_groups.clear()
 	for key in foliage_groups:
 		var transforms:Array=foliage_groups[key]
 		var mesh:=MultiMesh.new()
