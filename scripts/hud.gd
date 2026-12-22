@@ -224,13 +224,18 @@ func _process(dt: float) -> void:
 	steer=move_toward(steer,st,dt*8.0)
 	root.queue_redraw()
 
+var panel_styles:Dictionary={}
+
 func _panel(r: Rect2,c: Color,radius: int=14) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color=c
-	style.set_corner_radius_all(radius)
-	style.border_color=Color("65778275")
-	style.set_border_width_all(1)
-	root.draw_style_box(style,r)
+	var key:=Vector2i(c.to_rgba32(),radius)
+	if not panel_styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color=c
+		style.set_corner_radius_all(radius)
+		style.border_color=Color("65778275")
+		style.set_border_width_all(1)
+		panel_styles[key]=style
+	root.draw_style_box(panel_styles[key],r)
 
 func _text(p: Vector2,t: String,size: int,color: Color=Color.WHITE) -> void:
 	root.draw_string(font,p,t,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
