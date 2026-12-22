@@ -351,6 +351,7 @@ func _build_wheels() -> void:
 					rig.position=center
 					visual.reparent(rig,false)
 					visual.transform=Transform3D(relative.basis,Vector3.ZERO)
+					wheel_visuals.append(visual)
 					wheel_rigs.append(rig)
 					wheel_centers.append(center)
 					wheel_radii.append(radius)
@@ -601,7 +602,7 @@ func _layer_parts(node:Node3D)->void:
 func _rebuild_custom_wheels()->void:
 	_clear_parts(custom_wheels)
 	_clear_parts(brake_frames)
-	var custom:bool=int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id in ["mazda_rx7","bmw_m2"] and int(tune.rim)>0)
+	var custom:bool=not wheel_rigs.is_empty() and (int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id in ["mazda_rx7","bmw_m2"] and int(tune.rim)>0))
 	for v in wheel_visuals:
 		v.visible=not custom
 	if not custom:
