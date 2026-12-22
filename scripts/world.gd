@@ -36,10 +36,10 @@ var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user
 
 func build(stream:=false, progress:=Callable()) -> void:
 	rng.seed = 783
-	asphalt = Pbr.material("asphalt", Color("92989f"))
+	asphalt = Pbr.material("asphalt", Color("85898e"))
 	if stream:
 		await get_tree().process_frame
-	concrete = Pbr.material("concrete", Color("c4bcb0"))
+	concrete = Pbr.material("concrete", Color("c8c4ba"))
 	if stream:
 		await get_tree().process_frame
 	brick = Pbr.material("brick", Color("c6ada0"))
@@ -51,14 +51,14 @@ func build(stream:=false, progress:=Callable()) -> void:
 	metal = Pbr.material("metal", Color("8d9297"))
 	if stream:
 		await get_tree().process_frame
-	grass = Pbr.material("grass", Color("89ae7c"))
+	grass = Pbr.material("grass", Color("82b36b"))
 	if stream:
 		await get_tree().process_frame
 	glass = _mat("203344", 0.2, 0.63)
 	glass.clearcoat_enabled=true
 	glass.clearcoat=0.82
-	asphalt.roughness=0.74
-	asphalt.normal_scale=0.48
+	asphalt.roughness=0.86
+	asphalt.normal_scale=0.62
 	# Curved coastal roads already carry continuous metre-based UVs.
 	# Preserve the PBR textures without the triple-axis sampling cost.
 	asphalt_ribbon=asphalt.duplicate() as StandardMaterial3D
