@@ -45,6 +45,7 @@ var world_built:=false
 var loading_world:=false
 var sky_timer:=0.0
 var camera_anchor:=Vector3.ZERO
+var camera_speed_filtered:=0.0
 var nav_timer:=0.0
 var nav_last_target:=Vector2(INF,INF)
 
@@ -301,7 +302,7 @@ func _reset_look()->void:
 	look_hold_time=0.0
 	camera_reset=true
 	if car:
-		follow_angle=car.rotation.y
+		follow_angle=atan2(car.global_basis.z.x,car.global_basis.z.z)
 		camera_height=car.global_position.y
 
 func _camera(dt: float) -> void:
@@ -337,6 +338,7 @@ func _camera(dt: float) -> void:
 	car.cockpit.current = view == 2
 	chase.current = view != 2
 	var speed:=car.linear_velocity.length()
+	camera_speed_filtered=speed if camera_reset else lerpf(camera_speed_filtered,speed,1.0-exp(-dt*3.0))
 	if not look_held:
 		look_hold_time=maxf(0.0,look_hold_time-dt)
 		# At a standstill the last viewpoint stays put for inspecting the car.
@@ -351,8 +353,8 @@ func _camera(dt: float) -> void:
 	var car_height:float=car.body_bounds.size.y
 	var close:=view==0
 	var wanted_distance:=maxf(4.05,car_length*0.99) if close else maxf(6.2,car_length*1.42)
-	wanted_distance+=minf(speed*0.018,0.65)
-	var target_fov:= (52.0 if close else 57.0)+minf(speed*0.26,9.0)
+	wanted_distance+=minf(camera_speed_filtered*0.012,0.45)
+	var target_fov:= (52.0 if close else 57.0)+minf(camera_speed_filtered*0.16,6.0)
 	if camera_reset:
 		follow_angle=car.rotation.y
 		camera_height=car.global_position.y
@@ -360,7 +362,8 @@ func _camera(dt: float) -> void:
 		camera_distance=wanted_distance
 		chase.fov=target_fov
 	else:
-		camera_anchor=camera_anchor.lerp(car.global_position,1.0-exp(-dt*22.0))
+		var predicted:=car.global_position+car.linear_velocity*minf(dt,0.016)
+		camera_anchor=camera_anchor.lerp(predicted,1.0-exp(-dt*18.0))
 		var yaw:=atan2(car.global_basis.z.x,car.global_basis.z.z)
 		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
 		camera_height=lerpf(camera_height,car.global_position.y,1-exp(-dt*14.0))
