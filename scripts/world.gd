@@ -16,6 +16,7 @@ var palette := {}
 var glass: StandardMaterial3D
 var concrete: StandardMaterial3D
 var asphalt: StandardMaterial3D
+var asphalt_ribbon: StandardMaterial3D
 var brick: StandardMaterial3D
 var roof: StandardMaterial3D
 var paint: StandardMaterial3D
@@ -56,6 +57,12 @@ func build(stream:=false, progress:=Callable()) -> void:
 	glass.clearcoat=0.82
 	asphalt.roughness=0.74
 	asphalt.normal_scale=0.48
+	# Curved coastal roads already carry continuous metre-based UVs.
+	# Preserve the PBR textures without the triple-axis sampling cost.
+	asphalt_ribbon=asphalt.duplicate() as StandardMaterial3D
+	asphalt_ribbon.uv1_triplanar=false
+	asphalt_ribbon.uv1_world_triplanar=false
+	asphalt_ribbon.uv1_scale=Vector3.ONE*(0.19/0.17)
 	paint = _mat("ded8c4", 0.79)
 	dark = _mat("30363b", 0.86)
 	bulbs=_mat("e5dfc6",0.22)
@@ -125,6 +132,11 @@ func terrain_surface(x:float,z:float)->float:
 	return a*(1-v)+height_at(bx,bz+10.0)*(v-u)+c*u
 
 func _terrain(stream:=false) -> void:
+	# The heightfield has continuous UVs and tangents; box props retain triplanar mapping.
+	var ground_material:=grass.duplicate() as StandardMaterial3D
+	ground_material.uv1_triplanar=false
+	ground_material.uv1_world_triplanar=false
+	ground_material.uv1_scale=Vector3.ONE*(0.19/0.18)
 	var cell := 240.0
 	var steps := 24
 	for cx in range(-5, 5):
@@ -148,9 +160,11 @@ func _terrain(stream:=false) -> void:
 			var mesh := st.commit()
 			var instance := MeshInstance3D.new()
 			instance.mesh = mesh
-			instance.material_override = grass
+			instance.material_override = ground_material
 			add_child(instance)
 			var body := StaticBody3D.new()
+			body.set_meta("tire_grip",0.64)
+			body.set_meta("rolling_resistance",0.78)
 			var shape := CollisionShape3D.new()
 			shape.shape = mesh.create_trimesh_shape()
 			body.add_child(shape)
@@ -194,6 +208,9 @@ func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var collision := BoxShape3D.new()
+	if material==concrete and size.y<=0.25:
+		body.set_meta("tire_grip",0.88)
+		body.set_meta("rolling_resistance",0.20)
 	collision.size = size
 	shape.shape = collision
 	body.add_child(shape)
@@ -253,8 +270,8 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 		add_child(road_body)
 		for j in range(-rings,rings):
 			var mid := (float(j)+0.5)*GRID
-			_mark_segment(origin+Vector3(q,0.06,mid),false)
-			_mark_segment(origin+Vector3(mid,0.06,q),true)
+			_mark_segment(origin+Vector3(q,0.06,mid),false,downtown)
+			_mark_segment(origin+Vector3(mid,0.06,q),true,downtown)
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
@@ -300,15 +317,16 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false) -> vo
 					var stripe:=float(n)*1.05
 					_box(c+Vector3(stripe,0,side*8.0),Vector3(0.52,0.016,2.1),paint)
 					_box(c+Vector3(side*8.0,0,stripe),Vector3(2.1,0.016,0.52),paint)
-				_box(c+Vector3(-side*3.1,0,side*10.0),Vector3(5.7,0.016,0.24),paint)
-				_box(c+Vector3(side*10.0,0,side*3.1),Vector3(0.24,0.016,5.7),paint)
+				# Stop lines are on the approaching right-hand lane, before the zebra crossing.
+				_box(c+Vector3(side*3.1,0,side*10.0),Vector3(5.7,0.016,0.24),paint)
+				_box(c+Vector3(side*10.0,0,-side*3.1),Vector3(0.24,0.016,5.7),paint)
 				# Tactile paving at each crossing entrance.
 				for corner in [-1,1]:
 					var tactile:=_mat("c7b58d",0.92)
 					_box(c+Vector3(corner*7.0,0.185,side*9.5),Vector3(0.8,0.025,1.8),tactile)
 					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
 
-func _mark_segment(c: Vector3, horizontal: bool) -> void:
+func _mark_segment(c: Vector3, horizontal: bool, arrows:=false) -> void:
 	for side in [-1,1]:
 		var offset := float(side)*5.85
 		var p := c + (Vector3(0,0,offset) if horizontal else Vector3(offset,0,0))
@@ -316,6 +334,16 @@ func _mark_segment(c: Vector3, horizontal: bool) -> void:
 	for j in range(-2,3):
 		var p := c + (Vector3(float(j)*6,0,0) if horizontal else Vector3(0,0,float(j)*6))
 		_box(p,Vector3(3.1,0.014,0.12) if horizontal else Vector3(0.12,0.014,3.1),paint)
+	if arrows:
+		for side in [-1,1]:
+			var direction:=Vector3(float(side),0,0) if horizontal else Vector3(0,0,float(side))
+			var right:=direction.cross(Vector3.UP)
+			var arrow_at:=c+right*3.2+direction*8.0
+			var yaw:=atan2(direction.x,direction.z)
+			# Real metre-scale lane arrows; use the existing paint batch, not decals/lights.
+			_box(arrow_at-direction*0.52,Vector3(0.18,0.012,1.35),paint,yaw)
+			for arm in [-1,1]:
+				_box(arrow_at+direction*0.44+right*float(arm)*0.25,Vector3(0.18,0.012,0.86),paint,yaw+float(arm)*0.65)
 
 func _connector(a: float,b: float) -> void:
 	map_lines.append(PackedVector2Array([Vector2(a,0),Vector2(b,0)]))
@@ -948,12 +976,16 @@ func change_surface(kind:String,button:Button)->void:
 			im.convert(Image.FORMAT_L8)
 		im.generate_mipmaps(i==1)
 		textures.append(ImageTexture.create_from_image(im))
-	var material: StandardMaterial3D=asphalt if kind=="road" else (concrete if kind=="walk" else brick)
-	material.albedo_texture=textures[0]
-	material.normal_enabled=true
-	material.normal_texture=textures[1]
-	material.roughness_texture=textures[2]
-	material.albedo_color=Color.WHITE
+	var materials:Array[StandardMaterial3D]=[]
+	materials.append(asphalt if kind=="road" else (concrete if kind=="walk" else brick))
+	if kind=="road":
+		materials.append(asphalt_ribbon)
+	for material in materials:
+		material.albedo_texture=textures[0]
+		material.normal_enabled=true
+		material.normal_texture=textures[1]
+		material.roughness_texture=textures[2]
+		material.albedo_color=Color.WHITE
 	surface_index[kind]=index
 	if is_instance_valid(button):
 		button.text=("%s %d/%d"%[{"road":"Straße","walk":"Beton","wall":"Wand"}[kind],index+1,choices.size()])
@@ -964,7 +996,8 @@ func _add_signal_intersection(center:Vector3)->void:
 	var record:Dictionary={"center":center,"heads":[],"phase":0}
 	for axis in range(2):
 		for side in [-1,1]:
-			var pos:=center+ (Vector3(side*9.0,0,side*7.3) if axis==0 else Vector3(-side*7.3,0,side*9.0))
+			# Put each signal pole on the right-hand kerb of the approaching lane.
+			var pos:=center+(Vector3(side*9.0,0,-side*7.3) if axis==0 else Vector3(side*7.3,0,side*9.0))
 			_box(pos+Vector3.UP*2.15,Vector3(0.13,4.3,0.13),metal)
 			var head:=Node3D.new()
 			add_child(head)
@@ -1023,3 +1056,17 @@ func traffic_must_stop(position:Vector3,direction:Vector3)->bool:
 			if not (record.phase==0 and axis==0 or record.phase==3 and axis==1):
 				return true
 	return false
+
+# Allow approaching cars to brake over distance rather than snapping to zero.
+func traffic_speed_limit(position:Vector3,direction:Vector3,cruise:float)->float:
+	var axis:=0 if absf(direction.x)>absf(direction.z) else 1
+	var limit:=cruise
+	for record in traffic_signals:
+		var delta:Vector3=record.center-position
+		var ahead:=delta.dot(direction)
+		var lateral:float=absf(delta.z) if axis==0 else absf(delta.x)
+		if lateral<5.5 and ahead>=9.0 and ahead<45.0:
+			if not (record.phase==0 and axis==0 or record.phase==3 and axis==1):
+				# Vehicle centre stops ahead of the stop line by a half car length.
+				limit=minf(limit,sqrt(2.0*3.6*maxf(0.0,ahead-12.65)))
+	return limit
