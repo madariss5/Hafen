@@ -689,8 +689,17 @@ func _rebuild_custom_wheels()->void:
 		TuningMesh.brake_caliper(holder,wheel_radii[i],width,side,int(tune.caliper),int(tune.rim_diameter))
 		_layer_parts(holder)
 
+static var aero_measure_cache:Dictionary={}
+
 func _measure_aero()->void:
 	if not front_profile.is_empty():
+		return
+	var cache_key:=str([spec.id,body_bounds,wheel_centers,wheel_widths])
+	if aero_measure_cache.has(cache_key):
+		var cached:Dictionary=aero_measure_cache[cache_key]
+		front_profile=cached.front.duplicate()
+		rear_profile=cached.rear.duplicate()
+		rear_deck_y=cached.deck
 		return
 	var count:=15
 	var half:=minf(body_bounds.size.x*0.43,absf(wheel_centers[0].x)+wheel_widths[0]*0.26)
@@ -755,6 +764,9 @@ func _measure_aero()->void:
 			rr[i]=(rear_profile[i-1]+rear_profile[i]*2.0+rear_profile[i+1])*0.25
 		front_profile=ff
 		rear_profile=rr
+	if aero_measure_cache.size()>=16:
+		aero_measure_cache.erase(aero_measure_cache.keys()[0])
+	aero_measure_cache[cache_key]={"front":front_profile.duplicate(),"rear":rear_profile.duplicate(),"deck":rear_deck_y}
 
 var hidden_factory_panels:Array[MeshInstance3D]=[]
 
