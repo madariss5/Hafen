@@ -181,7 +181,8 @@ func _mat(hex: String, rough: float, metallic: float = 0.0) -> StandardMaterial3
 	return m
 
 func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> void:
-	var tile := Vector2i(floori(p.x / 96.0), floori(p.z / 96.0))
+	# Smaller spatial batches allow the renderer to reject off-camera geometry.
+	var tile := Vector2i(floori(p.x / 48.0), floori(p.z / 48.0))
 	var key := [tile, material]
 	if not groups.has(key):
 		groups[key] = []
@@ -731,7 +732,7 @@ var foliage_groups:Dictionary={}
 func _tree(p:Vector3)->void:
 	var height:=rng.randf_range(7.5,11.0)
 	var rot:=rng.randf_range(0,PI)
-	var tile:=Vector2i(floori(p.x/96),floori(p.z/96))
+	var tile:=Vector2i(floori(p.x/48),floori(p.z/48))
 	var kind:=rng.randi_range(0,3)
 	var foot:=p+Vector3.UP*0.16
 	if not canopies.has(-1):
