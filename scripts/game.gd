@@ -475,50 +475,61 @@ func _apply_day() -> void:
 	if car and day < 0.38:
 		car.lights_on = true
 
+var traffic_ai_clock:=0.0
+
 func _traffic(dt: float) -> void:
-	world.tick_signals(dt)
+	traffic_ai_clock+=dt
+	var refresh_ai:=dt<=0.0 or traffic_ai_clock>=0.10
+	if refresh_ai:
+		world.tick_signals(traffic_ai_clock)
+		traffic_ai_clock=0.0
 	for node in traffic:
 		var previous:=float(node.get_meta("t"))
 		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
 		var cruise:=float(node.get_meta("cruise_speed",11.0))
 		var current_speed:=float(node.get_meta("signal_speed",cruise))
-		var target_speed:=world.traffic_speed_limit(node.position,direction_now,cruise)
-		if node.has_meta("city_route"):
-			target_speed=minf(target_speed,StreetTraffic.corner_speed(node.get_meta("city_route"),previous,cruise))
-		var emergency:=false
-		# Follow vehicles in the same lane, including queues at signals.
-		for other in traffic:
-			if other==node:
-				continue
-			var separation:Vector3=other.position-node.position
-			var ahead:=separation.dot(direction_now)
-			if ahead<=0.0 or ahead>35.0 or absf(separation.y)>2.0:
-				continue
-			var lateral:Vector3=separation-direction_now*ahead
-			if lateral.length()>1.9:
-				continue
-			var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
-			if direction_now.dot(other_direction)<0.8:
-				continue
-			var lead_speed:=float(other.get_meta("signal_speed",0.0))
-			var following_speed:=clampf(lead_speed+(ahead-6.0-current_speed*0.55)*0.65,0.0,cruise)
-			var safe_speed:=sqrt(lead_speed*lead_speed+2.0*4.8*maxf(0.0,ahead-6.0))
-			target_speed=minf(target_speed,minf(following_speed,safe_speed))
-			if ahead<7.5:
-				emergency=true
-		# The real player participates in traffic. Stop for a parked or slow
-		# car ahead, including one crossing the lane.
-		if is_instance_valid(car) and not showroom_active:
-			var to_player:=car.position-node.position
-			var gap:=to_player.dot(direction_now)
-			var side_gap:=to_player-direction_now*gap
-			if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length()<2.3:
-				var player_speed:=maxf(0.0,car.linear_velocity.dot(direction_now))
-				var safe_gap:=maxf(5.7,car.body_bounds.size.z*0.5+3.0)
-				var safe_speed:=sqrt(player_speed*player_speed+2.0*4.8*maxf(0.0,gap-safe_gap))
-				target_speed=minf(target_speed,minf(safe_speed,clampf(player_speed+(gap-safe_gap-current_speed*0.48)*0.7,0.0,cruise)))
-				if gap<safe_gap+1.5:
+		var target_speed:=float(node.get_meta("ai_target_speed",cruise))
+		var emergency:=bool(node.get_meta("ai_emergency",false))
+		if refresh_ai:
+			target_speed=world.traffic_speed_limit(node.position,direction_now,cruise)
+			if node.has_meta("city_route"):
+				target_speed=minf(target_speed,StreetTraffic.corner_speed(node.get_meta("city_route"),previous,cruise))
+			emergency=false
+			# Follow vehicles in the same lane, including queues at signals.
+			for other in traffic:
+				if other==node:
+					continue
+				var separation:Vector3=other.position-node.position
+				var ahead:=separation.dot(direction_now)
+				if ahead<=0.0 or ahead>35.0 or absf(separation.y)>2.0:
+					continue
+				var lateral:Vector3=separation-direction_now*ahead
+				if lateral.length()>1.9:
+					continue
+				var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
+				if direction_now.dot(other_direction)<0.8:
+					continue
+				var lead_speed:=float(other.get_meta("signal_speed",0.0))
+				var following_speed:=clampf(lead_speed+(ahead-6.0-current_speed*0.55)*0.65,0.0,cruise)
+				var safe_speed:=sqrt(lead_speed*lead_speed+2.0*4.8*maxf(0.0,ahead-6.0))
+				target_speed=minf(target_speed,minf(following_speed,safe_speed))
+				if ahead<7.5:
 					emergency=true
+			# The real player participates in traffic. Stop for a parked or slow
+			# car ahead, including one crossing the lane.
+			if is_instance_valid(car) and not showroom_active:
+				var to_player:=car.position-node.position
+				var gap:=to_player.dot(direction_now)
+				var side_gap:=to_player-direction_now*gap
+				if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length()<2.3:
+					var player_speed:=maxf(0.0,car.linear_velocity.dot(direction_now))
+					var safe_gap:=maxf(5.7,car.body_bounds.size.z*0.5+3.0)
+					var safe_speed:=sqrt(player_speed*player_speed+2.0*4.8*maxf(0.0,gap-safe_gap))
+					target_speed=minf(target_speed,minf(safe_speed,clampf(player_speed+(gap-safe_gap-current_speed*0.48)*0.7,0.0,cruise)))
+					if gap<safe_gap+1.5:
+						emergency=true
+			node.set_meta("ai_target_speed",target_speed)
+			node.set_meta("ai_emergency",emergency)
 		var braking:=target_speed<current_speed-0.18 or (target_speed<0.25 and current_speed<1.0)
 		var rate:=7.4 if emergency else (4.8 if target_speed<current_speed else 2.2)
 		current_speed=move_toward(current_speed,target_speed,dt*rate)
