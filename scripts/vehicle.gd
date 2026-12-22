@@ -567,6 +567,7 @@ func _style_real_model()->void:
 	var parts:=model.find_children("*","MeshInstance3D",true,false)
 	for rig in wheel_rigs:
 		parts.append_array(rig.find_children("*","MeshInstance3D",true,false))
+	var shared_static_materials:Dictionary={}
 	for n in parts:
 		var mesh:=n as MeshInstance3D
 		if not mesh.mesh:
@@ -576,6 +577,11 @@ func _style_real_model()->void:
 		for i in range(mesh.mesh.get_surface_count()):
 			var src:=mesh.get_active_material(i) as StandardMaterial3D
 			if not src:
+				continue
+			var source_key:=src.resource_name.to_lower()
+			var shareable:=not ("paint" in source_key or "glass" in source_key or "window" in source_key or "light" in source_key or src.emission_enabled)
+			if shareable and shared_static_materials.has(src):
+				mesh.set_surface_override_material(i,shared_static_materials[src])
 				continue
 			var mat:=src.duplicate() as StandardMaterial3D
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -589,6 +595,8 @@ func _style_real_model()->void:
 			elif "tire rubber" in key or (spec.id=="nissan_gtr" and key=="material__6"):
 				mat.metallic=0.0
 				mat.roughness=0.82
+			if shareable:
+				shared_static_materials[src]=mat
 			mesh.set_surface_override_material(i,mat)
 
 func _apply_real_tuning()->void:
