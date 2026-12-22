@@ -320,8 +320,8 @@ func _connector(a: float,b: float) -> void:
 
 const BLOCKS = ["apartment-tower-block","art-deco-apartment-building","bookstore-storefront","brick-apartment-building","brick-bakery-shop","brownstone-townhouse","car-mechanic-workshop","concrete-parking-garage","corner-cafe-building","downtown-storefront-row","glass-office-building","glass-skyscraper-tower","hotel-building","industrial-metal-warehouse","mid-rise-office-building","modern-apartment-building","modern-coffee-shop","modern-office-building","modern-townhouse","parisian-apartment-building","pizza-restaurant-building","restaurant-building","small-apartment-building","townhouse-row"]
 # Keep the entire road/collision map resident, but only nearby high-detail houses.
-const DETAIL_LIMIT:=10
-const DETAIL_RADIUS:=158.0
+const DETAIL_LIMIT:=24
+const DETAIL_RADIUS:=230.0
 var street_stream:Array[Dictionary]=[]
 var stream_pending:=-1
 var stream_clock:=0.0
@@ -459,8 +459,13 @@ func stream_tick(anchor:Vector3,dt:float)->void:
 			break
 
 func _street_model(c:Vector3,w:float,d:float,stories:int)->bool:
-	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),BLOCKS.size())
-	var path:="res://assets/district/"+str(BLOCKS[index])+".glb"
+	var choices:Array=["brownstone-townhouse","modern-townhouse","townhouse-row","small-apartment-building","brick-bakery-shop","corner-cafe-building"]
+	if stories>=5:
+		choices=["apartment-tower-block","glass-office-building","glass-skyscraper-tower","hotel-building","mid-rise-office-building","modern-office-building"]
+	elif stories>=3:
+		choices=["art-deco-apartment-building","brick-apartment-building","downtown-storefront-row","modern-apartment-building","parisian-apartment-building","bookstore-storefront","restaurant-building"]
+	var index:=posmod(hash(Vector2i(roundi(c.x),roundi(c.z))),choices.size())
+	var path:="res://assets/district/"+str(choices[index])+".glb"
 	if not ResourceLoader.exists(path):
 		return false
 	if safe_mode:
@@ -502,7 +507,7 @@ func _place_street(packed:PackedScene,c:Vector3,w:float,d:float)->Dictionary:
 	return {"node":node,"size":size}
 
 func _building(c: Vector3,w: float,d: float,stories: int,profile: int) -> void:
-	if profile>1 and _street_model(c,w,d,stories):
+	if _street_model(c,w,d,stories):
 		return
 	var h := float(stories)*3.3+1.1
 	if not facade_materials.has(profile):
