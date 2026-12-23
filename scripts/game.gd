@@ -488,6 +488,10 @@ func _traffic(dt: float) -> void:
 	if refresh_ai:
 		world.tick_signals(traffic_ai_clock)
 		traffic_ai_clock=0.0
+	var traffic_directions:Dictionary={}
+	if refresh_ai:
+		for agent in traffic:
+			traffic_directions[agent]=Vector3(sin(agent.rotation.y),0,cos(agent.rotation.y))
 	for node in traffic:
 		var previous:=float(node.get_meta("t"))
 		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
@@ -511,7 +515,7 @@ func _traffic(dt: float) -> void:
 				var lateral:Vector3=separation-direction_now*ahead
 				if lateral.length_squared()>3.61:
 					continue
-				var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
+				var other_direction:Vector3=traffic_directions[other]
 				if direction_now.dot(other_direction)<0.8:
 					continue
 				var lead_speed:=float(other.get_meta("signal_speed",0.0))
