@@ -41,6 +41,7 @@ var garage_zoom:=6.3
 var showroom_active:=false
 var day_sky: Sky
 var night_sky: Sky
+var twilight_sky: Sky
 var last_day := true
 var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
 var world_built:=false
@@ -96,6 +97,14 @@ func _setup_world() -> void:
 			day_sky=Sky.new()
 			day_sky.sky_material=panorama
 			break
+	twilight_sky=Sky.new()
+	twilight_sky.radiance_size=Sky.RADIANCE_SIZE_128
+	var twilight:=ProceduralSkyMaterial.new()
+	twilight.sky_top_color=Color("405b8a")
+	twilight.sky_horizon_color=Color("e4a77d")
+	twilight.ground_horizon_color=Color("887c82")
+	twilight.sky_curve=0.25
+	twilight_sky.sky_material=twilight
 	night_sky=Sky.new()
 	night_sky.radiance_size=Sky.RADIANCE_SIZE_128
 	var night:=ProceduralSkyMaterial.new()
@@ -475,9 +484,10 @@ func _apply_day() -> void:
 	env.ambient_light_energy=0.26+day*0.58
 	world.lights(car.position,day<0.39)
 	var is_day:=day>0.30
-	if is_day!=last_day:
-		env.sky=day_sky if is_day else night_sky
-		last_day=is_day
+	var wanted_sky:Sky=twilight_sky if day>=0.15 and day<0.65 else (day_sky if is_day else night_sky)
+	if env.sky!=wanted_sky:
+		env.sky=wanted_sky
+	last_day=is_day
 	env.fog_light_color = Color("1a2230").lerp(Color("c5d5e4"), day)
 	if car and day < 0.38:
 		car.lights_on = true
