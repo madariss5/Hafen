@@ -586,14 +586,17 @@ func _capture_wheel_poses()->void:
 			continue
 		wheel_from[i]=next if visual_physics_frame<0 else wheel_to[i]
 		wheel_to[i]=next
-		wheel_rigs[i].transform=next
+		if wheel_rigs[i].transform!=next:
+			wheel_rigs[i].transform=next
 		if visual_physics_frame<0:
 			wheel_rigs[i].reset_physics_interpolation()
 		if i<brake_frames.size():
 			var axle:=next.basis.x.normalized()
 			var up:=(Vector3.UP-axle*axle.dot(Vector3.UP)).normalized()
 			if up.length_squared()>0.5:
-				brake_frames[i].transform=Transform3D(Basis(axle,up,axle.cross(up).normalized()),next.origin)
+				var brake_pose:=Transform3D(Basis(axle,up,axle.cross(up).normalized()),next.origin)
+				if brake_frames[i].transform!=brake_pose:
+					brake_frames[i].transform=brake_pose
 				if visual_physics_frame<0:
 					brake_frames[i].reset_physics_interpolation()
 	visual_physics_frame=frame
