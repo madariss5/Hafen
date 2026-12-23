@@ -662,6 +662,9 @@ func _style_real_model()->void:
 			continue
 		# Only the player model receives this close-up LOD bias.
 		mesh.lod_bias=2.0 if OS.has_feature("android") else 8.0
+		if OS.has_feature("android") and str(spec.path).begins_with("res://assets/new_cars/"):
+			mesh.lod_bias=1.0
+			mesh.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		for i in range(mesh.mesh.get_surface_count()):
 			var src:=mesh.get_active_material(i) as StandardMaterial3D
 			if not src:
