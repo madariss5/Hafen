@@ -514,6 +514,9 @@ func _traffic(dt: float) -> void:
 	if refresh_ai:
 		world.tick_signals(traffic_ai_clock)
 		traffic_ai_clock=0.0
+	var player_valid:=is_instance_valid(car)
+	var player_position:=car.position if player_valid else Vector3.ZERO
+	var player_velocity:=car.linear_velocity if player_valid else Vector3.ZERO
 	var traffic_directions:Dictionary={}
 	if refresh_ai:
 		for agent in traffic:
@@ -552,12 +555,12 @@ func _traffic(dt: float) -> void:
 					emergency=true
 			# The real player participates in traffic. Stop for a parked or slow
 			# car ahead, including one crossing the lane.
-			if is_instance_valid(car) and not showroom_active:
-				var to_player:=car.position-node.position
+			if player_valid and not showroom_active:
+				var to_player:=player_position-node.position
 				var gap:=to_player.dot(direction_now)
 				var side_gap:=to_player-direction_now*gap
 				if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length_squared()<5.29:
-					var player_speed:=maxf(0.0,car.linear_velocity.dot(direction_now))
+					var player_speed:=maxf(0.0,player_velocity.dot(direction_now))
 					var safe_gap:=maxf(5.7,car.body_bounds.size.z*0.5+3.0)
 					var safe_speed:=sqrt(player_speed*player_speed+2.0*4.8*maxf(0.0,gap-safe_gap))
 					target_speed=minf(target_speed,minf(safe_speed,clampf(player_speed+(gap-safe_gap-current_speed*0.48)*0.7,0.0,cruise)))
@@ -573,7 +576,7 @@ func _traffic(dt: float) -> void:
 		node.set_meta("t",t)
 		var old_yaw:=node.rotation.y
 		_position_traffic(node,t)
-		var distance_sq:=node.position.distance_squared_to(car.position) if is_instance_valid(car) else INF
+		var distance_sq:=node.position.distance_squared_to(player_position) if player_valid else INF
 		var nearby:=distance_sq<130.0*130.0
 		# Keep distant traffic simulation and colliders, but avoid rendering
 		# full-detail imported cars beyond the mobile visibility budget.
@@ -582,11 +585,12 @@ func _traffic(dt: float) -> void:
 			var should_show:=distance_sq<visible_distance*visible_distance
 			if node.visible!=should_show:
 				node.visible=should_show
-		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36) if nearby else 0.0
-		if nearby and node.has_meta("city_route"):
+		var visual_data:Dictionary=node.get_meta("visual")
+		var animate_wheels:=nearby and not visual_data.wheels.is_empty()
+		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36) if animate_wheels else 0.0
+		if animate_wheels and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
 			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
-		var visual_data:Dictionary=node.get_meta("visual")
 		if safe_mode and refresh_ai:
 			StreetTraffic.update_shadows(visual_data,distance_sq)
 		StreetTraffic.update_visual(visual_data,dt,current_speed,turn,braking,world.night_active,nearby)
