@@ -757,6 +757,7 @@ func _apply_real_paint()->void:
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if is_paint:
 				if str(spec.path).begins_with("res://assets/new_cars/") and not tune.painted and int(tune.finish)==0 and int(tune.vinyl)==0:
+					mi.set_surface_override_material(i,src)
 					continue
 				if tune.painted:
 					mat.albedo_color=paint
