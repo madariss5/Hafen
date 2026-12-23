@@ -840,6 +840,8 @@ func _parked_tick(anchor:Vector3,dt:float)->bool:
 		return true
 	if parked_clock<0.5:
 		return false
+	# Rate-limit unsuccessful proximity searches too.
+	parked_clock=0.0
 	var nearest:=-1
 	var distance:=125.0*125.0
 	for k in range(parked_pending.size()):
