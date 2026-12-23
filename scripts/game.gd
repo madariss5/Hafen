@@ -381,8 +381,11 @@ func _reset_look()->void:
 		follow_angle=atan2(car.global_basis.z.x,car.global_basis.z.z)
 		camera_height=car.global_position.y
 
+var camera_ray:=PhysicsRayQueryParameters3D.new()
+
 func _camera(dt: float) -> void:
-	chase.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if chase.physics_interpolation_mode!=Node.PHYSICS_INTERPOLATION_MODE_OFF:
+		chase.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if car == null:
 		return
 	if showroom_active:
@@ -439,9 +442,10 @@ func _camera(dt: float) -> void:
 		camera_distance=wanted_distance
 		chase.fov=target_fov
 	else:
-		var predicted:=car.get_global_transform_interpolated().origin
+		var visual_transform:=car.get_global_transform_interpolated()
+		var predicted:=visual_transform.origin
 		camera_anchor=predicted
-		var visual_basis:=car.get_global_transform_interpolated().basis
+		var visual_basis:=visual_transform.basis
 		var yaw:=atan2(visual_basis.z.x,visual_basis.z.z)
 		follow_angle=lerp_angle(follow_angle,yaw,1-exp(-dt*5.0))
 		camera_height=predicted.y
@@ -453,8 +457,11 @@ func _camera(dt: float) -> void:
 	var offset:Vector3=(-direction*cos(pitch)+Vector3.UP*sin(pitch))
 	# Pull in immediately at a wall and restore the usual distance gradually.
 	# Only the world's physics colliders are queried, not the player chassis.
-	var query:=PhysicsRayQueryParameters3D.create(pivot,pivot+offset*wanted_distance,1,[car.get_rid()])
-	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+	camera_ray.from=pivot
+	camera_ray.to=pivot+offset*wanted_distance
+	camera_ray.collision_mask=1
+	camera_ray.exclude=[car.get_rid()]
+	var hit:=get_world_3d().direct_space_state.intersect_ray(camera_ray)
 	var available:=wanted_distance
 	if not hit.is_empty():
 		available=maxf(0.6,pivot.distance_to(hit.position)-0.25)
