@@ -394,6 +394,20 @@ func _residential_garden(c:Vector3)->void:
 	_box(c+Vector3(0,0.188,-13.1),Vector3(18.0,0.016,5.0),grass)
 	_box(c+Vector3(0,0.201,-13.1),Vector3(2.1,0.014,5.0),concrete)
 
+func _plaza_shrub(p:Vector3)->void:
+	var tile:=Vector2i(floori(p.x/48.0),floori(p.z/48.0))
+	var key: Array=[tile,90]
+	if not canopies.has(90):
+		var shrub:=SphereMesh.new()
+		shrub.radial_segments=12
+		shrub.rings=6
+		shrub.material=_mat("42643b",0.95)
+		canopies[90]=shrub
+	if not foliage_groups.has(key):
+		foliage_groups[key]=[]
+	var yaw:=float(posmod(roundi(p.x*17+p.z*31),360))*PI/180.0
+	foliage_groups[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(0.85,0.58,0.72)),p+Vector3.UP*0.43))
+
 func _public_square(c:Vector3,market:bool)->void:
 	var stone:=_mat("9e9c94",0.88)
 	var soil:=_mat("514637",0.96)
@@ -407,6 +421,11 @@ func _public_square(c:Vector3,market:bool)->void:
 			_box(garden+Vector3.UP*0.157,Vector3(8.42,0.014,8.42),grass)
 			_box(garden+Vector3.UP*0.175,Vector3(1.7,0.018,1.7),soil)
 			_tree(garden)
+			# Low planted borders inside the raised garden, clear of public paths.
+			for edge in [-1,1]:
+				for offset in [-2.7,-0.9,0.9,2.7]:
+					var shrub:=garden+Vector3(edge*3.35,0.0,float(offset))
+					_plaza_shrub(shrub)
 			# Benches face the public paths rather than the road.
 			var seat:=c+Vector3(x*4.0,0.66,z*8.6)
 			_box(seat,Vector3(0.52,0.10,2.4),timber)
