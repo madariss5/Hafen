@@ -42,7 +42,7 @@ static func build_route(points:PackedVector2Array)->Dictionary:
 		tangents.append((result[i+1]-result[i]).normalized())
 	return {"points":result,"arc":arc,"length":distance,"tangents":tangents}
 
-static func sample(route:Dictionary,distance:float)->Dictionary:
+static func sample(route:Dictionary,distance:float,direction_only:bool=false)->Dictionary:
 	var points:PackedVector2Array=route.points
 	var arc:PackedFloat32Array=route.arc
 	var along:=fposmod(distance,float(route.length))
@@ -61,11 +61,13 @@ static func sample(route:Dictionary,distance:float)->Dictionary:
 	var back:=tangents[posmod(low-1,tangents.size())]
 	var ahead:=tangents[high%tangents.size()]
 	direction=back.lerp(direction,0.5).lerp(direction.lerp(ahead,0.5),fraction).normalized()
+	if direction_only:
+		return {"direction":direction}
 	return {"point":points[low].lerp(points[high],fraction),"direction":direction}
 
 static func corner_speed(route:Dictionary,distance:float,cruise:float)->float:
-	var a:Vector2=sample(route,distance).direction
-	var b:Vector2=sample(route,distance+12.0).direction
+	var a:Vector2=sample(route,distance,true).direction
+	var b:Vector2=sample(route,distance+12.0,true).direction
 	var angle:=absf(a.angle_to(b))
 	return lerpf(cruise,4.7,smoothstep(0.12,1.15,angle))
 
