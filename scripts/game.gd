@@ -509,7 +509,7 @@ func _traffic(dt: float) -> void:
 				if ahead<=0.0 or ahead>35.0 or absf(separation.y)>2.0:
 					continue
 				var lateral:Vector3=separation-direction_now*ahead
-				if lateral.length()>1.9:
+				if lateral.length_squared()>3.61:
 					continue
 				var other_direction:=Vector3(sin(other.rotation.y),0,cos(other.rotation.y))
 				if direction_now.dot(other_direction)<0.8:
@@ -526,7 +526,7 @@ func _traffic(dt: float) -> void:
 				var to_player:=car.position-node.position
 				var gap:=to_player.dot(direction_now)
 				var side_gap:=to_player-direction_now*gap
-				if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length()<2.3:
+				if gap>0.0 and gap<35.0 and absf(to_player.y)<2.0 and Vector2(side_gap.x,side_gap.z).length_squared()<5.29:
 					var player_speed:=maxf(0.0,car.linear_velocity.dot(direction_now))
 					var safe_gap:=maxf(5.7,car.body_bounds.size.z*0.5+3.0)
 					var safe_speed:=sqrt(player_speed*player_speed+2.0*4.8*maxf(0.0,gap-safe_gap))
@@ -544,10 +544,10 @@ func _traffic(dt: float) -> void:
 		var old_yaw:=node.rotation.y
 		_position_traffic(node,t)
 		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36)
-		if node.has_meta("city_route"):
+		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
+		if nearby and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
 			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
-		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
 		StreetTraffic.update_visual(node.get_meta("visual"),dt,current_speed,turn,braking,world.night_active,nearby)
 
 func _position_traffic(node:Node3D,distance:float)->void:
