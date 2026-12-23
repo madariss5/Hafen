@@ -963,6 +963,18 @@ func _bind_lenses()->void:
 			if not mat:
 				continue
 			var key:=mat.resource_name.to_lower()
+			if str(spec.path).begins_with("res://assets/new_cars/"):
+				key=key.replace("_","").replace(" ","").replace("-","")
+				if "taillight" in key or "rearlight" in key or "stoplight" in key:
+					key+="brakelight"
+				elif "backuplight" in key or "reverselamp" in key:
+					key+="reverselight"
+				elif "headlamp" in key or "frontlight" in key:
+					key+="headlight"
+				elif "leftindicator" in key or "turnsignalleft" in key:
+					key+="indicatorl"
+				elif "rightindicator" in key or "turnsignalright" in key:
+					key+="indicatorr"
 			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key or "reverselight" in key:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
