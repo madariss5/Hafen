@@ -568,11 +568,13 @@ func _queue_street(path:String,c:Vector3,w:float,d:float,stories:int)->void:
 	street_stream.append({"path":path,"center":c,"w":w,"d":d,"proxy":proxy,"model":null,"shape":shape,"body":body,"proxy_size":block.size})
 
 func stream_tick(anchor:Vector3,dt:float)->void:
+	# Accumulate building streaming time even while parked assets are loading.
+	if safe_mode:
+		stream_clock+=dt
 	if safe_mode and stream_pending<0 and _parked_tick(anchor,dt):
 		return
 	if not safe_mode or street_stream.is_empty():
 		return
-	stream_clock+=dt
 	if stream_pending>=0:
 		var record:Dictionary=street_stream[stream_pending]
 		var status:=ResourceLoader.load_threaded_get_status(record.path)
