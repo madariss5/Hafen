@@ -167,13 +167,18 @@ func _ground_shadow()->void:
 		shadow_patch.global_transform=Transform3D(Basis(right,up,right.cross(up)),point)
 
 func drive(dt: float) -> void:
-	var spd:=linear_velocity.length()
-	var speed:=absf(linear_velocity.dot(global_basis.z))
+	var velocity:=linear_velocity
+	var chassis_basis:=global_basis
+	var spd:=velocity.length()
+	var speed:=absf(velocity.dot(chassis_basis.z))
 	# Read the actual suspension contacts once per physics step. The default
 	# surface remains asphalt; grass/curbs supply lower grip and rolling drag.
 	var grounded:=0
 	var grip_sum:=0.0
 	var rolling_sum:=0.0
+	var spinning:=0.0
+	var count:=0
+	var friction:=float(performance.friction)
 	for i in range(wheel_nodes.size()):
 		var wheel:=wheel_nodes[i]
 		var grip:=1.0
@@ -183,12 +188,15 @@ func drive(dt: float) -> void:
 			if is_instance_valid(surface):
 				grip=clampf(float(surface.get_meta("tire_grip",1.0)),0.35,1.0)
 				rolling=clampf(float(surface.get_meta("rolling_resistance",0.13)),0.0,1.5)
+			if wheel.use_as_traction:
+				spinning+=absf(wheel.get_rpm())*TAU*(wheel.wheel_radius-0.035)/60.0
+				count+=1
 			grounded+=1
 			grip_sum+=grip
 			rolling_sum+=rolling
 		# Rear wheels lose lateral grip under a moving handbrake lock.
 		var lock_factor:=0.72 if handbrake and i>=2 and speed>3.0 else 1.0
-		var target_grip:=float(performance.friction)*grip*lock_factor
+		var target_grip:=friction*grip*lock_factor
 		wheel.wheel_friction_slip=move_toward(wheel.wheel_friction_slip,target_grip,dt*9.0)
 	var surface_grip:=grip_sum/float(grounded) if grounded>0 else 1.0
 	var rolling_drag:=rolling_sum/float(grounded) if grounded>0 else 0.0
@@ -223,7 +231,7 @@ func drive(dt: float) -> void:
 	rpm=lerpf(rpm,clampf(clutch_rpm,idle,engine_limit),1-exp(-dt*12.0))
 	# Low gears are traction limited; in higher gears extra engine power
 	# actually increases acceleration rather than being clipped before gearing.
-	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,float(performance.friction)-2.5))*surface_grip
+	var tractive_limit:=mass*(9.3+2.6*maxf(0.0,friction-2.5))*surface_grip
 	var throttle_curve:float=[1.0,1.28,0.78][int(tune.throttle_map)]
 	var peak:=float(spec.get("torque_peak",3500.0))
 	if int(tune.swap)>0:
@@ -232,23 +240,17 @@ func drive(dt: float) -> void:
 	var raw_push:=float(get_meta("power"))*2.55*pow(load_level,throttle_curve)*pow(ratio/float(ratios[0]),0.83)*float(performance.final_ratio)*torque_curve
 	# Predict tire slip from the driven wheel rotational speed. Ease torque
 	# smoothly rather than instantly removing all throttle at a loss of grip.
-	var spinning:=0.0
-	var count:=0
-	for w in wheel_nodes:
-		if w.use_as_traction and w.is_in_contact():
-			spinning+=absf(w.get_rpm())*TAU*(w.wheel_radius-0.035)/60.0
-			count+=1
 	var reference:=spinning/float(maxi(1,count))
 	var target_slip:=maxf(0.0,(reference-speed)/maxf(4.0,speed)) if count>0 else 0.0
 	wheel_slip=lerpf(wheel_slip,clampf(target_slip,0.0,2.0),1.0-exp(-dt*10.0))
 	if drive_layout==3 or int(tune.differential) in [1,2]:
 		raw_push*=1.0-clampf((wheel_slip-0.20)*0.43,0.0,0.35)
 	# Differential aid acts only along the lateral axis and is bounded.
-	var lateral:=linear_velocity.dot(global_basis.x)
+	var lateral:=velocity.dot(chassis_basis.x)
 	if int(tune.differential)>0 and spd>1.0:
-		apply_central_force(-global_basis.x*lateral*mass*[0.0,0.34,0.70,0.13][int(tune.differential)])
+		apply_central_force(-chassis_basis.x*lateral*mass*[0.0,0.34,0.70,0.13][int(tune.differential)])
 	if int(tune.aero_balance)>0:
-		apply_central_force(-global_basis.y*minf(spd*spd*[0.0,0.38,0.67,1.0][int(tune.aero_balance)],mass*2.8))
+		apply_central_force(-chassis_basis.y*minf(spd*spd*[0.0,0.38,0.67,1.0][int(tune.aero_balance)],mass*2.8))
 	var redline:=1.0-clampf((coupled_rpm-engine_limit*0.96)/(engine_limit*0.1),0.0,1.0)
 	var push:=minf(raw_push,tractive_limit)*redline*(0.26 if shift_time>0.055 else 1.0)
 	if reverse:
@@ -264,7 +266,7 @@ func drive(dt: float) -> void:
 			wheel_nodes[i].brake=brake*(1.12 if i<2 else 0.88)
 	# Aero drag remains even when airborne; tire and engine drag require
 	# surface contact. Fade rolling resistance at walking pace to avoid jitter.
-	var planar_velocity:=Vector3(linear_velocity.x,0,linear_velocity.z)
+	var planar_velocity:=Vector3(velocity.x,0,velocity.z)
 	var planar_speed:=planar_velocity.length()
 	if planar_speed>0.15:
 		var drag_force:=float(spec.get("drag",0.42))*planar_speed*planar_speed
@@ -273,13 +275,14 @@ func drive(dt: float) -> void:
 			var rolling_force:=mass*(rolling_drag+(0.10+gear_drag)*(1.0-load_level))*float(grounded)/4.0
 			drag_force+=rolling_force*smoothstep(0.15,1.0,planar_speed)
 		apply_central_force(-planar_velocity/planar_speed*minf(drag_force,mass*planar_speed/maxf(dt,0.001)))
-	if global_basis.y.y>0.6:
-		apply_torque(global_basis.z*mass*(-global_basis.x.y*5.5-angular_velocity.dot(global_basis.z)*1.6))
+	if chassis_basis.y.y>0.6:
+		apply_torque(chassis_basis.z*mass*(-chassis_basis.x.y*5.5-angular_velocity.dot(chassis_basis.z)*1.6))
 	# Damp suspension pitch oscillation only while supported by the road.
 	# Do not force a horizontal chassis on hills or suppress airborne rotation.
-	if grounded>=3 and global_basis.y.y>0.6:
-		var pitch_rate:=angular_velocity.dot(global_basis.x.normalized())
-		apply_torque(-global_basis.x.normalized()*mass*pitch_rate*1.35)
+	if grounded>=3 and chassis_basis.y.y>0.6:
+		var pitch_axis:=chassis_basis.x.normalized()
+		var pitch_rate:=angular_velocity.dot(pitch_axis)
+		apply_torque(-pitch_axis*mass*pitch_rate*1.35)
 	_ground_shadow()
 	_capture_wheel_poses()
 	_update_lights()
