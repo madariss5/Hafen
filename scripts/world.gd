@@ -257,6 +257,7 @@ func _flush(stream:=false) -> void:
 		mm.buffer=_pack_instance_transforms(transforms)
 		instance.multimesh = mm
 		instance.material_override = key[1]
+		instance.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		# Separate flat markings from shadow-casting geometry even when they share a material.
 		if not key[2]:
 			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1187,6 +1188,7 @@ func _flush_trees(stream:=false)->void:
 		group.visibility_range_end=215
 		group.visibility_range_end_margin=18.0
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		group.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(group)
 		count+=1
 		if stream and count%12==0:
