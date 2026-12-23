@@ -99,14 +99,17 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 		if not mi.mesh:
 			continue
 		mi.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		if OS.has_feature("android"):
+			mi.lod_bias=0.65
 		for surface in range(mi.mesh.get_surface_count()):
 			var original:=mi.get_active_material(surface) as BaseMaterial3D
 			if original==null:
 				continue
 			var key:=original.resource_name.to_lower()
 			var is_paint:bool="paint 1" in key or "paint_1" in key
-			var is_rear:bool="brakelight" in key
-			var is_front:bool="headlight" in key
+			var normalized:=key.replace("_","").replace(" ","").replace("-","")
+			var is_rear:bool="brakelight" in normalized or "taillight" in normalized or "rearlight" in normalized
+			var is_front:bool="headlight" in normalized or "headlamp" in normalized
 			if not (is_paint or is_rear or is_front):
 				continue
 			if not copies.has(original):
