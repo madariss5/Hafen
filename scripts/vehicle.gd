@@ -420,8 +420,9 @@ func _build_wheels() -> void:
 				wheel_rigs.append(rig)
 				wheel_centers.append(center)
 				wheel_radii.append(radius)
-				var wb:=_node_bounds(visual)
-				wheel_widths.append(clampf(wb.size.x*relative.basis.x.length(),0.18,0.38))
+				# Measure the installed wheel in chassis coordinates, including authored rotation.
+				var installed_bounds:=_node_bounds(rig)
+				wheel_widths.append(clampf(installed_bounds.size.x,0.18,0.38))
 				wheel_from.append(rig.transform)
 				wheel_to.append(rig.transform)
 
