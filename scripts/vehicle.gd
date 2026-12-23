@@ -1355,7 +1355,13 @@ func _update_rims() -> void:
 				continue
 			for i in range(mi.mesh.get_surface_count()):
 				var source := mi.mesh.surface_get_material(i) as StandardMaterial3D
-				if source and ("rim" in source.resource_name.to_lower() or "rim" in str(mi.name).to_lower()):
+				if not source:
+					continue
+				var material_key:=source.resource_name.to_lower()
+				var mesh_key:=str(mi.name).to_lower()
+				var rim_surface:bool="rim" in material_key or "rim" in mesh_key or "alloy" in material_key or "wheelmetal" in material_key.replace("_","")
+				var rubber_surface:bool="tire" in material_key or "tyre" in material_key or "rubber" in material_key
+				if rim_surface and not rubber_surface:
 					if level==0:
 						if spec.get("real",false):
 							var original := source.duplicate() as StandardMaterial3D
