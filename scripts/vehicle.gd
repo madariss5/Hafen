@@ -953,7 +953,10 @@ func _node_bounds(node: Node3D) -> AABB:
 	var inverse := node.global_transform.affine_inverse()
 	var result:=AABB(Vector3.ZERO,Vector3.ONE)
 	var found:=false
-	for n in node.find_children("*","MeshInstance3D",true,false):
+	var meshes:=node.find_children("*","MeshInstance3D",true,false)
+	if node is MeshInstance3D:
+		meshes.push_front(node)
+	for n in meshes:
 		var mi:=n as MeshInstance3D
 		var bounds:=inverse * mi.global_transform * mi.get_aabb()
 		result=result.merge(bounds) if found else bounds
