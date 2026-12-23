@@ -369,6 +369,7 @@ func _prepare_uploaded_wheels()->void:
 	else:
 		return
 	var all:=model.find_children("*","Node3D",true,false)
+	var selections:Array=[]
 	for prefix in prefixes:
 		var parts: Array[Node3D]=[]
 		for node in all:
@@ -386,6 +387,8 @@ func _prepare_uploaded_wheels()->void:
 					parts.append(node)
 		if parts.is_empty():
 			return
+		selections.append(parts)
+	for parts in selections:
 		var group:=Node3D.new()
 		model.add_child(group)
 		for part in parts:
