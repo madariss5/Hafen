@@ -387,7 +387,21 @@ func _prepare_uploaded_wheels()->void:
 					parts.append(node)
 		if parts.is_empty():
 			return
-		selections.append(parts)
+		var roots:Array[Node3D]=[]
+		for part in parts:
+			var nested:=false
+			for other in parts:
+				if other!=part and other.is_ancestor_of(part):
+					nested=true
+					break
+			if not nested:
+				roots.append(part)
+		for part in roots:
+			for previous in selections:
+				for other in previous:
+					if other==part or other.is_ancestor_of(part) or part.is_ancestor_of(other):
+						return
+		selections.append(roots)
 	for parts in selections:
 		var group:=Node3D.new()
 		model.add_child(group)
