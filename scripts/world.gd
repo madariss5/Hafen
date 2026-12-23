@@ -391,6 +391,12 @@ func _residential_garden(c:Vector3)->void:
 	for side in [-1,1]:
 		_box(c+Vector3(side*12.0,0.188,0),Vector3(5.2,0.016,25.0),grass)
 		_box(c+Vector3(side*14.50,0.205,0),Vector3(0.14,0.04,25.0),concrete)
+		# Plant inside garden wings, not across the entrance or pavement.
+		for offset in [-9.0,-5.0,5.0,9.0]:
+			_plaza_shrub(c+Vector3(side*13.4,0.18,float(offset)))
+		var soil:=_furniture_mat("514637",0.96)
+		for offset in [-7.0,7.0]:
+			_box(c+Vector3(side*13.4,0.204,float(offset)),Vector3(1.25,0.025,2.1),soil)
 	_box(c+Vector3(0,0.188,-13.1),Vector3(18.0,0.016,5.0),grass)
 	_box(c+Vector3(0,0.201,-13.1),Vector3(2.1,0.014,5.0),concrete)
 
