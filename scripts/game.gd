@@ -254,10 +254,7 @@ func _spawn_traffic(stream:=false) -> void:
 		print("HAFEN_TRAFFIC_INSTANTIATE ",path)
 		var mesh:Node3D=packed.instantiate()
 		node.add_child(mesh)
-		# Moving traffic does not contribute to baked global illumination.
-		for child in mesh.find_children("*","MeshInstance3D",true,false):
-			var visual:=child as MeshInstance3D
-			visual.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		# StreetTraffic.configure_visual configures GI and materials in one traversal.
 		var box:AABB
 		if bounds_cache.has(path):
 			box=bounds_cache[path].box
@@ -268,9 +265,8 @@ func _spawn_traffic(stream:=false) -> void:
 				mesh.rotation.y+=PI/2
 				box=world._bounds(mesh)
 			bounds_cache[path]={"box":box,"yaw":mesh.rotation.y}
-		var factor:=1.0
-		mesh.scale*=factor
-		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
+		var center:=box.get_center()
+		mesh.position-=Vector3(center.x,box.position.y,center.z)
 		node.set_meta("lane",i)
 		var cruise:=9.6+float((i*7)%5)*0.82
 		node.set_meta("cruise_speed",cruise)
