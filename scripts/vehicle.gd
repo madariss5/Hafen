@@ -148,23 +148,19 @@ func _build_shadow()->void:
 	add_child(shadow_patch)
 	shadow_patch.top_level=true
 
-func _ground_shadow()->void:
-	var ground:=0.0
-	var count:=0
-	var normal:=Vector3.ZERO
-	for wheel in wheel_nodes:
-		if wheel.is_in_contact():
-			count+=1
-			ground+=wheel.get_contact_point().y
-			normal+=wheel.get_contact_normal()
-	shadow_patch.visible=count>=3
-	if count>=3:
+func _ground_shadow(count:int,ground:float,normal:Vector3)->void:
+	var supported:=count>=3
+	if shadow_patch.visible!=supported:
+		shadow_patch.visible=supported
+	if supported:
 		var up:=normal.normalized()
 		var right:=up.cross(global_basis.z).normalized()
 		if right.length_squared()<0.8:
 			return
 		var point:=Vector3(position.x,ground/count+0.009,position.z)
-		shadow_patch.global_transform=Transform3D(Basis(right,up,right.cross(up)),point)
+		var pose:=Transform3D(Basis(right,up,right.cross(up)),point)
+		if shadow_patch.global_transform!=pose:
+			shadow_patch.global_transform=pose
 
 func drive(dt: float) -> void:
 	var velocity:=linear_velocity
@@ -174,6 +170,8 @@ func drive(dt: float) -> void:
 	# Read the actual suspension contacts once per physics step. The default
 	# surface remains asphalt; grass/curbs supply lower grip and rolling drag.
 	var grounded:=0
+	var ground_height:=0.0
+	var ground_normal:=Vector3.ZERO
 	var grip_sum:=0.0
 	var rolling_sum:=0.0
 	var spinning:=0.0
@@ -192,6 +190,8 @@ func drive(dt: float) -> void:
 				spinning+=absf(wheel.get_rpm())*TAU*(wheel.wheel_radius-0.035)/60.0
 				count+=1
 			grounded+=1
+			ground_height+=wheel.get_contact_point().y
+			ground_normal+=wheel.get_contact_normal()
 			grip_sum+=grip
 			rolling_sum+=rolling
 		# Rear wheels lose lateral grip under a moving handbrake lock.
@@ -283,7 +283,7 @@ func drive(dt: float) -> void:
 		var pitch_axis:=chassis_basis.x.normalized()
 		var pitch_rate:=angular_velocity.dot(pitch_axis)
 		apply_torque(-pitch_axis*mass*pitch_rate*1.35)
-	_ground_shadow()
+	_ground_shadow(grounded,ground_height,ground_normal)
 	_capture_wheel_poses()
 	_update_lights()
 	_tick_audio(dt)
