@@ -94,11 +94,14 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 	var front:Array[BaseMaterial3D]=[]
 	var wheels:Array[Dictionary]=[]
 	var copies:Dictionary={}
+	var shadow_meshes:Array[MeshInstance3D]=[]
 	for child in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
 		if not mi.mesh:
 			continue
 		mi.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		if mi.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			shadow_meshes.append(mi)
 		if OS.has_feature("android"):
 			mi.lod_bias=0.65
 		for surface in range(mi.mesh.get_surface_count()):
@@ -136,7 +139,7 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 		var wheel:=model.find_child(name,true,false) as Node3D
 		if wheel:
 			wheels.append({"node":wheel,"basis":wheel.basis,"front":"Front" in name})
-	return {"rear":rear,"front":front,"wheels":wheels,"phase":0.0,"lights":-1}
+	return {"rear":rear,"front":front,"wheels":wheels,"phase":0.0,"lights":-1,"shadow_meshes":shadow_meshes,"shadows_active":true}
 
 static func update_visual(data:Dictionary,dt:float,speed:float,steer:float,braking:bool,night:bool,nearby:bool)->void:
 	var phase:=fposmod(float(data.phase)+speed*dt/0.34,TAU)
@@ -157,3 +160,14 @@ static func update_visual(data:Dictionary,dt:float,speed:float,steer:float,braki
 	for material in data.front:
 		material.emission_energy_multiplier=3.0 if night else 0.02
 
+
+static func update_shadows(data:Dictionary,distance_sq:float)->void:
+	var active:bool=data.get("shadows_active",true)
+	var limit:=85.0 if active else 70.0
+	var wanted:=distance_sq<limit*limit
+	if wanted==active:
+		return
+	data.shadows_active=wanted
+	for mesh in data.get("shadow_meshes",[]):
+		if is_instance_valid(mesh):
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if wanted else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
