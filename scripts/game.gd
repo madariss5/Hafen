@@ -457,10 +457,12 @@ func _apply_day() -> void:
 	var solar_elevation:=sin(ang)
 	var day:=smoothstep(-0.15,0.28,solar_elevation)
 	var solar_pitch:=-solar_elevation*67.0
+	var solar_yaw:=35.0+cos(ang)*75.0
+	var stable_yaw:=snappedf(solar_yaw,0.5 if safe_mode else 0.1)
 	# Avoid tiny direction changes that destabilize the shadow projection.
 	var stable_pitch:=snappedf(solar_pitch,0.5 if safe_mode else 0.1)
-	if absf(sun.rotation_degrees.x-stable_pitch)>0.05 or absf(sun.rotation_degrees.y-35.0)>0.05:
-		sun.rotation_degrees=Vector3(stable_pitch,35.0,0)
+	if absf(sun.rotation_degrees.x-stable_pitch)>0.05 or absf(sun.rotation_degrees.y-stable_yaw)>0.05:
+		sun.rotation_degrees=Vector3(stable_pitch,stable_yaw,0)
 	# Twilight gradually loses direct sunlight. Night no longer has a bright
 	# sun casting daytime shadows; atmospheric/sky lighting remains.
 	sun.light_energy=day*(0.50+maxf(0.0,solar_elevation)*1.12)
