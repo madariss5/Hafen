@@ -327,6 +327,8 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progr
 					_lot(c)
 			elif is_square:
 				_public_square(c, i==-1)
+			elif downtown and i==2 and j==-2:
+				_dealership(c)
 			else:
 				var profile := rng.randi_range(0,4)
 				var stories := rng.randi_range(2,7) if downtown else rng.randi_range(1,3)
@@ -374,6 +376,27 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progr
 					var tactile:=_mat("c7b58d",0.92)
 					_box(c+Vector3(corner*7.0,0.185,side*9.5),Vector3(0.8,0.025,1.8),tactile)
 					_box(c+Vector3(side*9.5,0.185,corner*7.0),Vector3(1.8,0.025,0.8),tactile)
+
+func _dealership(c:Vector3)->void:
+	var frame:=_furniture_mat("333c43",0.48)
+	var facade:=_furniture_mat("a7adb2",0.65)
+	var glazing:=_furniture_mat("486678",0.22)
+	# Rear showroom, with a separate forecourt and clear perimeter.
+	_solid(c+Vector3(0,2.7,7.0),Vector3(24.0,5.04,13.0),facade)
+	_box(c+Vector3(0,5.35,7.0),Vector3(25.0,0.38,14.0),frame)
+	for bay in range(-5,6):
+		_box(c+Vector3(float(bay)*2.1,2.35,0.43),Vector3(1.98,3.8,0.12),glazing)
+		_box(c+Vector3(float(bay)*2.1-1.05,2.35,0.34),Vector3(0.10,3.95,0.15),frame)
+	_box(c+Vector3(0,4.65,0.29),Vector3(12.0,0.65,0.16),frame)
+	_sign(c+Vector3(0,4.65,0.18),PI,"HAFEN MOTORS",0.43)
+	_box(c+Vector3(0,0.19,-8.0),Vector3(26.0,0.016,14.0),asphalt)
+	for x in [-10.0,-6.8,-3.6,3.6,6.8,10.0]:
+		for edge in [-1,1]:
+			_box(c+Vector3(float(x)+edge*1.42,0.207,-9.8),Vector3(0.09,0.012,5.5),paint)
+		_box(c+Vector3(float(x),0.207,-7.05),Vector3(2.84,0.012,0.09),paint)
+	# Central access aisle remains unobstructed.
+	for side in [-1,1]:
+		_box(c+Vector3(side*12.7,0.22,-8.0),Vector3(0.16,0.07,13.5),concrete)
 
 func _district_style(c:Vector3)->String:
 	if c.z>105.0 or c.x>380.0:
