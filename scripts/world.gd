@@ -211,15 +211,21 @@ func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> vo
 	var basis := Basis(Vector3.UP, yaw).scaled_local(size)
 	groups[key].append(Transform3D(basis, p))
 
+var static_box_shapes:Dictionary={}
+
 func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	_box(p, size, material)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
-	var collision := BoxShape3D.new()
+	var collision:BoxShape3D=static_box_shapes.get(size)
+	if collision==null:
+		collision=BoxShape3D.new()
+		collision.size=size
+		if static_box_shapes.size()<512:
+			static_box_shapes[size]=collision
 	if material==concrete and size.y<=0.25:
 		body.set_meta("tire_grip",0.88)
 		body.set_meta("rolling_resistance",0.20)
-	collision.size = size
 	shape.shape = collision
 	body.add_child(shape)
 	body.position = p
