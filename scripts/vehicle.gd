@@ -469,9 +469,10 @@ func _build_wheels() -> void:
 				if radius_y>0.20 and radius_y<0.7:
 					model.position.y+=radius_y-pivot.y
 				print("GT wheel radius=",radius_y," original pivot=",pivot.y)
+			var chassis_inverse:=global_transform.affine_inverse()
 			for i in range(4):
 				var visual := found[i]
-				var relative := global_transform.affine_inverse() * visual.global_transform
+				var relative := chassis_inverse * visual.global_transform
 				var center := relative.origin
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
@@ -483,7 +484,7 @@ func _build_wheels() -> void:
 					mi.lod_bias=2.0 if OS.has_feature("android") else 8.0
 					if not mi.mesh:
 						continue
-					var xf:=global_transform.affine_inverse()*mi.global_transform
+					var xf:=chassis_inverse*mi.global_transform
 					for surface in range(mi.mesh.get_surface_count()):
 						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 						for vertex in vertices:
