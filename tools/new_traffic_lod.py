@@ -37,6 +37,8 @@ for name in names:
     after = sum(triangles(o) for o in meshes)
     out = dest / (name + ".glb")
     bpy.ops.export_scene.gltf(filepath=str(out.resolve()), export_format="GLB", export_animations=False)
+    if after > before:
+        raise RuntimeError("Traffic mesh reduction increased triangle count: " + name)
     if not out.is_file() or after <= 0:
         raise RuntimeError("Traffic export failed: " + name)
     print(f"TRAFFIC LOD {name}: {before} -> {after} triangles; target={budget}, protected={fixed}, ratio={ratio:.3f}")
