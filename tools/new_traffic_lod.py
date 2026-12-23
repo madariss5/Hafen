@@ -18,16 +18,20 @@ for name in names:
     before = sum(triangles(o) for o in meshes)
     if not before:
         raise RuntimeError("Empty traffic model: " + name)
-    for obj in meshes:
-        n = triangles(obj)
-        if n < 500 or obj.data.shape_keys or any(m.type == "ARMATURE" for m in obj.modifiers):
-            continue
+    # Budget total geometry rather than applying the same ratio to every car.
+    eligible = [o for o in meshes if triangles(o) >= 500 and not o.data.shape_keys
+                and not any(m.type == "ARMATURE" for m in o.modifiers)]
+    reducible = sum(triangles(o) for o in eligible)
+    fixed = before - reducible
+    budget = 12000
+    ratio = max(0.12, min(0.45, (budget - fixed) / max(1, reducible)))
+    for obj in eligible:
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
         if obj.data.users > 1:
             obj.data = obj.data.copy()
         mod = obj.modifiers.new("Traffic reduction", "DECIMATE")
-        mod.ratio = 0.45
+        mod.ratio = ratio
         bpy.ops.object.modifier_apply(modifier=mod.name)
         obj.select_set(False)
     after = sum(triangles(o) for o in meshes)
@@ -35,4 +39,6 @@ for name in names:
     bpy.ops.export_scene.gltf(filepath=str(out.resolve()), export_format="GLB", export_animations=False)
     if not out.is_file() or after <= 0:
         raise RuntimeError("Traffic export failed: " + name)
-    print(f"TRAFFIC LOD {name}: {before} -> {after} triangles")
+    print(f"TRAFFIC LOD {name}: {before} -> {after} triangles; target={budget}, protected={fixed}, ratio={ratio:.3f}")
+    if after > budget:
+        print(f"TRAFFIC LOD WARNING {name}: protected geometry or decimation limits exceed target")
