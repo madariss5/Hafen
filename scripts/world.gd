@@ -203,8 +203,9 @@ func _mat(hex: String, rough: float, metallic: float = 0.0) -> StandardMaterial3
 
 func _box(p: Vector3, size: Vector3, material: Material, yaw: float = 0.0) -> void:
 	# Smaller spatial batches allow the renderer to reject off-camera geometry.
-	var tile := Vector2i(floori(p.x / 48.0), floori(p.z / 48.0))
-	var key := [tile, material, size.y>0.04 and material!=asphalt]
+	var tile_span:=24.0 if safe_mode and size.y>0.04 and material!=asphalt else 48.0
+	var tile := Vector2i(floori(p.x / tile_span), floori(p.z / tile_span))
+	var key := [tile, material, size.y>0.04 and material!=asphalt, tile_span]
 	if not groups.has(key):
 		groups[key] = []
 	var basis := Basis(Vector3.UP, yaw).scaled_local(size)
