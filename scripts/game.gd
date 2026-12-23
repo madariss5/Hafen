@@ -579,7 +579,10 @@ func _traffic(dt: float) -> void:
 		if nearby and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
 			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
-		StreetTraffic.update_visual(node.get_meta("visual"),dt,current_speed,turn,braking,world.night_active,nearby)
+		var visual_data:Dictionary=node.get_meta("visual")
+		if safe_mode and refresh_ai:
+			StreetTraffic.update_shadows(visual_data,distance_sq)
+		StreetTraffic.update_visual(visual_data,dt,current_speed,turn,braking,world.night_active,nearby)
 
 func _position_traffic(node:Node3D,distance:float)->void:
 	if node.has_meta("city_route"):
