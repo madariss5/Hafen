@@ -230,6 +230,10 @@ func _spawn_traffic(stream:=false) -> void:
 	for i in range(8 if safe_mode else 18):
 		# All five existing licensed street LOD models, no extra moving vehicles.
 		var path:String=Catalog.CARS[i%Catalog.CARS.size()].traffic
+		if safe_mode:
+			var reduced_path:=path.replace("/new_cars/","/new_traffic/")
+			if ResourceLoader.exists(reduced_path):
+				path=reduced_path
 		if not ResourceLoader.exists(path):
 			continue
 		var node:=Node3D.new()
