@@ -225,6 +225,8 @@ func _load_android_traffic()->void:
 		npc.visible=not showroom_active
 
 func _spawn_traffic(stream:=false) -> void:
+	var scene_cache:Dictionary={}
+	var bounds_cache:Dictionary={}
 	for i in range(8 if safe_mode else 18):
 		# All five existing licensed street LOD models, no extra moving vehicles.
 		var path:String=Catalog.CARS[i%Catalog.CARS.size()].traffic
@@ -233,7 +235,9 @@ func _spawn_traffic(stream:=false) -> void:
 		var node:=Node3D.new()
 		add_child(node)
 		var packed:PackedScene
-		if stream:
+		if scene_cache.has(path):
+			packed=scene_cache[path]
+		elif stream:
 			print("HAFEN_TRAFFIC_REQUEST ",path)
 			if ResourceLoader.load_threaded_request(path,"PackedScene",false)==OK:
 				var deadline:=Time.get_ticks_msec()+(30000 if OS.has_feature("android") else 15000)
@@ -246,6 +250,7 @@ func _spawn_traffic(stream:=false) -> void:
 		if not packed:
 			node.queue_free()
 			continue
+		scene_cache[path]=packed
 		print("HAFEN_TRAFFIC_INSTANTIATE ",path)
 		var mesh:Node3D=packed.instantiate()
 		node.add_child(mesh)
@@ -253,10 +258,16 @@ func _spawn_traffic(stream:=false) -> void:
 		for child in mesh.find_children("*","MeshInstance3D",true,false):
 			var visual:=child as MeshInstance3D
 			visual.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-		var box:=world._bounds(mesh)
-		if box.size.x>box.size.z:
-			mesh.rotation.y+=PI/2
+		var box:AABB
+		if bounds_cache.has(path):
+			box=bounds_cache[path].box
+			mesh.rotation.y=float(bounds_cache[path].yaw)
+		else:
 			box=world._bounds(mesh)
+			if box.size.x>box.size.z:
+				mesh.rotation.y+=PI/2
+				box=world._bounds(mesh)
+			bounds_cache[path]={"box":box,"yaw":mesh.rotation.y}
 		var factor:=1.0
 		mesh.scale*=factor
 		mesh.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)*factor
