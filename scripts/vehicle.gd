@@ -767,7 +767,7 @@ func _layer_parts(node:Node3D)->void:
 func _rebuild_custom_wheels()->void:
 	_clear_parts(custom_wheels)
 	_clear_parts(brake_frames)
-	var custom:bool=not wheel_rigs.is_empty() and (int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id in ["mazda_rx7","bmw_m2"] and int(tune.rim)>0))
+	var custom:bool=wheel_rigs.size()==4 and wheel_widths.size()==4 and wheel_centers.size()==4 and wheel_radii.size()==4 and (int(tune.wheel_style)>0 or int(tune.rim_diameter)>0 or int(tune.tire_width)>0 or int(tune.caliper)>0 or (spec.id in ["mazda_rx7","bmw_m2"] and int(tune.rim)>0))
 	for v in wheel_visuals:
 		v.visible=not custom
 	if not custom:
@@ -911,7 +911,7 @@ func _rebuild_aero()->void:
 		parts_root=null
 	if int(tune.kit)+int(tune.front)+int(tune.rear)+int(tune.skirts)+int(tune.fenders)+int(tune.spoiler)+int(tune.exhaust_tip)+int(tune.canards)+int(tune.tow_hook)+int(tune.plate)+int(tune.underglow)==0:
 		return
-	if wheel_centers.size()!=4:
+	if wheel_centers.size()!=4 or wheel_widths.size()!=4 or wheel_radii.size()!=4:
 		return
 	_measure_aero()
 	parts_root=Node3D.new()
