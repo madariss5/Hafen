@@ -353,7 +353,68 @@ func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	wheel_nodes.append(wheel)
 	return wheel
 
+func _prepare_uploaded_wheels()->void:
+	if not str(spec.path).begins_with("res://assets/new_cars/"):
+		return
+	var groups: Array[Node3D]=[]
+	var prefixes: Array[String]=[]
+	if spec.id=="bmw_e34_stance":
+		prefixes.assign(["wheel FL","wheel FR","wheel RL","wheel RR"])
+	elif spec.id=="bmw_e36_coupe":
+		prefixes.assign(["wheel_FL_mesh","wheel_FR_mesh","wheel_RL_mesh","wheel_RR_mesh"])
+	elif spec.id=="bmw_e30":
+		prefixes.assign(["BMW_E30_M3_RIM_1","BMW_E30_M3_RIM.002_6","BMW_E30_M3_RIM.001_11","BMW_E30_M3_RIM.003_16"])
+	elif spec.id=="bmw_e60":
+		prefixes.assign(["bmw_m5_09_wheel_wheel_tire_","bmw_m5_09_wheel_wheel_tire_001","bmw_m5_09_wheel_wheel_tire_002","bmw_m5_09_wheel_wheel_tire_003"])
+	else:
+		return
+	var all:=model.find_children("*","Node3D",true,false)
+	for prefix in prefixes:
+		var parts: Array[Node3D]=[]
+		for node in all:
+			var n:=node as Node3D
+			if spec.id=="bmw_e36_coupe":
+				if str(n.name).begins_with(prefix) and not n is MeshInstance3D:
+					parts.append(n)
+			elif str(n.name)==prefix.replace(".","_") or str(n.name)==prefix:
+				parts.append(n)
+		if spec.id=="bmw_e30":
+			var tire_names:=["BMW_E30_M3_TIRE_2","BMW_E30_M3_TIRE.002_7","BMW_E30_M3_TIRE.001_12","BMW_E30_M3_TIRE.003_17"]
+			var tire_name:String=tire_names[prefixes.find(prefix)]
+			for node in all:
+				if str(node.name)==tire_name or str(node.name)==tire_name.replace(".","_"):
+					parts.append(node)
+		if parts.is_empty():
+			return
+		var group:=Node3D.new()
+		model.add_child(group)
+		for part in parts:
+			part.reparent(group,true)
+		var bounds:=_node_bounds(group)
+		var center:=group.to_global(bounds.get_center())
+		var children:=group.get_children()
+		var transforms:Array[Transform3D]=[]
+		for child in children:
+			transforms.append(child.global_transform)
+		group.global_position=center
+		for i in range(children.size()):
+			children[i].global_transform=transforms[i]
+		groups.append(group)
+	if groups.size()!=4:
+		return
+	groups.sort_custom(func(a:Node3D,b:Node3D)->bool: return to_local(a.global_position).z>to_local(b.global_position).z)
+	var names:=["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+	for axle in range(2):
+		var first:=groups[axle*2]
+		var second:=groups[axle*2+1]
+		if to_local(first.global_position).x<to_local(second.global_position).x:
+			groups[axle*2]=second
+			groups[axle*2+1]=first
+	for i in range(4):
+		groups[i].name=names[i]
+
 func _build_wheels() -> void:
+	_prepare_uploaded_wheels()
 	if premium and model:
 		var names := ["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
 		var found: Array[Node3D] = []
@@ -436,7 +497,7 @@ func _build_wheels() -> void:
 			var center := Vector3(side*hx,radius,z)
 			var wheel := _new_wheel(center,radius,z==front)
 			var path := "res://assets/vehicles/kenney/wheel-default.glb"
-			if not spec.get("district",false) and ResourceLoader.exists(path):
+			if not str(spec.path).begins_with("res://assets/new_cars/") and not spec.get("district",false) and ResourceLoader.exists(path):
 				var vis := (load(path) as PackedScene).instantiate() as Node3D
 				wheel.add_child(vis)
 				var b := _node_bounds(vis)
