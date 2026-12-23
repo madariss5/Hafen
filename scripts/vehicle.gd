@@ -367,7 +367,19 @@ func _prepare_uploaded_wheels()->void:
 	elif spec.id=="bmw_e60":
 		prefixes.assign(["bmw_m5_09_wheel_wheel_tire_","bmw_m5_09_wheel_wheel_tire_001","bmw_m5_09_wheel_wheel_tire_002","bmw_m5_09_wheel_wheel_tire_003"])
 	else:
-		return
+		# Accept explicitly named wheel assemblies, never guess from body meshes.
+		var aliases:Array=[["wheelfl","wheelfrontleft","frontleftwheel","wheel_lf"],["wheelfr","wheelfrontright","frontrightwheel","wheel_rf"],["wheelrl","wheelrearleft","rearleftwheel","wheel_lr"],["wheelrr","wheelrearright","rearrightwheel","wheel_rr"]]
+		for names in aliases:
+			var matches:Array[Node3D]=[]
+			for child in model.find_children("*","Node3D",true,false):
+				var key:=str(child.name).to_lower().replace("_","").replace(" ","").replace("-","")
+				for alias in names:
+					if key==str(alias).replace("_",""):
+						matches.append(child)
+						break
+			if matches.size()!=1:
+				return
+			prefixes.append(str(matches[0].name))
 	var all:=model.find_children("*","Node3D",true,false)
 	var selections:Array=[]
 	for prefix in prefixes:
