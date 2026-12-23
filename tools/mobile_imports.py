@@ -9,7 +9,7 @@ for path in Path("assets").rglob("*.import"):
     name=path.as_posix()
     if "/sky/" in name:
         continue
-    limit=1024 if any(x in name for x in ("/real_traffic/","/canopy/")) else (2048 if "/district/" in name else (3072 if "/vehicles/real/" in name else 4096))
+    limit=1024 if any(x in name for x in ("/real_traffic/","/new_traffic/","/canopy/")) else (2048 if "/district/" in name else (3072 if "/vehicles/real/" in name else 4096))
     settings={"compress/mode":"2","compress/high_quality":"false","mipmaps/generate":"true","process/size_limit":str(limit)}
     if "/streets/" in name and name.endswith("_normal.png.import"):
         settings["compress/normal_map"]="1"
