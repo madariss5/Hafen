@@ -107,7 +107,8 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 				continue
 			# Reuse already classified and duplicated surfaces on the same car.
 			if copies.has(original):
-				mi.set_surface_override_material(surface,copies[original])
+				if copies[original]!=original:
+					mi.set_surface_override_material(surface,copies[original])
 				continue
 			var key:=original.resource_name.to_lower()
 			var normalized:=key.replace("_","").replace(" ","").replace("-","")
@@ -140,11 +141,13 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 static func update_visual(data:Dictionary,dt:float,speed:float,steer:float,braking:bool,night:bool,nearby:bool)->void:
 	var phase:=fposmod(float(data.phase)+speed*dt/0.34,TAU)
 	data.phase=phase
-	if nearby:
+	if nearby and not data.wheels.is_empty():
+		var roll_basis:=Basis(Vector3.RIGHT,phase)
+		var steer_basis:=Basis(Vector3.UP,steer)
 		for entry in data.wheels:
 			var wheel:Node3D=entry.node
 			var base:Basis=entry.basis
-			wheel.basis=Basis(Vector3.UP,steer if entry.front else 0.0)*base*Basis(Vector3.RIGHT,phase)
+			wheel.basis=(steer_basis*base if entry.front else base)*roll_basis
 	var state:=int(braking)+int(night)*2
 	if int(data.lights)==state:
 		return
