@@ -476,13 +476,14 @@ func _build_wheels() -> void:
 						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 						for vertex in vertices:
 							var offset:Vector3=xf*vertex-center
-							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length())
+							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length_squared())
 							min_y=minf(min_y,offset.y)
 							max_y=maxf(max_y,offset.y)
+				measured_radius=sqrt(measured_radius)
 				if measured_radius>=0.24 and measured_radius<=0.7:
 					radius=measured_radius
 				# M2 front meshes may include longitudinal protrusions; use vertical tire diameter.
-				if spec.id=="bmw_m2" and i<2 and max_y>min_y:
+				if ((spec.id=="bmw_m2" and i<2) or str(spec.path).begins_with("res://assets/new_cars/")) and max_y>min_y:
 					var vertical_radius:=(max_y-min_y)*0.5
 					if vertical_radius>=0.24 and vertical_radius<=0.7:
 						radius=vertical_radius
