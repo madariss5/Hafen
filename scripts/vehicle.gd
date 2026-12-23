@@ -911,9 +911,11 @@ func _bind_lenses()->void:
 						indicator_right.append(lens)
 				elif "reverselight" in key:
 					lens.emission=Color("f7f6ec")
+					lens.emission_energy_multiplier=0.0
 					reverse_leds.append(lens)
 				elif "brakelight" in key:
 					lens.emission=Color("ff1606")
+					lens.emission_energy_multiplier=0.0
 					rear_leds.append(lens)
 					if "turnl" in key:
 						rear_turn_left.append(lens)
@@ -921,6 +923,7 @@ func _bind_lenses()->void:
 						rear_turn_right.append(lens)
 				else:
 					lens.emission=Color("d9efff")
+					lens.emission_energy_multiplier=0.0
 					front_leds.append(lens)
 					var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
 					var sum_l:=Vector3.ZERO
@@ -1023,7 +1026,9 @@ func _build_headlight_projectors(side:float,front:float)->void:
 				break
 		lamp.rotation_degrees = Vector3(-6,180,0)
 		lamp.spot_range = 42.0
-		lamp.spot_angle = 33.0
+		lamp.spot_angle = 29.0
+		lamp.spot_angle_attenuation=1.6
+		lamp.shadow_enabled=false
 		lamp.light_energy = 0.0
 		lamp.visible=false
 		lamp.light_color = Color("fff1dc")
@@ -1294,19 +1299,20 @@ var last_light_state:int=-1
 
 func _update_lights() -> void:
 	var phase:=Time.get_ticks_msec()%800<400
-	var state:=int(brake_in>0.04 or handbrake) | (int(reverse)<<1) | (int(lights_on)<<2) | ((signal_dir+1)<<3) | (int(phase and signal_dir!=0)<<5) | (int(tune.headlights)<<6)
+	var braking:=brake_in>0.04 or handbrake
+	var state:=int(braking) | (int(reverse)<<1) | (int(lights_on)<<2) | ((signal_dir+1)<<3) | (int(phase and signal_dir!=0)<<5) | (int(tune.headlights)<<6)
 	if state==last_light_state:
 		return
 	last_light_state=state
 	for lens in rear_leds:
-		lens.emission_energy_multiplier=5.5 if brake_in>0.04 or handbrake else (1.95 if lights_on else 0.79)
+		lens.emission_energy_multiplier=7.0 if braking else (1.65 if lights_on else 0.0)
 	for lens in reverse_leds:
-		lens.emission_energy_multiplier=3.0 if reverse else 0.0
+		lens.emission_energy_multiplier=4.5 if reverse else 0.0
 	for lens in front_leds:
-		lens.emission_energy_multiplier=5.8 if lights_on else 0.58
+		lens.emission_energy_multiplier=6.2 if lights_on else 0.35
 	for lamp in tails:
-		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=4.0 if brake_in>0.04 or handbrake else (1.1 if lights_on else 0.28)
-	var blink := Time.get_ticks_msec() % 800 < 400
+		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=5.5 if braking else (1.1 if lights_on else 0.0)
+	var blink := phase
 	var left_on:=signal_dir<0 and blink
 	var right_on:=signal_dir>0 and blink
 	if front_blink_l:
@@ -1317,13 +1323,13 @@ func _update_lights() -> void:
 	if indicator_right.is_empty() and not spec.get("refined",false):
 		_set_blink(blink_r,right_on)
 	for lens in indicator_left:
-		lens.emission_energy_multiplier=4.2 if left_on else 0.04
+		lens.emission_energy_multiplier=5.5 if left_on else 0.0
 	for lens in indicator_right:
-		lens.emission_energy_multiplier=4.2 if right_on else 0.04
+		lens.emission_energy_multiplier=5.5 if right_on else 0.0
 	for lens in rear_turn_left:
-		lens.emission_energy_multiplier=5.0 if left_on else 0.05
+		lens.emission_energy_multiplier=6.0 if left_on else (7.0 if braking else (1.65 if lights_on else 0.0))
 	for lens in rear_turn_right:
-		lens.emission_energy_multiplier=5.0 if right_on else 0.05
+		lens.emission_energy_multiplier=6.0 if right_on else (7.0 if braking else (1.65 if lights_on else 0.0))
 	var active:=left_on or right_on
 	if signal_dir!=0 and blink!=blink_was_on and signal_click:
 		signal_click.pitch_scale=1.10 if active else 0.86
