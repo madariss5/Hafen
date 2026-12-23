@@ -714,6 +714,9 @@ func _apply_real_paint()->void:
 				continue
 			var key:=src.resource_name.to_lower()
 			var is_paint:bool="paint 1" in key or "paint_1" in key
+			if str(spec.path).begins_with("res://assets/new_cars/"):
+				var normalized:=key.replace("_","").replace(" ","").replace("-","")
+				is_paint=is_paint or normalized in ["bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"]
 			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
 			if not is_paint and not is_window:
 				continue
@@ -723,6 +726,8 @@ func _apply_real_paint()->void:
 			var mat:=src.duplicate() as StandardMaterial3D
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if is_paint:
+				if str(spec.path).begins_with("res://assets/new_cars/") and not tune.painted and int(tune.finish)==0 and int(tune.vinyl)==0:
+					continue
 				if tune.painted:
 					mat.albedo_color=paint
 				mat.metallic=[0.32,0.65,0.20,0.04][int(tune.finish)]
