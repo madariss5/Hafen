@@ -224,6 +224,26 @@ func _solid(p: Vector3, size: Vector3, material: Material) -> void:
 	body.position = p
 	add_child(body)
 
+func _pack_instance_transforms(transforms:Array)->PackedFloat32Array:
+	var buffer:=PackedFloat32Array()
+	buffer.resize(transforms.size()*12)
+	for i in range(transforms.size()):
+		var t:Transform3D=transforms[i]
+		var j:=i*12
+		buffer[j]=t.basis.x.x
+		buffer[j+1]=t.basis.y.x
+		buffer[j+2]=t.basis.z.x
+		buffer[j+3]=t.origin.x
+		buffer[j+4]=t.basis.x.y
+		buffer[j+5]=t.basis.y.y
+		buffer[j+6]=t.basis.z.y
+		buffer[j+7]=t.origin.y
+		buffer[j+8]=t.basis.x.z
+		buffer[j+9]=t.basis.y.z
+		buffer[j+10]=t.basis.z.z
+		buffer[j+11]=t.origin.z
+	return buffer
+
 func _flush(stream:=false) -> void:
 	var count:=0
 	var cube:=BoxMesh.new()
@@ -234,8 +254,7 @@ func _flush(stream:=false) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = cube
 		mm.instance_count = transforms.size()
-		for i in range(transforms.size()):
-			mm.set_instance_transform(i, transforms[i])
+		mm.buffer=_pack_instance_transforms(transforms)
 		instance.multimesh = mm
 		instance.material_override = key[1]
 		# Separate flat markings from shadow-casting geometry even when they share a material.
@@ -1144,8 +1163,7 @@ func _flush_trees(stream:=false)->void:
 		multimesh.mesh=authored_tree_parts[key[1]][key[2]].mesh
 		var transforms:Array=authored_tree_groups[key]
 		multimesh.instance_count=transforms.size()
-		for i in range(transforms.size()):
-			multimesh.set_instance_transform(i,transforms[i])
+		multimesh.buffer=_pack_instance_transforms(transforms)
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=multimesh
 		group.visibility_range_end=215.0
@@ -1163,8 +1181,7 @@ func _flush_trees(stream:=false)->void:
 		mesh.transform_format=MultiMesh.TRANSFORM_3D
 		mesh.mesh=canopies[key[1]]
 		mesh.instance_count=transforms.size()
-		for i in range(transforms.size()):
-			mesh.set_instance_transform(i,transforms[i])
+		mesh.buffer=_pack_instance_transforms(transforms)
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mesh
 		group.visibility_range_end=215
