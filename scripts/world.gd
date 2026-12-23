@@ -1255,6 +1255,11 @@ func _bounds(node: Node3D) -> AABB:
 
 func _harbor(stream:=false) -> void:
 	# Quay road, warehouse halls, loading aprons, containers and cranes.
+	var container_materials:Array[StandardMaterial3D]=[]
+	for color in ["a54c37","3a707d","b8a47a","425665"]:
+		container_materials.append(_mat(color,0.7,0.25))
+	var rubber:=_mat("292b2c",0.94)
+	var safety:=_mat("c7a32b",0.72)
 	_solid(Vector3(0,0.1,208),Vector3(410,0.2,32),concrete)
 	_solid(Vector3(0,-0.6,225),Vector3(410,1.7,1.3),concrete)
 	for side in [-1,1]:
@@ -1266,7 +1271,7 @@ func _harbor(stream:=false) -> void:
 				_box(p+Vector3(float(j)*8,2.5,-8.12),Vector3(5,4.6,0.16),dark)
 		for i in range(8):
 			var p := Vector3(float(side)*(18.0+float(i)*5.0),1.34,222)
-			_container(p, _mat(["a54c37","3a707d","b8a47a","425665"][i%4],0.7,0.25))
+			_container(p,container_materials[i%4])
 			if stream:
 				await get_tree().process_frame
 		var p := Vector3(side*190,0,220)
@@ -1276,6 +1281,8 @@ func _harbor(stream:=false) -> void:
 		_box(p+Vector3(0,17,7),Vector3(1.0,0.7,16),_mat("a18a39",0.63,0.35))
 	for i in range(-18,19):
 		_box(Vector3(float(i)*11,0.55,224),Vector3(0.45,0.85,0.45),dark)
+		_box(Vector3(float(i)*11,0.86,224),Vector3(0.46,0.12,0.46),safety)
+		_box(Vector3(float(i)*11,-0.65,225.72),Vector3(1.25,1.1,0.28),rubber)
 
 func _container(p: Vector3, m: Material) -> void:
 	_solid(p,Vector3(2.44,2.59,6.06),m)
