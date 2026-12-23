@@ -506,7 +506,7 @@ func _traffic(dt: float) -> void:
 			traffic_directions[agent]=Vector3(sin(agent.rotation.y),0,cos(agent.rotation.y))
 	for node in traffic:
 		var previous:=float(node.get_meta("t"))
-		var direction_now:=Vector3(sin(node.rotation.y),0,cos(node.rotation.y))
+		var direction_now:Vector3=traffic_directions[node] if refresh_ai else Vector3.ZERO
 		var cruise:=float(node.get_meta("cruise_speed",11.0))
 		var current_speed:=float(node.get_meta("signal_speed",cruise))
 		var target_speed:=float(node.get_meta("ai_target_speed",cruise))
@@ -559,8 +559,8 @@ func _traffic(dt: float) -> void:
 		node.set_meta("t",t)
 		var old_yaw:=node.rotation.y
 		_position_traffic(node,t)
-		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36)
 		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
+		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36) if nearby else 0.0
 		if nearby and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
 			turn=clampf(wrapf(atan2(direction.x,direction.y)-node.rotation.y,-PI,PI),-0.36,0.36)
