@@ -489,7 +489,7 @@ func _build_wheels() -> void:
 						var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 						for vertex in vertices:
 							var offset:Vector3=xf*vertex-center
-							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length_squared())
+							measured_radius=maxf(measured_radius,offset.y*offset.y+offset.z*offset.z)
 							min_y=minf(min_y,offset.y)
 							max_y=maxf(max_y,offset.y)
 				measured_radius=sqrt(measured_radius)
@@ -540,7 +540,7 @@ func _build_wheels() -> void:
 
 # Preserve the physics axle and roll, but reconstruct the third axis using a
 # cross product so the mesh transform has determinant +1 even during steering.
-func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
+func _wheel_pose(wheel:VehicleWheel3D,index:int)->Transform3D:
 	var raw:=wheel.transform
 	var axle:=raw.basis.x.normalized()
 	# Keep the visual axle in the chassis plane; apply configured camber below.
@@ -549,12 +549,11 @@ func _wheel_pose(wheel:VehicleWheel3D)->Transform3D:
 		axle=flat_axle.normalized()
 	var up:=(raw.basis.y-axle*axle.dot(raw.basis.y)).normalized()
 	if axle.length_squared()<0.9 or up.length_squared()<0.9:
-		var fallback_index:=wheel_nodes.find(wheel)
+		var fallback_index:=index
 		if fallback_index>=0 and fallback_index<wheel_rigs.size():
 			return wheel_rigs[fallback_index].transform
 		return Transform3D(Basis.IDENTITY,raw.origin)
 	var basis:=Basis(axle,up,axle.cross(up).normalized())
-	var index:=wheel_nodes.find(wheel)
 	if index>=0 and index<wheel_centers.size():
 		var camber:float=float(tune.camber_front if index<2 else tune.camber_rear)*0.024
 		var forward:=axle.cross(Vector3.UP).normalized()
@@ -578,7 +577,7 @@ func _capture_wheel_poses()->void:
 	if frame==visual_physics_frame:
 		return
 	for i in range(wheel_rigs.size()):
-		var next:=_wheel_pose(wheel_nodes[i])
+		var next:=_wheel_pose(wheel_nodes[i],i)
 		# Recover from invalid physics transforms without snapping the rim to identity.
 		if not next.is_finite():
 			continue
