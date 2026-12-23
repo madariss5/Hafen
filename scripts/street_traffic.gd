@@ -105,12 +105,17 @@ static func configure_visual(model:Node3D,variant:int)->Dictionary:
 			var original:=mi.get_active_material(surface) as BaseMaterial3D
 			if original==null:
 				continue
+			# Reuse already classified and duplicated surfaces on the same car.
+			if copies.has(original):
+				mi.set_surface_override_material(surface,copies[original])
+				continue
 			var key:=original.resource_name.to_lower()
-			var is_paint:bool="paint 1" in key or "paint_1" in key
 			var normalized:=key.replace("_","").replace(" ","").replace("-","")
+			var is_paint:bool=normalized in ["paint1","bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"]
 			var is_rear:bool="brakelight" in normalized or "taillight" in normalized or "rearlight" in normalized
 			var is_front:bool="headlight" in normalized or "headlamp" in normalized
 			if not (is_paint or is_rear or is_front):
+				copies[original]=original
 				continue
 			if not copies.has(original):
 				var mat:=original.duplicate() as BaseMaterial3D
