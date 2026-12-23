@@ -227,7 +227,7 @@ func _spawn_traffic(stream:=false) -> void:
 		if stream:
 			print("HAFEN_TRAFFIC_REQUEST ",path)
 			if ResourceLoader.load_threaded_request(path,"PackedScene",false)==OK:
-				var deadline:=Time.get_ticks_msec()+15000
+				var deadline:=Time.get_ticks_msec()+(30000 if OS.has_feature("android") else 15000)
 				while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec()<deadline:
 					await get_tree().process_frame
 				if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED:
@@ -902,6 +902,9 @@ func _select_car(delta_index:int)->void:
 	var next_spec:Dictionary=Catalog.CARS[next_index]
 	var path:String=str(next_spec.get("path",""))
 	var cached:Resource=showroom_resources.get(path)
+	if OS.has_feature("android"):
+		showroom_resources.clear()
+		showroom_resource_order.clear()
 	if cached==null and not next_spec.has("coach") and not path.is_empty() and ResourceLoader.exists(path):
 		var err:=ResourceLoader.load_threaded_request(path,"PackedScene",false)
 		if err==OK:
@@ -917,7 +920,7 @@ func _select_car(delta_index:int)->void:
 		showroom_resources[path]=cached
 		showroom_resource_order.erase(path)
 		showroom_resource_order.append(path)
-		while showroom_resource_order.size()>2:
+		while showroom_resource_order.size()>(1 if OS.has_feature("android") else 2):
 			showroom_resources.erase(showroom_resource_order.pop_front())
 	if is_instance_valid(car):
 		car.hide()
