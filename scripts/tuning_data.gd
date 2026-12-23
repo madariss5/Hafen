@@ -93,7 +93,7 @@ static func performance(spec:Dictionary,t:Dictionary)->Dictionary:
 	var power:float=float(spec.power)*multiplier
 	var friction:float=2.5+0.22*t.suspension+0.34*t.tires
 	var final_ratio:float=[1.0,1.13,1.26,0.87][int(t.ratio)]
-	var base_ps:float={"bmw_m4":510.0,"nissan_gtr":570.0,"audi_r8":430.0,"mazda_rx7":280.0,"bmw_m2":370.0}.get(spec.id,400.0)
+	var base_ps:float=float(spec.power)*0.1 if str(spec.get("path","")).begins_with("res://assets/new_cars/") else float({"bmw_m4":510.0,"nissan_gtr":570.0,"audi_r8":430.0,"mazda_rx7":280.0,"bmw_m2":370.0}.get(spec.id,400.0))
 	return {"mass":mass,"power":power,"ps":roundi(base_ps*multiplier),"brake":float(spec.brake)*(1.0+0.12*t.brakes),
 		"friction":friction,"final_ratio":final_ratio,"shift_seconds":[0.23,0.18,0.135,0.09][int(t.gearbox)],
 		"rest":[0.24,0.215,0.27,0.30][int(t.ride)],"sound":str(spec.sound) if swap==0 else SOUND[swap],
