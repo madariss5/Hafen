@@ -1046,8 +1046,9 @@ func _bind_lenses()->void:
 					var sum_r:=Vector3.ZERO
 					var num_l:=0
 					var num_r:=0
+					var lens_transform:=global_transform.affine_inverse()*mi.global_transform
 					for v in vertices:
-						var at:=to_local(mi.to_global(v))
+						var at:=lens_transform*v
 						if at.z<0:
 							continue
 						if at.x>0:
