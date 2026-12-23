@@ -400,7 +400,7 @@ func _residential_garden(c:Vector3)->void:
 	_box(c+Vector3(0,0.188,-13.1),Vector3(18.0,0.016,5.0),grass)
 	_box(c+Vector3(0,0.201,-13.1),Vector3(2.1,0.014,5.0),concrete)
 
-func _plaza_shrub(p:Vector3)->void:
+func _plaza_shrub(p:Vector3,scale_factor:float=1.0)->void:
 	var tile:=Vector2i(floori(p.x/48.0),floori(p.z/48.0))
 	var key: Array=[tile,90]
 	if not canopies.has(90):
@@ -412,7 +412,7 @@ func _plaza_shrub(p:Vector3)->void:
 	if not foliage_groups.has(key):
 		foliage_groups[key]=[]
 	var yaw:=float(posmod(roundi(p.x*17+p.z*31),360))*PI/180.0
-	foliage_groups[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(0.85,0.58,0.72)),p+Vector3.UP*0.43))
+	foliage_groups[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(0.85,0.58,0.72)*scale_factor),p+Vector3.UP*0.43*scale_factor))
 
 func _public_square(c:Vector3,market:bool)->void:
 	var stone:=_mat("9e9c94",0.88)
@@ -982,9 +982,9 @@ func _sign(p:Vector3,yaw:float,word:String,font_height:float)->void:
 	add_child(label)
 
 func _pedestrian_paving(c:Vector3)->void:
-	var stone:=_mat("aaa39a",0.91)
-	var border:=_mat("777b7b",0.89)
-	var accent:=_mat("b5aca0",0.92)
+	var stone:=_furniture_mat("aaa39a",0.91)
+	var border:=_furniture_mat("777b7b",0.89)
+	var accent:=_furniture_mat("b5aca0",0.92)
 	# Keep all decorative paving on the sidewalk, outside building footprints.
 	for side in [-1,1]:
 		_box(c+Vector3(side*16.1,0.184,0),Vector3(2.35,0.012,34.0),stone)
@@ -999,9 +999,9 @@ func _pedestrian_paving(c:Vector3)->void:
 		_box(c+Vector3(0,0.197,side*17.05),Vector3(29.5,0.008,0.18),accent)
 		var planter:=c+Vector3(side*16.0,0.18,-side*7.5)
 		_box(planter+Vector3.UP*0.19,Vector3(0.85,0.38,1.65),border)
-		_box(planter+Vector3.UP*0.39,Vector3(0.71,0.04,1.51),_mat("514637",0.96))
+		_box(planter+Vector3.UP*0.39,Vector3(0.71,0.04,1.51),_furniture_mat("514637",0.96))
 		for j in [-1,0,1]:
-			_box(planter+Vector3(0,0.47,float(j)*0.43),Vector3(0.55,0.18,0.38),grass)
+			_plaza_shrub(planter+Vector3(0,0.23,float(j)*0.43),0.48)
 
 var furniture_materials:Dictionary={}
 
