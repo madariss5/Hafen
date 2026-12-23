@@ -385,6 +385,8 @@ func _build_wheels() -> void:
 				var center := relative.origin
 				# Documented wheel centers are already proper pivots in the source.
 				var radius := clampf(center.y,0.24,0.7)
+				var min_y:=INF
+				var max_y:=-INF
 				var measured_radius:=0.0
 				for part in visual.find_children("*","MeshInstance3D",true,false):
 					var mi:=part as MeshInstance3D
@@ -397,8 +399,15 @@ func _build_wheels() -> void:
 						for vertex in vertices:
 							var offset:Vector3=xf*vertex-center
 							measured_radius=maxf(measured_radius,Vector2(offset.y,offset.z).length())
+							min_y=minf(min_y,offset.y)
+							max_y=maxf(max_y,offset.y)
 				if measured_radius>=0.24 and measured_radius<=0.7:
 					radius=measured_radius
+				# M2 front meshes may include longitudinal protrusions; use vertical tire diameter.
+				if spec.id=="bmw_m2" and i<2 and max_y>min_y:
+					var vertical_radius:=(max_y-min_y)*0.5
+					if vertical_radius>=0.24 and vertical_radius<=0.7:
+						radius=vertical_radius
 				var wheel := _new_wheel(center,radius,i<2)
 				# Visible tires must not inherit the VehicleWheel3D reflection/scaling.
 				var rig := Node3D.new()
