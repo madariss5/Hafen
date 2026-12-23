@@ -566,7 +566,15 @@ func _traffic(dt: float) -> void:
 		node.set_meta("t",t)
 		var old_yaw:=node.rotation.y
 		_position_traffic(node,t)
-		var nearby:=is_instance_valid(car) and node.position.distance_squared_to(car.position)<130.0*130.0
+		var distance_sq:=node.position.distance_squared_to(car.position) if is_instance_valid(car) else INF
+		var nearby:=distance_sq<130.0*130.0
+		# Keep distant traffic simulation and colliders, but avoid rendering
+		# full-detail imported cars beyond the mobile visibility budget.
+		if safe_mode and not showroom_active:
+			var visible_distance:=260.0 if node.visible else 235.0
+			var should_show:=distance_sq<visible_distance*visible_distance
+			if node.visible!=should_show:
+				node.visible=should_show
 		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36) if nearby else 0.0
 		if nearby and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
