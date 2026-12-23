@@ -220,7 +220,8 @@ func _refresh_values()->void:
 	var p:=vehicle.performance
 	stats_label.text="%d PS*   ·   %d kg   ·   Grip %.2f   ·   %s"%[int(p.ps),int(p.mass),float(p.friction),["AWD","RWD","FWD","AWD"][vehicle.drive_layout]]
 	if options.has("kit"):
-		var label:String=TuningMesh.FIT[vehicle.spec.id][0]
+		var fit:Array=TuningMesh.FIT.get(vehicle.spec.id,[])
+		var label:String=str(fit[0]) if not fit.is_empty() else str(vehicle.spec.name)
 		options.kit.set_item_text(1,label+" · Street")
 		options.kit.set_item_text(2,label+" · Club")
 		for item in ["front","rear","skirts"]:
