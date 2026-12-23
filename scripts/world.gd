@@ -978,8 +978,15 @@ func _pedestrian_paving(c:Vector3)->void:
 		for j in [-1,0,1]:
 			_box(planter+Vector3(0,0.47,float(j)*0.43),Vector3(0.55,0.18,0.38),grass)
 
+var furniture_materials:Dictionary={}
+
+func _furniture_mat(hex:String,rough:float)->StandardMaterial3D:
+	if not furniture_materials.has(hex):
+		furniture_materials[hex]=_mat(hex,rough)
+	return furniture_materials[hex]
+
 func _furniture(c:Vector3)->void:
-	var timber:=_mat("9e7046",0.76)
+	var timber:=_furniture_mat("9e7046",0.76)
 	for side in [-1,1]:
 		var place:=c+Vector3(16*side,0.18,6*side)
 		for dz in [-0.73,0.73]:
@@ -990,8 +997,8 @@ func _furniture(c:Vector3)->void:
 			_box(place+Vector3(-0.16*side,0.6+0.096*k,0),Vector3(0.045,0.074,1.98),timber)
 		# Small cafe terrace, kept inside the pedestrian strip.
 		var cafe:=c+Vector3(side*15.65,0.18,side*10.0)
-		var wood:=_mat("79563d",0.82)
-		var fabric:=_mat("ded2b7",0.91)
+		var wood:=_furniture_mat("79563d",0.82)
+		var fabric:=_furniture_mat("ded2b7",0.91)
 		for table_offset in [-1.25,1.25]:
 			var table_pos:=cafe+Vector3(0,0,float(table_offset))
 			_box(table_pos+Vector3.UP*0.36,Vector3(0.08,0.72,0.08),metal)
@@ -1007,9 +1014,16 @@ func _furniture(c:Vector3)->void:
 		_box(cafe+Vector3.UP*2.65,Vector3(1.65,0.075,3.8),fabric)
 		var post:=c+Vector3(side*16.72,0.18,-side*15.3)
 		_box(post+Vector3.UP*1.54,Vector3(0.065,3.08,0.065),metal)
-		_box(post+Vector3.UP*2.85,Vector3(2.42,0.46,0.087),_mat("16446b",0.6))
+		_box(post+Vector3.UP*2.85,Vector3(2.42,0.46,0.087),_furniture_mat("16446b",0.6))
 		var street:String=["Fischmarkt","Am Speicher","Werftstraße","Am Kai","Hafenallee","Seetor","Fleetweg","Elbtor","Nordstraße"][posmod(roundi((post.z-8*side)/48),9)]
 		_sign(post+Vector3(0,2.85,-side*0.05),PI if side>0 else 0.0,street,0.277)
+
+		# Street litter bins next to benches, inside the pedestrian strip.
+		var bin:=place+Vector3(0,0,2.0)
+		var bin_mat:=_furniture_mat("46534d",0.82)
+		_solid(bin+Vector3.UP*0.36,Vector3(0.38,0.72,0.38),bin_mat)
+		_box(bin+Vector3.UP*0.74,Vector3(0.43,0.07,0.43),metal)
+		_box(bin+Vector3.UP*0.78,Vector3(0.26,0.015,0.16),dark)
 
 func _lamp(p: Vector3) -> void:
 	lamp_points.append(p+Vector3(0,5.04,1.0))
