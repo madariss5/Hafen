@@ -1448,6 +1448,17 @@ func _bind_lenses()->void:
 			var e36_front_turn:bool=spec.id=="bmw_e36_coupe" and "glassheadlighttint" in key and ("headlights_left" in node_key or "headlights_right" in node_key)
 			var e36_m3_turn:bool=spec.id=="bmw_e36" and key=="light"
 			var stance_turn:bool=spec.id=="bmw_e34_stance" and key=="headlightsignallights"
+			if stance_turn:
+				var left_turn:=mat.duplicate() as StandardMaterial3D
+				var right_turn:=mat.duplicate() as StandardMaterial3D
+				for turn_mat in [left_turn,right_turn]:
+					turn_mat.emission_enabled=true
+					turn_mat.emission=Color("ff9c18")
+					turn_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_turn,right_turn):
+					indicator_left.append(left_turn)
+					indicator_right.append(right_turn)
+					continue
 			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in key or "sideturn2" in key)
 			var r32_turn:bool=spec.id=="nissan_r32" and key=="orangeglass"
 			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
