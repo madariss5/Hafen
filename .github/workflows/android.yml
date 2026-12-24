@@ -26,7 +26,8 @@ jobs:
             /tmp/templates
             /tmp/templates.tpz
             ~/.local/share/godot/export_templates/4.5.1.stable
-          key: ${{ runner.os }}-hafen-tools-godot-4.5.1-blender-4.3.2-v1
+            .godot/imported
+          key: ${{ runner.os }}-hafen-tools-godot-4.5.1-blender-4.3.2-${{ hashFiles('project.godot', 'assets/**', 'tools/*.py') }}
       - name: Vendor reviewed art assets and prepare mobile texture imports
         run: |
           python3 tools/high_quality_assets.py
