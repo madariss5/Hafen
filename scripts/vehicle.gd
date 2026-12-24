@@ -1106,7 +1106,7 @@ func _apply_real_paint()->void:
 			var is_paint:bool="paint 1" in key or "paint_1" in key
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				var normalized:=key.replace("_","").replace(" ","").replace("-","")
-				is_paint=is_paint or normalized in ["bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"]
+				is_paint=is_paint or normalized in ["bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"] or normalized.ends_with("paint")
 			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
 			if not is_paint and not is_window:
 				continue
