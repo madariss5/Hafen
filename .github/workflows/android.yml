@@ -224,3 +224,5 @@ jobs:
 # Rebuild with E34 independent wheel geometry and guarded cleanup
 
 # Rebuild: smoke test lifecycle and active paint material fixes
+
+# Re-run after aligning the E34 smoke check with its body material names
