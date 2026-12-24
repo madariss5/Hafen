@@ -357,9 +357,9 @@ func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	return wheel
 
 # E34 source stores both wheels of each axle in one assembly.
-func _split_e34_axles()->bool:
+func _split_axle_wheels(axle_names:Array[String])->bool:
 	var axles:Array[Node3D]=[]
-	for name in ["bmw_m5_95_lod0_wheel_rim_","bmw_m5_95_lod0_wheel_rim_001"]:
+	for name in axle_names:
 		var axle:=model.find_child(name,true,false) as Node3D
 		if axle==null:
 			return false
@@ -443,7 +443,13 @@ func _prepare_uploaded_wheels()->void:
 	if not str(spec.path).begins_with("res://assets/new_cars/"):
 		return
 	if spec.id=="bmw_e34":
-		_split_e34_axles()
+		_split_axle_wheels(["bmw_m5_95_lod0_wheel_rim_","bmw_m5_95_lod0_wheel_rim_001"])
+		return
+	if spec.id=="bmw_e39":
+		_split_axle_wheels(["bmw_m5e39_03_lod0_wheel_rim","bmw_m5e39_03_lod0_wheel_rim_001"])
+		return
+	if spec.id=="bmw_e46":
+		_split_axle_wheels(["bmw_e46m3_05_lod0_wheel_rim","bmw_e46m3_05_lod0_wheel_rim_001"])
 		return
 	var groups: Array[Node3D]=[]
 	var prefixes: Array[String]=[]
@@ -1110,7 +1116,7 @@ func _bind_lenses()->void:
 			# The E34's amber rear indicator lenses use the original textured_reflector
 			# material inside separate left/right taillight assemblies, not named
 			# indicator materials. Bind those authored surfaces independently.
-			var e34_indicator:=spec.id=="bmw_e34" and "texturedreflector" in key and ("taillightl" in node_key or "taillightr" in node_key)
+			var e34_indicator:bool=spec.id in ["bmw_e34","bmw_e39","bmw_e46","bmw_e60"] and "texturedreflector" in key and ("taillightl" in node_key or "taillightr" in node_key)
 			if e34_indicator:
 				var turn_lens:=mat.duplicate() as StandardMaterial3D
 				turn_lens.emission_enabled=true

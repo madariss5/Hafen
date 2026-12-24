@@ -58,7 +58,7 @@ var nav_last_target:=Vector2(INF,INF)
 
 func _ready() -> void:
 	print("HAFEN_START safe=",safe_mode," renderer=",RenderingServer.get_current_rendering_method())
-	Engine.max_fps = 30 if safe_mode else 120
+	Engine.max_fps = 120
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	AudioBank.ensure()
