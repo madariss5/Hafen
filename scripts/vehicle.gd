@@ -1474,6 +1474,20 @@ func _bind_lenses()->void:
 					indicator_right.append(right_turn)
 					continue
 			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in key or "sideturn2" in key)
+			# The GTR's authored side-turn material can span both front corners.
+			# Give each side its own material, just as for the E36 M3, so the
+			# inactive indicator update cannot overwrite the active one.
+			if gtr_turn:
+				var left_gtr_turn:=mat.duplicate() as StandardMaterial3D
+				var right_gtr_turn:=mat.duplicate() as StandardMaterial3D
+				for turn_mat in [left_gtr_turn,right_gtr_turn]:
+					turn_mat.emission_enabled=true
+					turn_mat.emission=Color("ff9c18")
+					turn_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_gtr_turn,right_gtr_turn):
+					indicator_left.append(left_gtr_turn)
+					indicator_right.append(right_gtr_turn)
+					continue
 			var r32_turn:bool=spec.id=="nissan_r32" and key=="orangeglass"
 			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
 			if e36_front_turn or e36_m3_turn or stance_turn or gtr_turn or r32_turn or supra_turn:
