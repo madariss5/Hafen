@@ -521,6 +521,138 @@ func _split_combined_wheels(mesh_names:Array[String])->bool:
 		mi.free()
 	return true
 
+func _ensure_skyline_wheel_resources()->void:
+	if not skyline_wheel_resources.is_empty():
+		return
+	var tire_mesh:=TorusMesh.new()
+	tire_mesh.inner_radius=0.24
+	tire_mesh.outer_radius=0.37
+	tire_mesh.rings=64
+	tire_mesh.ring_segments=16
+	var rim_mesh:=CylinderMesh.new()
+	rim_mesh.top_radius=0.25
+	rim_mesh.bottom_radius=0.25
+	rim_mesh.height=0.14
+	rim_mesh.radial_segments=48
+	var disc_mesh:=CylinderMesh.new()
+	disc_mesh.top_radius=0.21
+	disc_mesh.bottom_radius=0.21
+	disc_mesh.height=0.02
+	disc_mesh.radial_segments=48
+	var hub_mesh:=CylinderMesh.new()
+	hub_mesh.top_radius=0.075
+	hub_mesh.bottom_radius=0.075
+	hub_mesh.height=0.055
+	hub_mesh.radial_segments=32
+	var lip_mesh:=TorusMesh.new()
+	lip_mesh.inner_radius=0.236
+	lip_mesh.outer_radius=0.252
+	lip_mesh.rings=48
+	lip_mesh.ring_segments=8
+	var spoke_mesh:=BoxMesh.new()
+	spoke_mesh.size=Vector3(0.045,0.22,0.055)
+	var bolt_mesh:=CylinderMesh.new()
+	bolt_mesh.top_radius=0.012
+	bolt_mesh.bottom_radius=0.012
+	bolt_mesh.height=0.016
+	bolt_mesh.radial_segments=12
+	var caliper_mesh:=BoxMesh.new()
+	caliper_mesh.size=Vector3(0.065,0.14,0.075)
+	var tire_mat:=StandardMaterial3D.new()
+	tire_mat.albedo_color=Color("17191b")
+	tire_mat.roughness=0.94
+	var rim_mat:=StandardMaterial3D.new()
+	rim_mat.albedo_color=Color("929ba3")
+	rim_mat.metallic=0.92
+	rim_mat.roughness=0.23
+	var disc_mat:=StandardMaterial3D.new()
+	disc_mat.albedo_color=Color("42484e")
+	disc_mat.metallic=0.82
+	disc_mat.roughness=0.38
+	var hub_mat:=StandardMaterial3D.new()
+	hub_mat.albedo_color=Color("68727a")
+	hub_mat.metallic=0.9
+	hub_mat.roughness=0.25
+	var bolt_mat:=StandardMaterial3D.new()
+	bolt_mat.albedo_color=Color("d0d5d9")
+	bolt_mat.metallic=0.95
+	bolt_mat.roughness=0.2
+	var caliper_mat:=StandardMaterial3D.new()
+	caliper_mat.albedo_color=Color("a91f19")
+	caliper_mat.metallic=0.5
+	caliper_mat.roughness=0.3
+	var spokes:=MultiMesh.new()
+	spokes.transform_format=MultiMesh.TRANSFORM_3D
+	spokes.mesh=spoke_mesh
+	spokes.instance_count=20
+	for face in range(2):
+		var face_x:=0.072 if face==0 else -0.072
+		for i in range(10):
+			var angle:=TAU*float(i)/10.0
+			var basis:=Basis(Vector3.RIGHT,angle)
+			var pos:=Vector3(face_x,sin(angle)*0.135,cos(angle)*0.135)
+			spokes.set_instance_transform(face*10+i,Transform3D(basis,pos))
+	var bolts:=MultiMesh.new()
+	bolts.transform_format=MultiMesh.TRANSFORM_3D
+	bolts.mesh=bolt_mesh
+	bolts.instance_count=10
+	var bolt_axis:=Basis(Vector3.BACK,PI/2.0)
+	for face in range(2):
+		var face_x:=0.105 if face==0 else -0.105
+		for i in range(5):
+			var angle:=TAU*float(i)/5.0
+			var basis:=bolt_axis*Basis(Vector3.RIGHT,angle)
+			var pos:=Vector3(face_x,sin(angle)*0.055,cos(angle)*0.055)
+			bolts.set_instance_transform(face*5+i,Transform3D(basis,pos))
+	skyline_wheel_resources={
+		"tire_mesh":tire_mesh,"rim_mesh":rim_mesh,"disc_mesh":disc_mesh,
+		"hub_mesh":hub_mesh,"lip_mesh":lip_mesh,"caliper_mesh":caliper_mesh,
+		"spokes":spokes,"bolts":bolts,
+		"tire_mat":tire_mat,"rim_mat":rim_mat,"disc_mat":disc_mat,
+		"hub_mat":hub_mat,"bolt_mat":bolt_mat,"caliper_mat":caliper_mat
+	}
+
+func _add_skyline_wheel_part(parent:Node3D,mesh:Mesh,mat:Material,pos:Vector3,rot:Vector3=Vector3.ZERO)->MeshInstance3D:
+	var part:=MeshInstance3D.new()
+	part.mesh=mesh
+	part.material_override=mat
+	parent.add_child(part)
+	part.position=pos
+	part.rotation=rot
+	return part
+
+func _build_skyline_wheel_groups()->void:
+	_ensure_skyline_wheel_resources()
+	var names:Array[String]=["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+	var radius:=0.36
+	var track:=clampf(body_bounds.size.x*0.39,0.48,0.84)
+	var front_z:=body_bounds.position.z+body_bounds.size.z*0.78
+	var rear_z:=body_bounds.position.z+body_bounds.size.z*0.22
+	var centers:Array[Vector3]=[
+		Vector3(track,radius,front_z),Vector3(-track,radius,front_z),
+		Vector3(track,radius,rear_z),Vector3(-track,radius,rear_z)
+	]
+	var axle_rotation:=Vector3(0,0,PI/2.0)
+	for i in range(4):
+		var group:=Node3D.new()
+		group.name=names[i]
+		model.add_child(group)
+		group.position=centers[i]
+		_add_skyline_wheel_part(group,skyline_wheel_resources["tire_mesh"],skyline_wheel_resources["tire_mat"],Vector3.ZERO,axle_rotation)
+		_add_skyline_wheel_part(group,skyline_wheel_resources["rim_mesh"],skyline_wheel_resources["rim_mat"],Vector3.ZERO,axle_rotation)
+		_add_skyline_wheel_part(group,skyline_wheel_resources["disc_mesh"],skyline_wheel_resources["disc_mat"],Vector3(0.025,0,0),axle_rotation)
+		_add_skyline_wheel_part(group,skyline_wheel_resources["lip_mesh"],skyline_wheel_resources["rim_mat"],Vector3(0.075,0,0),axle_rotation)
+		_add_skyline_wheel_part(group,skyline_wheel_resources["hub_mesh"],skyline_wheel_resources["hub_mat"],Vector3(0.085,0,0),axle_rotation)
+		var spokes:=MultiMeshInstance3D.new()
+		spokes.multimesh=skyline_wheel_resources["spokes"]
+		spokes.material_override=skyline_wheel_resources["rim_mat"]
+		group.add_child(spokes)
+		var bolts:=MultiMeshInstance3D.new()
+		bolts.multimesh=skyline_wheel_resources["bolts"]
+		bolts.material_override=skyline_wheel_resources["bolt_mat"]
+		group.add_child(bolts)
+		_add_skyline_wheel_part(group,skyline_wheel_resources["caliper_mesh"],skyline_wheel_resources["caliper_mat"],Vector3(0.025,-0.135,0.055),Vector3(0.15,0,0))
+
 func _prepare_uploaded_wheels()->void:
 	if not str(spec.path).begins_with("res://assets/new_cars/"):
 		return
@@ -532,6 +664,9 @@ func _prepare_uploaded_wheels()->void:
 		return
 	if spec.id=="bmw_e46_gtr":
 		_split_combined_wheels(["Object_46","Object_54","Object_55"])
+		return
+	if spec.id=="nissan_r34":
+		_build_skyline_wheel_groups()
 		return
 	if spec.id=="nissan_r32":
 		_split_combined_wheels(["Object_23","Object_24"])
@@ -1183,6 +1318,8 @@ var sample_rpms:Array=[]
 var sound_mix:Array[float]=[]
 var shift_sound:AudioStreamPlayer
 var last_audio_gear:=0
+static var skyline_wheel_resources:Dictionary={}
+
 
 func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D)->bool:
 	var source:=mi.mesh
@@ -1380,6 +1517,93 @@ func _bind_lenses()->void:
 				mi.set_surface_override_material(i,lens)
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
+func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
+	st.set_uv(Vector2(0,0))
+	st.add_vertex(a)
+	st.set_uv(Vector2(1,0))
+	st.add_vertex(b)
+	st.set_uv(Vector2(0.5,1))
+	st.add_vertex(c)
+
+func _lamp_prism(size:Vector2,depth:float,mat:StandardMaterial3D)->ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(mat)
+	var bevel:=minf(size.x,size.y)*0.13
+	var outline:PackedVector2Array=PackedVector2Array([
+		Vector2(-size.x*0.5+bevel,-size.y*0.5),
+		Vector2(size.x*0.5-bevel,-size.y*0.5),
+		Vector2(size.x*0.5,-size.y*0.5+bevel),
+		Vector2(size.x*0.5,size.y*0.5-bevel),
+		Vector2(size.x*0.5-bevel,size.y*0.5),
+		Vector2(-size.x*0.5+bevel,size.y*0.5),
+		Vector2(-size.x*0.5,size.y*0.5-bevel),
+		Vector2(-size.x*0.5,-size.y*0.5+bevel)
+	])
+	for i in range(outline.size()):
+		var next:Vector2=outline[(i+1)%outline.size()]
+		var a:=Vector3(outline[i].x,outline[i].y,0)
+		var b:=Vector3(next.x,next.y,0)
+		var back_a:=a+Vector3(0,0,depth)
+		var back_b:=b+Vector3(0,0,depth)
+		_lamp_triangle(st,Vector3.ZERO,a,b)
+		_lamp_triangle(st,Vector3(0,0,depth),back_b,back_a)
+		_lamp_triangle(st,a,b,back_b)
+		_lamp_triangle(st,a,back_b,back_a)
+	st.generate_normals()
+	return st.commit()
+
+func _add_custom_lamp_panel(pos:Vector3,size:Vector2,color:Color)->StandardMaterial3D:
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=color
+	mat.metallic=0.12
+	mat.roughness=0.24
+	mat.emission_enabled=true
+	mat.emission=color
+	mat.emission_energy_multiplier=0.0
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var panel:=MeshInstance3D.new()
+	panel.mesh=_lamp_prism(size,0.018,mat)
+	panel.material_override=mat
+	add_child(panel)
+	panel.position=pos
+	panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mat
+
+func _build_missing_real_lamps(rear:float,front:float)->void:
+	var side:=body_bounds.size.x*0.34
+	var y:=body_bounds.position.y+body_bounds.size.y*0.52
+	if spec.id=="bmw_e34_stance" and rear_leds.is_empty():
+		for sign_x in [1.0,-1.0]:
+			var red:=_add_custom_lamp_panel(Vector3(sign_x*side,y,rear-0.022),Vector2(0.20,0.14),Color("b31d22"))
+			var amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.15),y,rear-0.024),Vector2(0.075,0.14),Color("d88825"))
+			var white:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.235),y,rear-0.026),Vector2(0.055,0.14),Color("e4e9ec"))
+			rear_leds.append(red)
+			if sign_x>0.0:
+				indicator_left.append(amber)
+			else:
+				indicator_right.append(amber)
+			reverse_leds.append(white)
+	if spec.id=="nissan_r34":
+		if rear_leds.is_empty():
+			for sign_x in [1.0,-1.0]:
+				var red:=_add_custom_lamp_panel(Vector3(sign_x*side,y,rear-0.022),Vector2(0.19,0.12),Color("a91c22"))
+				rear_leds.append(red)
+		if reverse_leds.is_empty():
+			for sign_x in [1.0,-1.0]:
+				var white:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.19),y,rear-0.024),Vector2(0.055,0.10),Color("e4e9ec"))
+				reverse_leds.append(white)
+		if indicator_left.is_empty() or indicator_right.is_empty():
+			for sign_x in [1.0,-1.0]:
+				var rear_amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.08),y,rear-0.026),Vector2(0.075,0.10),Color("d88825"))
+				var front_amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.08),y,front+0.022),Vector2(0.075,0.10),Color("d88825"))
+				if sign_x>0.0:
+					indicator_left.append(rear_amber)
+					indicator_left.append(front_amber)
+				else:
+					indicator_right.append(rear_amber)
+					indicator_right.append(front_amber)
+
 func _build_lights() -> void:
 	var rear := body_bounds.position.z
 	var front := body_bounds.end.z
@@ -1398,6 +1622,7 @@ func _build_lights() -> void:
 				lamp.scale=Vector3(0.66,0.29,0.45)
 	if premium:
 		_bind_lenses()
+		_build_missing_real_lamps(rear,front)
 	if spec.get("refined",false):
 		# No floating marker boxes on the detailed cars. Bind their own lenses.
 		if blink_l:
@@ -1740,6 +1965,10 @@ func _spoiler_piece(parent: Node3D,pos: Vector3,size: Vector3,mat: Material) -> 
 	return mi
 
 var last_light_state:int=-1
+func set_hazard_lights(enabled:bool)->void:
+	signal_dir=2 if enabled else 0
+	last_light_state=-1
+
 
 func _update_lights() -> void:
 	var phase:=Time.get_ticks_msec()%800<400
@@ -1757,8 +1986,8 @@ func _update_lights() -> void:
 	for lamp in tails:
 		(lamp.material_override as StandardMaterial3D).emission_energy_multiplier=5.5 if braking else (1.1 if lights_on else 0.0)
 	var blink := phase
-	var left_on:=signal_dir<0 and blink
-	var right_on:=signal_dir>0 and blink
+	var left_on:=(signal_dir<0 or signal_dir==2) and blink
+	var right_on:=(signal_dir>0 or signal_dir==2) and blink
 	if front_blink_l:
 		_set_blink(front_blink_l,left_on)
 		_set_blink(front_blink_r,right_on)
