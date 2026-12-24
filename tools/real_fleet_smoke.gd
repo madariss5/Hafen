@@ -42,6 +42,7 @@ func go()->void:
 		car.signal_dir=-1
 		while Time.get_ticks_msec()%800>=200:
 			await process_frame
+		car.last_light_state=-1
 		car._update_lights()
 		print("LIGHT DEBUG ",spec.id," left=",car.indicator_left[0].emission_energy_multiplier," right=",car.indicator_right[0].emission_energy_multiplier," head=",car.head_l.light_energy," rear=",car.rear_leds[0].emission_energy_multiplier," front_count=",car.front_leds.size()," rear_count=",car.rear_leds.size()," left_count=",car.indicator_left.size()," right_count=",car.indicator_right.size())
 		if car.indicator_left[0].emission_energy_multiplier<3 or car.indicator_right[0].emission_energy_multiplier>0.1 or car.head_l.light_energy<1 or car.rear_leds[0].emission_energy_multiplier<1:

@@ -214,7 +214,9 @@ func _setup_hud() -> void:
 	)
 	hud.lights_pressed.connect(func(): car.lights_on = not car.lights_on)
 	hud.garage_pressed.connect(_toggle_garage)
-	hud.blink.connect(func(dir): car.signal_dir = 0 if car.signal_dir == dir else dir)
+	hud.blink.connect(func(dir):
+		car.signal_dir = 0 if car.signal_dir == dir else dir
+		car.last_light_state = -1)
 
 func _load_android_traffic()->void:
 	while loading_world:
