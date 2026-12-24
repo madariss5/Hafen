@@ -53,7 +53,7 @@ func go()->void:
 	for wheel_index in range(game.car.wheel_nodes.size()):
 		var wheel:VehicleWheel3D=game.car.wheel_nodes[wheel_index]
 		if not wheel.is_in_contact():
-			printerr("ROAD CONTACT DEBUG index=",wheel_index,
+			printerr("ROAD CONTACT DEBUG car_id=",game.car.spec.id," body_bounds=",game.car.body_bounds," model_scale=",game.car.model.scale," index=",wheel_index,
 				" car_pos=",game.car.global_position,
 				" wheel_pos=",wheel.global_position,
 				" center=",game.car.wheel_centers[wheel_index] if wheel_index<game.car.wheel_centers.size() else Vector3.INF,
