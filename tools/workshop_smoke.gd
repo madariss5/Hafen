@@ -79,7 +79,7 @@ func go()->void:
 					continue
 				var key:=m.resource_name.to_lower()
 				var normalized:=key.replace("_","").replace(" ","").replace("-","")
-				var is_paint:bool="paint 1" in key or "paint_1" in key or normalized in ["bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"] or normalized.contains("paint")
+				var is_paint:bool="paint 1" in key or "paint_1" in key or normalized in ["body","body2","bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"] or normalized.contains("paint")
 				if is_paint and m.next_pass!=null:
 					had_paint=true
 		if not had_paint:
