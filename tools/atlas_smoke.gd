@@ -10,9 +10,17 @@ func fail(reason:String)->void:
 func go()->void:
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
-	await process_frame
-	game._start(false)
-	await physics_frame
+	var startup_frames:=0
+	while (game.hud==null or not game.hud.menu_open or game.world==null) and startup_frames<1800:
+		await process_frame
+		startup_frames+=1
+	if game.hud==null or not game.hud.menu_open or game.world==null:
+		fail("game startup incomplete")
+		return
+	await game._start(false)
+	if not game.world_built or game.world.atlas==null:
+		fail("world/atlas did not finish loading")
+		return
 	if game.world.atlas.route_lines.size()!=8 or game.world.atlas.total_length<6000 or game.world.landmarks.size()!=8:
 		fail("road network or destinations")
 		return

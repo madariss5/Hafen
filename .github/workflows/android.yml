@@ -107,11 +107,11 @@ jobs:
           godot --headless --path . --script res://scripts/game.gd --check-only
           failures=()
           run_smoke() {
-            local name="$1" limit="$2" script="$3" success="$4" errors="$5" data_home="${6:-}"
+            local name="$1" limit="$2" script="$3" success="$4" errors="$5" data_home="${6:-}" extra_args="${7:-}"
             local log="/tmp/${name}.log"
             echo "===== BATCH SMOKE: ${name} ====="
             if [ -n "$data_home" ]; then
-              if ! XDG_DATA_HOME="$data_home" timeout "$limit" godot --headless --path . --script "$script" 2>&1 | tee "$log"; then
+              if ! XDG_DATA_HOME="$data_home" timeout "$limit" godot --headless --path . --script "$script" $extra_args 2>&1 | tee "$log"; then
                 failures+=("${name}: process failed or timed out")
               fi
             else
@@ -128,7 +128,7 @@ jobs:
           }
           run_smoke surface 90 res://tools/surface_smoke.gd 'SURFACE ALL OK' 'SCRIPT ERROR|Parse Error|SURFACE FAILED'
           run_smoke traffic-slope 90 res://tools/traffic_slope_smoke.gd 'TRAFFIC SLOPE ALL OK' 'SCRIPT ERROR|TRAFFIC SLOPE FAILED|Parse Error'
-          run_smoke stability 240 res://tools/stability_smoke.gd 'STABILITY ALL OK' 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/hafen-stability-ci
+          run_smoke stability 240 res://tools/stability_smoke.gd 'STABILITY ALL OK' 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/hafen-stability-ci '-- --safe-mode'
           run_smoke real-fleet 180 res://tools/real_fleet_smoke.gd 'REAL FLEET ALL OK' 'SCRIPT ERROR|Parse Error|REAL FLEET FAILED'
           run_smoke godot-smoke 150 res://tools/smoke.gd 'HAFEN SMOKE OK' 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED'
           run_smoke camera-smoke 150 res://tools/camera_smoke.gd 'CAMERA ORBIT ALL OK' 'SCRIPT ERROR|Parse Error|CAMERA TEST FAILED'

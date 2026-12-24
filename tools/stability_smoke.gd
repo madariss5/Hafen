@@ -10,7 +10,13 @@ func fail(reason:String)->void:
 func go()->void:
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
-	await process_frame
+	var startup_frames:=0
+	while (game.hud==null or not game.hud.menu_open or game.garage_stage==null) and startup_frames<1800:
+		await process_frame
+		startup_frames+=1
+	if game.hud==null or not game.hud.menu_open:
+		fail("safe menu startup incomplete")
+		return
 	if not game.safe_mode or game.world_built or not game.traffic.is_empty() or is_instance_valid(game.probe) or is_instance_valid(game.garage_stage.reflection):
 		fail("menu must not allocate city or probes")
 		return

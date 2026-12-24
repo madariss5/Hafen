@@ -1099,7 +1099,7 @@ func _apply_real_paint()->void:
 		if not mi.mesh:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
-			var src:=mi.mesh.surface_get_material(i) as StandardMaterial3D
+			var src:=mi.get_active_material(i) as StandardMaterial3D
 			if not src:
 				continue
 			var key:=src.resource_name.to_lower()
