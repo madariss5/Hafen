@@ -1448,6 +1448,20 @@ func _bind_lenses()->void:
 			var e36_front_turn:bool=spec.id=="bmw_e36_coupe" and "glassheadlighttint" in key and ("headlights_left" in node_key or "headlights_right" in node_key)
 			var e36_m3_turn:bool=spec.id=="bmw_e36" and key=="light"
 			var stance_turn:bool=spec.id=="bmw_e34_stance" and key=="headlightsignallights"
+			# The M3 E36's authored "light" surface spans both front corners.
+			# Split its original triangles by vehicle side so each indicator has
+			# an independent material and the inactive side cannot overwrite it.
+			if e36_m3_turn:
+				var left_turn:=mat.duplicate() as StandardMaterial3D
+				var right_turn:=mat.duplicate() as StandardMaterial3D
+				for turn_mat in [left_turn,right_turn]:
+					turn_mat.emission_enabled=true
+					turn_mat.emission=Color("ff9c18")
+					turn_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_turn,right_turn):
+					indicator_left.append(left_turn)
+					indicator_right.append(right_turn)
+					continue
 			if stance_turn:
 				var left_turn:=mat.duplicate() as StandardMaterial3D
 				var right_turn:=mat.duplicate() as StandardMaterial3D
