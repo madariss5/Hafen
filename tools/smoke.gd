@@ -18,7 +18,13 @@ func _run() -> void:
 	var game = scene.instantiate()
 	game.car_index=0
 	root.add_child(game)
-	await process_frame
+	# Game._ready awaits procedural world generation before spawning the car
+	# and HUD. SceneTree.add_child() does not await that async startup, so a
+	# single process_frame races the real initialization on slower CI runners.
+	var startup_frames:=0
+	while (game.car==null or game.world==null or game.hud==null) and startup_frames<1800:
+		await process_frame
+		startup_frames+=1
 	if game.car==null or game.world==null or game.hud==null:
 		_fail("scene startup incomplete")
 		return
