@@ -842,6 +842,10 @@ func _build_wheels() -> void:
 				wheel_from.append(rig.transform)
 				wheel_to.append(rig.transform)
 
+			if spec.id=="bmw_e36_coupe":
+				print("E36_WHEEL_LAYOUT body_bounds=",body_bounds," model_scale=",model.scale," model_position=",model.position)
+				for wi in range(wheel_centers.size()):
+					print("E36_WHEEL_LAYOUT index=",wi," name=",names[wi]," center=",wheel_centers[wi]," radius=",wheel_radii[wi])
 			return
 	var hx := clampf(body_bounds.size.x*0.40,0.45,1.4)
 	var radius := clampf(body_bounds.size.y*0.22,0.27,0.50)
