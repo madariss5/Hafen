@@ -22,7 +22,7 @@ func _run() -> void:
 	# and HUD. SceneTree.add_child() does not await that async startup, so a
 	# single process_frame races the real initialization on slower CI runners.
 	var startup_frames:=0
-	while (game.car==null or game.world==null or game.hud==null) and startup_frames<1800:
+	while (game.car==null or game.world==null or game.hud==null or not game.hud.menu_open) and startup_frames<1800:
 		await process_frame
 		startup_frames+=1
 	if game.car==null or game.world==null or game.hud==null:
