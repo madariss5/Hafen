@@ -15,6 +15,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Restore build tool and Godot import caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/blender
+            /tmp/blender.tar.xz
+            /tmp/godot
+            /tmp/godot.zip
+            /tmp/templates
+            /tmp/templates.tpz
+            ~/.local/share/godot/export_templates/4.5.1.stable
+          key: ${{ runner.os }}-hafen-tools-godot-4.5.1-blender-4.3.2-v1
       - name: Vendor reviewed art assets and prepare mobile texture imports
         run: |
           python3 tools/high_quality_assets.py
@@ -22,10 +34,14 @@ jobs:
           python3 tools/engine_samples.py
           python3 tools/check_recorded_audio.py
           python3 tools/real_car_sources.py /tmp/hafen-car-src
-          if curl -fL --retry 2 --connect-timeout 15 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz \
+          if [ -x /tmp/blender/blender ]; then
+            echo 'Using cached Blender 4.3.2'
+          elif curl -fL --retry 2 --connect-timeout 15 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz \
              || curl -fL --retry 2 --connect-timeout 15 https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz; then
-            mkdir -p /tmp/blender
-            tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
+            if [ ! -x /tmp/blender/blender ]; then
+              mkdir -p /tmp/blender
+              tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /tmp/blender
+            fi
             /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/real_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/real"
           else
             # Blender's official Python wheel exposes the same mesh and glTF operators.
@@ -66,13 +82,17 @@ jobs:
       - name: Install Godot
         run: |
           V=4.5.1
-          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_linux.x86_64.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          sudo install /tmp/godot/Godot_v${V}-stable_linux.x86_64 /usr/local/bin/godot
-          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_export_templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/templates
-          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
-          mv /tmp/templates/templates ~/.local/share/godot/export_templates/$V.stable
+          mkdir -p /tmp/godot ~/.local/share/godot/export_templates ~/.config/godot
+          if [ ! -x /usr/local/bin/godot ]; then
+            if [ ! -f /tmp/godot.zip ]; then curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_linux.x86_64.zip; fi
+            unzip -oq /tmp/godot.zip -d /tmp/godot
+            sudo install /tmp/godot/Godot_v${V}-stable_linux.x86_64 /usr/local/bin/godot
+          fi
+          if [ ! -f ~/.local/share/godot/export_templates/$V.stable/android_release.apk ]; then
+            if [ ! -f /tmp/templates.tpz ]; then curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/$V-stable/Godot_v${V}-stable_export_templates.tpz; fi
+            unzip -oq /tmp/templates.tpz -d /tmp/templates
+            mv /tmp/templates/templates ~/.local/share/godot/export_templates/$V.stable
+          fi
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.5.tres
       - name: Export
         run: |
