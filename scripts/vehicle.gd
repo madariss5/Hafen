@@ -772,6 +772,33 @@ func _build_wheels() -> void:
 	_prepare_uploaded_wheels()
 	if premium and model:
 		var names := ["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+		# The R34 source GLB has no separate named wheel nodes. Its four
+		# already-created wheel assemblies live in chassis space beside the
+		# scaled imported model; attach those assemblies to the four physics
+		# wheel pivots instead of falling through to generic placeholder wheels.
+		if spec.id=="nissan_r34":
+			for i in range(4):
+				var visual:=get_node_or_null(names[i]) as Node3D
+				if visual==null:
+					push_error("R34 wheel assembly missing: "+names[i])
+					return
+				var center:=visual.position
+				var radius:=0.36
+				var wheel:=_new_wheel(center,radius,i<2)
+				var rig:=Node3D.new()
+				rig.name=names[i]+"VisualPivot"
+				add_child(rig)
+				rig.position=center
+				visual.reparent(rig,true)
+				visual.position=Vector3.ZERO
+				wheel_visuals.append(visual)
+				wheel_rigs.append(rig)
+				wheel_centers.append(center)
+				wheel_radii.append(radius)
+				wheel_widths.append(0.24)
+				wheel_from.append(rig.transform)
+				wheel_to.append(rig.transform)
+			return
 		var found: Array[Node3D] = []
 		for n in names:
 			var node := model.find_child(n,true,false) as Node3D
@@ -1382,20 +1409,11 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 	return true
 
 func _bind_lenses()->void:
-	var e30_material_scan:Dictionary={}
 	for child in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
 		if not mi.mesh:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
-			if spec.id=="bmw_e30":
-				var debug_mat:=mi.get_active_material(i)
-				var debug_name:=str(debug_mat.resource_name) if debug_mat else "<null>"
-				var debug_type:=debug_mat.get_class() if debug_mat else "<null>"
-				var debug_key:=str(mi.name)+"|"+str(i)+"|"+debug_name+"|"+debug_type
-				if not e30_material_scan.has(debug_key):
-					e30_material_scan[debug_key]=true
-					print("E30 LAMP SCAN node=",mi.name," surface=",i," material=",debug_name," type=",debug_type)
 			var mat:=mi.get_active_material(i) as StandardMaterial3D
 			if not mat:
 				continue
