@@ -50,9 +50,17 @@ func go()->void:
 		return
 	for i in range(80):
 		await physics_frame
-	for wheel in game.car.wheel_nodes:
+	for wheel_index in range(game.car.wheel_nodes.size()):
+		var wheel:VehicleWheel3D=game.car.wheel_nodes[wheel_index]
 		if not wheel.is_in_contact():
-			fail("road contact")
+			printerr("ROAD CONTACT DEBUG index=",wheel_index,
+				" car_pos=",game.car.global_position,
+				" wheel_pos=",wheel.global_position,
+				" center=",game.car.wheel_centers[wheel_index] if wheel_index<game.car.wheel_centers.size() else Vector3.INF,
+				" radius=",wheel.wheel_radius,
+				" linear_velocity=",game.car.linear_velocity,
+				" contact=",wheel.is_in_contact())
+			fail("road contact wheel "+str(wheel_index))
 			return
 	game.hud.waypoint=game.world.landmarks[4].point
 	game.hud.nav.update(Vector2(game.car.position.x,game.car.position.z),game.hud.waypoint,0,true)
