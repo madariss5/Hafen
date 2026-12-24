@@ -93,9 +93,9 @@ func go()->void:
 	car.stop_dyno()
 	for i in range(Catalog.CARS.size()):
 		car=game.car
-		var id:String=str(car.spec.get("recording",car.spec.id))
-		if car._sound_bank(car.spec.sound)!="rec_"+id:
-			fail("recorded source "+id)
+		var expected_bank:String=car._sound_bank(str(car.performance.get("sound",car.spec.sound)))
+		if not expected_bank.begins_with("rec_") or car.active_audio_bank!=expected_bank:
+			fail("recorded source "+str(car.spec.id)+" expected="+expected_bank+" active="+car.active_audio_bank)
 			return
 		for j in range(6):
 			var wave:AudioStreamWAV=car.layers[j].stream
