@@ -590,7 +590,7 @@ func _traffic(dt: float) -> void:
 			if node.visible!=should_show:
 				node.visible=should_show
 		var visual_data:Dictionary=node.get_meta("visual")
-		var animate_wheels:=nearby and not visual_data.wheels.is_empty()
+		var animate_wheels:bool=nearby and not visual_data.wheels.is_empty()
 		var turn:=clampf(wrapf(node.rotation.y-old_yaw,-PI,PI)*6.0,-0.36,0.36) if animate_wheels else 0.0
 		if animate_wheels and node.has_meta("city_route"):
 			var direction:Vector2=StreetTraffic.sample(node.get_meta("city_route"),t+4.0).direction
