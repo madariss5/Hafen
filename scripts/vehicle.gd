@@ -1434,7 +1434,9 @@ func _bind_lenses()->void:
 						turn_mat.emission_enabled=true
 						turn_mat.emission=Color("ff9c18")
 						turn_mat.emission_energy_multiplier=0.0
-					if _split_lamp_surface_by_side(mi,i,left_e30_turn,right_e30_turn):
+					var e30_split_ok:=_split_lamp_surface_by_side(mi,i,left_e30_turn,right_e30_turn)
+					print("E30 LENS GEOMETRY node=",mi.name," bounds=",mi.mesh.get_aabb()," primitive=",mi.mesh.surface_get_primitive_type(i)," vertices=",mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX].size()," split=",e30_split_ok)
+					if e30_split_ok:
 						indicator_left.append(left_e30_turn)
 						indicator_right.append(right_e30_turn)
 						continue
