@@ -1094,11 +1094,12 @@ func _bind_lenses()->void:
 			if not mat:
 				continue
 			var key:=mat.resource_name.to_lower()
+			var node_key:=mi.name.to_lower()
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				key=key.replace("_","").replace(" ","").replace("-","")
 				if "taillight" in key or "rearlight" in key or "stoplight" in key:
 					key+="brakelight"
-				elif "backuplight" in key or "reverselamp" in key:
+				elif "backuplight" in key or "reverselamp" in key or "reverselight" in key:
 					key+="reverselight"
 				elif "headlamp" in key or "frontlight" in key:
 					key+="headlight"
@@ -1106,6 +1107,21 @@ func _bind_lenses()->void:
 					key+="indicatorl"
 				elif "rightindicator" in key or "turnsignalright" in key:
 					key+="indicatorr"
+			# The E34's amber rear indicator lenses use the original textured_reflector
+			# material inside separate left/right taillight assemblies, not named
+			# indicator materials. Bind those authored surfaces independently.
+			var e34_indicator:=spec.id=="bmw_e34" and "texturedreflector" in key and ("taillightl" in node_key or "taillightr" in node_key)
+			if e34_indicator:
+				var turn_lens:=mat.duplicate() as StandardMaterial3D
+				turn_lens.emission_enabled=true
+				turn_lens.emission=Color("ff9c18")
+				turn_lens.emission_energy_multiplier=0.0
+				if "taillightl" in node_key:
+					indicator_left.append(turn_lens)
+				else:
+					indicator_right.append(turn_lens)
+				mi.set_surface_override_material(i,turn_lens)
+				continue
 			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key or "reverselight" in key:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
