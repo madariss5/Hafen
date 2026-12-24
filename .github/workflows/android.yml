@@ -185,3 +185,5 @@ jobs:
 # Rebuild after workshop fleet compatibility fix 2fc9e331
 
 # Rebuild after explicit traffic boolean fix 6ff6ae60
+
+# Rebuild with E34 independent wheel geometry and guarded cleanup
