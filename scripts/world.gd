@@ -32,7 +32,7 @@ const ROAD_HALF := 6.5
 var facade_materials:Dictionary={}
 var proxy_mesh_cache:Dictionary={}
 var shared_window_mesh:=BoxMesh.new()
-var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
+var safe_mode:bool="--safe-mode" in OS.get_cmdline_user_args()
 
 func build(stream:=false, progress:=Callable()) -> void:
 	rng.seed = 783

@@ -43,7 +43,7 @@ var day_sky: Sky
 var night_sky: Sky
 var twilight_sky: Sky
 var last_day := true
-var safe_mode:=OS.has_feature("android") or "--safe-mode" in OS.get_cmdline_user_args()
+var safe_mode:bool="--safe-mode" in OS.get_cmdline_user_args()
 var world_built:=false
 var loading_world:=false
 var switching_car:=false
@@ -63,12 +63,12 @@ func _ready() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	AudioBank.ensure()
 	_load_save()
-	_setup_world()
+	await _setup_world()
 	_spawn_car()
 	_setup_camera()
 	_setup_hud()
 	if not safe_mode:
-		_spawn_traffic()
+		await _spawn_traffic(true)
 	_setup_garage()
 	_build_home()
 	_show_home()
@@ -138,7 +138,7 @@ func _setup_world() -> void:
 	add_child(world)
 	world.safe_mode=safe_mode
 	if not safe_mode:
-		world.build()
+		await world.build(true)
 		world_built=true
 	if safe_mode:
 		sun.directional_shadow_max_distance=58

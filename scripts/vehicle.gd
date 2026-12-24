@@ -371,7 +371,10 @@ func _split_axle_wheels(axle_names:Array[String])->bool:
 			var group:=Node3D.new()
 			model.add_child(group)
 			halves.append(group)
-		for child in axle.find_children("*","MeshInstance3D",true,false):
+		var mesh_nodes:Array[Node]=axle.find_children("*","MeshInstance3D",true,false)
+		if axle is MeshInstance3D:
+			mesh_nodes.push_front(axle)
+		for child in mesh_nodes:
 			var mi:=child as MeshInstance3D
 			if not mi.mesh:
 				continue
@@ -439,11 +442,102 @@ func _split_axle_wheels(axle_names:Array[String])->bool:
 		axle.free()
 	return true
 
+func _split_combined_wheels(mesh_names:Array[String])->bool:
+	var candidates:Array[MeshInstance3D]=[]
+	for mesh_name in mesh_names:
+		var candidate:=model.find_child(mesh_name,true,false) as MeshInstance3D
+		if candidate==null or candidate.mesh==null:
+			return false
+		candidates.append(candidate)
+	var names:Array[String]=["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+	var groups:Array[Node3D]=[]
+	for i in range(4):
+		var group:=Node3D.new()
+		model.add_child(group)
+		groups.append(group)
+	var center_x:=body_bounds.get_center().x
+	var center_z:=body_bounds.get_center().z
+	for mi in candidates:
+		for group_index in range(4):
+			var split_mesh:=ArrayMesh.new()
+			for surface in range(mi.mesh.get_surface_count()):
+				var arrays:=mi.mesh.surface_get_arrays(surface)
+				var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+				var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+				if indices.is_empty():
+					indices.resize(vertices.size())
+					for k in range(vertices.size()):
+						indices[k]=k
+				var kept:=PackedInt32Array()
+				for k in range(0,indices.size()-2,3):
+					var a:=to_local(mi.to_global(vertices[indices[k]]))
+					var b:=to_local(mi.to_global(vertices[indices[k+1]]))
+					var c:=to_local(mi.to_global(vertices[indices[k+2]]))
+					var triangle_center:Vector3=(a+b+c)/3.0
+					var target:=0
+					if triangle_center.z<center_z:
+						target+=2
+					if triangle_center.x<center_x:
+						target+=1
+					if target==group_index:
+						kept.append(indices[k])
+						kept.append(indices[k+1])
+						kept.append(indices[k+2])
+				if kept.is_empty():
+					continue
+				arrays[Mesh.ARRAY_INDEX]=kept
+				var temp:=ArrayMesh.new()
+				temp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+				var st:=SurfaceTool.new()
+				st.create_from(temp,0)
+				st.deindex()
+				st.index()
+				st.set_material(mi.get_active_material(surface))
+				st.commit(split_mesh)
+			if split_mesh.get_surface_count()>0:
+				var part:=MeshInstance3D.new()
+				part.mesh=split_mesh
+				groups[group_index].add_child(part)
+				part.global_transform=mi.global_transform
+	for i in range(4):
+		var group:=groups[i]
+		if group.get_child_count()==0:
+			for existing in groups:
+				if is_instance_valid(existing):
+					existing.free()
+			return false
+		var center:=group.to_global(_node_bounds(group).get_center())
+		var children:Array[Node3D]=[]
+		var poses:Array[Transform3D]=[]
+		for child in group.get_children():
+			var child_3d:=child as Node3D
+			children.append(child_3d)
+			poses.append(child_3d.global_transform)
+		group.global_position=center
+		for j in range(children.size()):
+			children[j].global_transform=poses[j]
+		group.name=names[i]
+	for mi in candidates:
+		mi.free()
+	return true
+
 func _prepare_uploaded_wheels()->void:
 	if not str(spec.path).begins_with("res://assets/new_cars/"):
 		return
 	if spec.id=="bmw_e34":
 		_split_axle_wheels(["bmw_m5_95_lod0_wheel_rim_","bmw_m5_95_lod0_wheel_rim_001"])
+		return
+	if spec.id=="bmw_e36":
+		_split_combined_wheels(["Object_6"])
+		return
+	if spec.id=="bmw_e46_gtr":
+		_split_combined_wheels(["Object_46","Object_54","Object_55"])
+		return
+	if spec.id=="nissan_r32":
+		_split_combined_wheels(["Object_23","Object_24"])
+		return
+	if spec.id=="toyota_supra":
+		_split_combined_wheels(["Object_120","Object_122","Object_149","Object_151"])
 		return
 	if spec.id=="bmw_e39":
 		_split_axle_wheels(["bmw_m5e39_03_lod0_wheel_rim","bmw_m5e39_03_lod0_wheel_rim_001"])
