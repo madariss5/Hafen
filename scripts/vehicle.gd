@@ -1401,6 +1401,25 @@ func _bind_lenses()->void:
 				continue
 			var key:=mat.resource_name.to_lower()
 			var node_key:=mi.name.to_lower()
+			# E30 uses explicitly named reflector/lens materials rather than generic
+			# brake/headlight names. Bind the original imported surfaces, preserving
+			# the authored meshes and splitting the shared lens by vehicle side.
+			if spec.id=="bmw_e30":
+				if key=="bmw_e30_m3_taillight_reflector":
+					key+="brakelight"
+				elif key=="bmw_e30_m3_headlight_reflector":
+					key+="headlight"
+				elif key=="bmw_e30_m3_lens":
+					var left_e30_turn:=mat.duplicate() as StandardMaterial3D
+					var right_e30_turn:=mat.duplicate() as StandardMaterial3D
+					for turn_mat in [left_e30_turn,right_e30_turn]:
+						turn_mat.emission_enabled=true
+						turn_mat.emission=Color("ff9c18")
+						turn_mat.emission_energy_multiplier=0.0
+					if _split_lamp_surface_by_side(mi,i,left_e30_turn,right_e30_turn):
+						indicator_left.append(left_e30_turn)
+						indicator_right.append(right_e30_turn)
+						continue
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				key=key.replace("_","").replace(" ","").replace("-","")
 				if "taillight" in key or "rearlight" in key or "stoplight" in key:
