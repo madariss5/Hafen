@@ -2072,6 +2072,8 @@ func _update_lights() -> void:
 	var blink := phase
 	var left_on:=(signal_dir<0 or signal_dir==2) and blink
 	var right_on:=(signal_dir>0 or signal_dir==2) and blink
+	if spec.id=="nissan_r32" and signal_dir!=0:
+		print("R32 BLINK TRACE tick=",Time.get_ticks_msec()," phase=",phase," left_on=",left_on," left_count=",indicator_left.size()," left_energy=",indicator_left[0].emission_energy_multiplier if not indicator_left.is_empty() else -1.0," state=",state)
 	if front_blink_l:
 		_set_blink(front_blink_l,left_on)
 		_set_blink(front_blink_r,right_on)
