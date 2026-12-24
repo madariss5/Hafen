@@ -636,7 +636,9 @@ func _build_skyline_wheel_groups()->void:
 	for i in range(4):
 		var group:=Node3D.new()
 		group.name=names[i]
-		model.add_child(group)
+		# body_bounds and VehicleWheel3D centers are in chassis space.
+		# Parenting below the scaled GLB applies its scale a second time.
+		add_child(group)
 		group.position=centers[i]
 		_add_skyline_wheel_part(group,skyline_wheel_resources["tire_mesh"],skyline_wheel_resources["tire_mat"],Vector3.ZERO,axle_rotation)
 		_add_skyline_wheel_part(group,skyline_wheel_resources["rim_mesh"],skyline_wheel_resources["rim_mat"],Vector3.ZERO,axle_rotation)
