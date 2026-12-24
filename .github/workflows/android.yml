@@ -221,3 +221,5 @@ jobs:
 # Rebuild after explicit traffic boolean fix 6ff6ae60
 
 # Rebuild with E34 independent wheel geometry and guarded cleanup
+
+# Rebuild: smoke test lifecycle and active paint material fixes
