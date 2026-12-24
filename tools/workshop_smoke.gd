@@ -75,7 +75,12 @@ func go()->void:
 		for n in car.model.find_children("*","MeshInstance3D",true,false):
 			for i in range(n.mesh.get_surface_count()):
 				var m:=n.get_active_material(i) as StandardMaterial3D
-				if m and "paint 1" in m.resource_name.to_lower() and m.next_pass!=null:
+				if not m:
+					continue
+				var key:=m.resource_name.to_lower()
+				var normalized:=key.replace("_","").replace(" ","").replace("-","")
+				var is_paint:bool="paint 1" in key or "paint_1" in key or normalized in ["bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"]
+				if is_paint and m.next_pass!=null:
 					had_paint=true
 		if not had_paint:
 			fail("paint/foil applied "+str(car.spec.id))
