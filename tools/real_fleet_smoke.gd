@@ -40,11 +40,16 @@ func go()->void:
 		car.lights_on=true
 		car.brake_in=1
 		car.signal_dir=-1
-		while Time.get_ticks_msec()%800>=200:
+		# Sample the actual on-phase rather than relying on a frame landing
+		# inside a narrow edge of the 400 ms blink interval.
+		var blink_deadline:=Time.get_ticks_msec()+800
+		while Time.get_ticks_msec()<blink_deadline:
+			car.last_light_state=-1
+			car._update_lights()
+			if car.indicator_left[0].emission_energy_multiplier>=3.0 and car.indicator_right[0].emission_energy_multiplier<=0.1:
+				break
 			await process_frame
-		car.last_light_state=-1
-		car._update_lights()
-		print("LIGHT DEBUG ",spec.id," left=",car.indicator_left[0].emission_energy_multiplier," right=",car.indicator_right[0].emission_energy_multiplier," head=",car.head_l.light_energy," rear=",car.rear_leds[0].emission_energy_multiplier," front_count=",car.front_leds.size()," rear_count=",car.rear_leds.size()," left_count=",car.indicator_left.size()," right_count=",car.indicator_right.size())
+		print("LIGHT DEBUG ",spec.id," phase=",Time.get_ticks_msec()%800," signal=",car.signal_dir," left=",car.indicator_left[0].emission_energy_multiplier," right=",car.indicator_right[0].emission_energy_multiplier," head=",car.head_l.light_energy," rear=",car.rear_leds[0].emission_energy_multiplier," front_count=",car.front_leds.size()," rear_count=",car.rear_leds.size()," left_count=",car.indicator_left.size()," right_count=",car.indicator_right.size())
 		if car.indicator_left[0].emission_energy_multiplier<3 or car.indicator_right[0].emission_energy_multiplier>0.1 or car.head_l.light_energy<1 or car.rear_leds[0].emission_energy_multiplier<1:
 			fail("left signal / brake / headlight "+spec.id)
 			return
