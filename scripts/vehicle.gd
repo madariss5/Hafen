@@ -1103,10 +1103,13 @@ func _apply_real_paint()->void:
 			if not src:
 				continue
 			var key:=src.resource_name.to_lower()
-			var is_paint:bool="paint 1" in key or "paint_1" in key
+			var surface_key:=mi.mesh.surface_get_name(i).to_lower()
+			var mesh_key:=mi.name.to_lower()
+			var material_key:=key+" "+surface_key+" "+mesh_key
+			var is_paint:bool="paint 1" in material_key or "paint_1" in material_key
 			if str(spec.path).begins_with("res://assets/new_cars/"):
-				var normalized:=key.replace("_","").replace(" ","").replace("-","")
-				is_paint=is_paint or normalized in ["body","body2","bodypaint","carpaint","paintbody","bodycolor","carpaintmaterial","paint"] or normalized.contains("paint")
+				var normalized:=material_key.replace("_","").replace(" ","").replace("-","")
+				is_paint=is_paint or normalized.contains("body") or normalized.contains("paint")
 			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
 			if not is_paint and not is_window:
 				continue
