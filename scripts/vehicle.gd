@@ -356,8 +356,90 @@ func _new_wheel(center: Vector3, radius: float, front: bool) -> VehicleWheel3D:
 	wheel_nodes.append(wheel)
 	return wheel
 
+# E34 source stores both wheels of each axle in one assembly.
+func _split_e34_axles()->bool:
+	var axles:Array[Node3D]=[]
+	for name in ["bmw_m5_95_lod0_wheel_rim_","bmw_m5_95_lod0_wheel_rim_001"]:
+		var axle:=model.find_child(name,true,false) as Node3D
+		if axle==null:
+			return false
+		axles.append(axle)
+	var groups:Array[Node3D]=[]
+	for axle in axles:
+		var halves:Array[Node3D]=[]
+		for side in range(2):
+			var group:=Node3D.new()
+			model.add_child(group)
+			halves.append(group)
+		for child in axle.find_children("*","MeshInstance3D",true,false):
+			var mi:=child as MeshInstance3D
+			if not mi.mesh:
+				continue
+			for side in range(2):
+				var mesh:=ArrayMesh.new()
+				for surface in range(mi.mesh.get_surface_count()):
+					var arrays:=mi.mesh.surface_get_arrays(surface)
+					var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+					var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+					if indices.is_empty():
+						indices.resize(vertices.size())
+						for k in range(vertices.size()):
+							indices[k]=k
+					var kept:=PackedInt32Array()
+					for k in range(0,indices.size()-2,3):
+						var x:float=(to_local(mi.to_global(vertices[indices[k]])).x+to_local(mi.to_global(vertices[indices[k+1]])).x+to_local(mi.to_global(vertices[indices[k+2]])).x)/3.0
+						if (x>=0.0)==(side==0):
+							kept.append(indices[k])
+							kept.append(indices[k+1])
+							kept.append(indices[k+2])
+					if kept.is_empty():
+						continue
+					# SurfaceTool compacts unused vertices so bounds reflect only this wheel.
+					arrays[Mesh.ARRAY_INDEX]=kept
+					var temp:=ArrayMesh.new()
+					temp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+					var st:=SurfaceTool.new()
+					st.create_from(temp,0)
+					st.deindex()
+					st.index()
+					st.set_material(mi.get_active_material(surface))
+					st.commit(mesh)
+				if mesh.get_surface_count()>0:
+					var part:=MeshInstance3D.new()
+					part.mesh=mesh
+					halves[side].add_child(part)
+					part.global_transform=mi.global_transform
+		for group in halves:
+			if group.get_child_count()==0:
+				for g in groups+halves:
+					g.free()
+				return false
+			var center:=group.to_global(_node_bounds(group).get_center())
+			var poses:Array[Transform3D]=[]
+			for child in group.get_children():
+				poses.append(child.global_transform)
+			group.global_position=center
+			for i in range(group.get_child_count()):
+				group.get_child(i).global_transform=poses[i]
+			groups.append(group)
+	groups.sort_custom(func(a:Node3D,b:Node3D)->bool: return to_local(a.global_position).z>to_local(b.global_position).z)
+	for i in range(0,4,2):
+		if to_local(groups[i].global_position).x<to_local(groups[i+1].global_position).x:
+			var swap:=groups[i]
+			groups[i]=groups[i+1]
+			groups[i+1]=swap
+	var names:=["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]
+	for i in range(4):
+		groups[i].name=names[i]
+	for axle in axles:
+		axle.free()
+	return true
+
 func _prepare_uploaded_wheels()->void:
 	if not str(spec.path).begins_with("res://assets/new_cars/"):
+		return
+	if spec.id=="bmw_e34":
+		_split_e34_axles()
 		return
 	var groups: Array[Node3D]=[]
 	var prefixes: Array[String]=[]
