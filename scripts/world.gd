@@ -306,9 +306,9 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progr
 			_mark_segment(origin+Vector3(mid,0.06,q),true,downtown)
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
-			if stream and progress.is_valid():
+			if stream:
 				if progress.is_valid():
-			progress.call("Innenstadt · Block %d/%d" % [(i+rings)*rings*2+j+rings+1, rings*rings*4])
+					progress.call("Innenstadt · Block %d/%d" % [(i+rings)*rings*2+j+rings+1, rings*rings*4])
 				await get_tree().process_frame
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
 			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
