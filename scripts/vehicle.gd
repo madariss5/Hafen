@@ -411,8 +411,12 @@ func _split_e34_axles()->bool:
 					part.global_transform=mi.global_transform
 		for group in halves:
 			if group.get_child_count()==0:
-				for g in groups+halves:
-					g.free()
+				for g in groups:
+					if is_instance_valid(g):
+						g.free()
+				for g in halves:
+					if is_instance_valid(g):
+						g.free()
 				return false
 			var center:=group.to_global(_node_bounds(group).get_center())
 			var poses:Array[Transform3D]=[]
