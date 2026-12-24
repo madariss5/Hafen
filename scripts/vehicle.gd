@@ -1382,11 +1382,20 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 	return true
 
 func _bind_lenses()->void:
+	var e30_material_scan:Dictionary={}
 	for child in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
 		if not mi.mesh:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
+			if spec.id=="bmw_e30":
+				var debug_mat:=mi.get_active_material(i)
+				var debug_name:=str(debug_mat.resource_name) if debug_mat else "<null>"
+				var debug_type:=debug_mat.get_class() if debug_mat else "<null>"
+				var debug_key:=str(mi.name)+"|"+str(i)+"|"+debug_name+"|"+debug_type
+				if not e30_material_scan.has(debug_key):
+					e30_material_scan[debug_key]=true
+					print("E30 LAMP SCAN node=",mi.name," surface=",i," material=",debug_name," type=",debug_type)
 			var mat:=mi.get_active_material(i) as StandardMaterial3D
 			if not mat:
 				continue
