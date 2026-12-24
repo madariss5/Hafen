@@ -1551,6 +1551,20 @@ func _bind_lenses()->void:
 					indicator_right.append(right_r32_turn)
 					continue
 			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
+			# The Supra's orange lens material is shared across both front corners.
+			# Split the original surface triangles by chassis side so each signal
+			# has an independent material, preventing the inactive side overwriting it.
+			if supra_turn:
+				var left_supra_turn:=mat.duplicate() as StandardMaterial3D
+				var right_supra_turn:=mat.duplicate() as StandardMaterial3D
+				for turn_mat in [left_supra_turn,right_supra_turn]:
+					turn_mat.emission_enabled=true
+					turn_mat.emission=Color("ff9c18")
+					turn_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_supra_turn,right_supra_turn):
+					indicator_left.append(left_supra_turn)
+					indicator_right.append(right_supra_turn)
+					continue
 			if e36_front_turn or e36_m3_turn or stance_turn or gtr_turn or r32_turn or supra_turn:
 				var turn_lens:=mat.duplicate() as StandardMaterial3D
 				turn_lens.emission_enabled=true
