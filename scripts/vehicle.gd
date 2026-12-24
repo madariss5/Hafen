@@ -1184,6 +1184,60 @@ var sound_mix:Array[float]=[]
 var shift_sound:AudioStreamPlayer
 var last_audio_gear:=0
 
+func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D)->bool:
+	var source:=mi.mesh
+	var rebuilt:=ArrayMesh.new()
+	var left_surface:=-1
+	var right_surface:=-1
+	for surface in range(source.get_surface_count()):
+		var arrays:=source.surface_get_arrays(surface)
+		if surface!=surface_index:
+			var new_index:=rebuilt.get_surface_count()
+			rebuilt.add_surface_from_arrays(source.surface_get_primitive_type(surface),arrays)
+			var original:=mi.get_active_material(surface)
+			if original:
+				rebuilt.surface_set_material(new_index,original)
+			continue
+		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			indices.resize(vertices.size())
+			for k in range(vertices.size()):
+				indices[k]=k
+		for side in range(2):
+			var kept:=PackedInt32Array()
+			for k in range(0,indices.size()-2,3):
+				var a:=to_local(mi.to_global(vertices[indices[k]]))
+				var b:=to_local(mi.to_global(vertices[indices[k+1]]))
+				var c:=to_local(mi.to_global(vertices[indices[k+2]]))
+				var center:Vector3=(a+b+c)/3.0
+				if (center.x>=0.0)==(side==0):
+					kept.append(indices[k])
+					kept.append(indices[k+1])
+					kept.append(indices[k+2])
+			if kept.is_empty():
+				continue
+			var side_arrays:=arrays.duplicate()
+			side_arrays[Mesh.ARRAY_INDEX]=kept
+			var temp:=ArrayMesh.new()
+			temp.add_surface_from_arrays(source.surface_get_primitive_type(surface),side_arrays)
+			var st:=SurfaceTool.new()
+			st.create_from(temp,0)
+			st.deindex()
+			st.index()
+			st.set_material(left_mat if side==0 else right_mat)
+			if side==0:
+				left_surface=rebuilt.get_surface_count()
+			else:
+				right_surface=rebuilt.get_surface_count()
+			st.commit(rebuilt)
+	if left_surface<0 or right_surface<0:
+		return false
+	mi.mesh=rebuilt
+	mi.set_surface_override_material(left_surface,left_mat)
+	mi.set_surface_override_material(right_surface,right_mat)
+	return true
+
 func _bind_lenses()->void:
 	for child in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
@@ -1222,6 +1276,61 @@ func _bind_lenses()->void:
 					indicator_right.append(turn_lens)
 				mi.set_surface_override_material(i,turn_lens)
 				continue
+			var e36_rear_turn:bool=spec.id=="bmw_e36_coupe" and "taillighttypeaopaque" in key
+			if e36_rear_turn:
+				var left_tail:=mat.duplicate() as StandardMaterial3D
+				var right_tail:=mat.duplicate() as StandardMaterial3D
+				for tail_mat in [left_tail,right_tail]:
+					tail_mat.emission_enabled=true
+					tail_mat.emission=Color("ff1606")
+					tail_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_tail,right_tail):
+					rear_leds.append(left_tail)
+					rear_leds.append(right_tail)
+					rear_turn_left.append(left_tail)
+					rear_turn_right.append(right_tail)
+					continue
+			var e36_front_turn:bool=spec.id=="bmw_e36_coupe" and "glassheadlighttint" in key and ("headlights_left" in node_key or "headlights_right" in node_key)
+			var e36_m3_turn:bool=spec.id=="bmw_e36" and key=="light"
+			var stance_turn:bool=spec.id=="bmw_e34_stance" and key=="headlightsignallights"
+			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in key or "sideturn2" in key)
+			var r32_turn:bool=spec.id=="nissan_r32" and key=="orangeglass"
+			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
+			var e60_front_turn:bool=spec.id=="bmw_e60" and "detailglassamber" in key
+			if e36_front_turn or e36_m3_turn or stance_turn or gtr_turn or r32_turn or supra_turn or e60_front_turn:
+				var turn_lens:=mat.duplicate() as StandardMaterial3D
+				turn_lens.emission_enabled=true
+				turn_lens.emission=Color("ff9c18")
+				turn_lens.emission_energy_multiplier=0.0
+				var center:=to_local(mi.global_transform*mi.get_aabb().get_center())
+				if "headlights_left" in node_key or "taillightl" in node_key or "headlightl" in node_key:
+					indicator_left.append(turn_lens)
+				elif "headlights_right" in node_key or "taillightr" in node_key or "headlightr" in node_key:
+					indicator_right.append(turn_lens)
+				elif center.x>0.08:
+					indicator_left.append(turn_lens)
+				elif center.x< -0.08:
+					indicator_right.append(turn_lens)
+				else:
+					indicator_left.append(turn_lens)
+					indicator_right.append(turn_lens)
+				mi.set_surface_override_material(i,turn_lens)
+				continue
+			if spec.id=="nissan_r32":
+				if key in ["redglass","darkredglass","backlight"]:
+					key+="brakelight"
+				elif key=="clearglass":
+					key+="headlight"
+			if spec.id=="nissan_r34":
+				if key=="material.009":
+					key+="brakelight"
+				elif key=="material.008":
+					key+="headlight"
+			if spec.id=="toyota_supra":
+				if key in ["brightredlight","trunkstoplight"]:
+					key+="brakelight"
+				elif key in ["brightwhitelight","headlightbackface"]:
+					key+="headlight"
 			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key or "reverselight" in key:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
@@ -1276,32 +1385,37 @@ func _build_lights() -> void:
 	var front := body_bounds.end.z
 	var side := body_bounds.size.x*0.34
 	var lens_y:=body_bounds.size.y*0.49
-	blink_l = _lamp(Vector3(side,lens_y,rear-0.019),Color("b66b13"))
-	blink_r = _lamp(Vector3(-side,lens_y,rear-0.019),Color("b66b13"))
-	for lamp in [blink_l,blink_r]:
-		lamp.scale=Vector3(0.66,0.29,0.45)
-	if not spec.get("refined",false):
-		front_blink_l=_lamp(Vector3(side,lens_y,front+0.013),Color("b66b13"))
-		front_blink_r=_lamp(Vector3(-side,lens_y,front+0.013),Color("b66b13"))
-		for lamp in [front_blink_l,front_blink_r]:
+	# Real GLB cars must animate their authored lenses, not substitute marker cubes.
+	if not spec.get("real",false):
+		blink_l = _lamp(Vector3(side,lens_y,rear-0.019),Color("b66b13"))
+		blink_r = _lamp(Vector3(-side,lens_y,rear-0.019),Color("b66b13"))
+		for lamp in [blink_l,blink_r]:
 			lamp.scale=Vector3(0.66,0.29,0.45)
+		if not spec.get("refined",false):
+			front_blink_l=_lamp(Vector3(side,lens_y,front+0.013),Color("b66b13"))
+			front_blink_r=_lamp(Vector3(-side,lens_y,front+0.013),Color("b66b13"))
+			for lamp in [front_blink_l,front_blink_r]:
+				lamp.scale=Vector3(0.66,0.29,0.45)
 	if premium:
 		_bind_lenses()
 	if spec.get("refined",false):
 		# No floating marker boxes on the detailed cars. Bind their own lenses.
-		blink_l.visible=false
-		blink_r.visible=false
-	for sign_x in [-1,1]:
-		if not rear_leds.is_empty():
-			break
-		var light:=_lamp(Vector3(sign_x*side*0.85,body_bounds.size.y*0.47,rear-0.014),Color("e1110e"))
-		light.scale=Vector3(body_bounds.size.x*0.72,0.47,0.55)
-		var bezel:=_lamp(light.position+Vector3.BACK*0.015,Color("270f14"))
-		bezel.scale=Vector3(light.scale.x+0.28,1.32,0.42)
-		var strip:=_lamp(light.position+Vector3.UP*0.036,Color("ff3731"))
-		strip.scale=Vector3(light.scale.x,0.13,0.51)
-		tails.append(strip)
-		tails.append(light)
+		if blink_l:
+			blink_l.visible=false
+		if blink_r:
+			blink_r.visible=false
+	if not spec.get("real",false):
+		for sign_x in [-1,1]:
+			if not rear_leds.is_empty():
+				break
+			var light:=_lamp(Vector3(sign_x*side*0.85,body_bounds.size.y*0.47,rear-0.014),Color("e1110e"))
+			light.scale=Vector3(body_bounds.size.x*0.72,0.47,0.55)
+			var bezel:=_lamp(light.position+Vector3.BACK*0.015,Color("270f14"))
+			bezel.scale=Vector3(light.scale.x+0.28,1.32,0.42)
+			var strip:=_lamp(light.position+Vector3.UP*0.036,Color("ff3731"))
+			strip.scale=Vector3(light.scale.x,0.13,0.51)
+			tails.append(strip)
+			tails.append(light)
 	if not spec.get("real",false):
 		_build_generic_plate(rear)
 	# The original vehicle carries its own plate housing, no floating blocks.
@@ -1648,17 +1762,19 @@ func _update_lights() -> void:
 	if front_blink_l:
 		_set_blink(front_blink_l,left_on)
 		_set_blink(front_blink_r,right_on)
-	if indicator_left.is_empty() and not spec.get("refined",false):
+	if indicator_left.is_empty() and not spec.get("real",false) and not spec.get("refined",false):
 		_set_blink(blink_l,left_on)
-	if indicator_right.is_empty() and not spec.get("refined",false):
+	if indicator_right.is_empty() and not spec.get("real",false) and not spec.get("refined",false):
 		_set_blink(blink_r,right_on)
 	for lens in indicator_left:
 		lens.emission_energy_multiplier=5.5 if left_on else 0.0
 	for lens in indicator_right:
 		lens.emission_energy_multiplier=5.5 if right_on else 0.0
 	for lens in rear_turn_left:
+		lens.emission=Color("ff9c18") if left_on else Color("ff1606")
 		lens.emission_energy_multiplier=6.0 if left_on else (7.0 if braking else (1.65 if lights_on else 0.0))
 	for lens in rear_turn_right:
+		lens.emission=Color("ff9c18") if right_on else Color("ff1606")
 		lens.emission_energy_multiplier=6.0 if right_on else (7.0 if braking else (1.65 if lights_on else 0.0))
 	var active:=left_on or right_on
 	if signal_dir!=0 and blink!=blink_was_on and signal_click:
