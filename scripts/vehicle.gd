@@ -1517,6 +1517,21 @@ func _bind_lenses()->void:
 					indicator_right.append(right_gtr_turn)
 					continue
 			var r32_turn:bool=spec.id=="nissan_r32" and key=="orangeglass"
+			# The R32's original orange-glass surface spans both front corners.
+			# Split its authored triangles by chassis side so left and right blink
+			# materials are independent instead of the right-off update overwriting
+			# the left-on update through one shared material.
+			if r32_turn:
+				var left_r32_turn:=mat.duplicate() as StandardMaterial3D
+				var right_r32_turn:=mat.duplicate() as StandardMaterial3D
+				for turn_mat in [left_r32_turn,right_r32_turn]:
+					turn_mat.emission_enabled=true
+					turn_mat.emission=Color("ff9c18")
+					turn_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_r32_turn,right_r32_turn):
+					indicator_left.append(left_r32_turn)
+					indicator_right.append(right_r32_turn)
+					continue
 			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
 			if e36_front_turn or e36_m3_turn or stance_turn or gtr_turn or r32_turn or supra_turn:
 				var turn_lens:=mat.duplicate() as StandardMaterial3D
@@ -2072,8 +2087,6 @@ func _update_lights() -> void:
 	var blink := phase
 	var left_on:=(signal_dir<0 or signal_dir==2) and blink
 	var right_on:=(signal_dir>0 or signal_dir==2) and blink
-	if spec.id=="nissan_r32" and signal_dir!=0:
-		print("R32 BLINK TRACE tick=",Time.get_ticks_msec()," phase=",phase," left_on=",left_on," left_count=",indicator_left.size()," left_energy=",indicator_left[0].emission_energy_multiplier if not indicator_left.is_empty() else -1.0," state=",state)
 	if front_blink_l:
 		_set_blink(front_blink_l,left_on)
 		_set_blink(front_blink_r,right_on)
