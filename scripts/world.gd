@@ -76,15 +76,18 @@ func build(stream:=false, progress:=Callable()) -> void:
 	lit_glass.emission=Color("ffcd88")
 	lit_glass.emission_energy_multiplier=0.035
 	if stream:
-		progress.call("Gelände")
+		if progress.is_valid():
+			progress.call("Gelände")
 		await _terrain(true)
 	else:
 		_terrain()
 	_water()
 	if stream:
-		progress.call("Innenstadt")
+		if progress.is_valid():
+			progress.call("Innenstadt")
 		await _district(Vector3.ZERO, 4, true, true, progress)
-		progress.call("Stadtviertel")
+		if progress.is_valid():
+			progress.call("Stadtviertel")
 		await _district(Vector3(480, 0, 0), 2, false, true)
 		await _district(Vector3(-480, 0, 0), 2, false, true)
 	else:
@@ -94,7 +97,8 @@ func build(stream:=false, progress:=Callable()) -> void:
 	_connector(-384.0, -192.0)
 	_connector(192.0, 384.0)
 	if stream:
-		progress.call("Hafenanlagen")
+		if progress.is_valid():
+			progress.call("Hafenanlagen")
 		await get_tree().process_frame
 		await _harbor(true)
 	else:
@@ -102,9 +106,11 @@ func build(stream:=false, progress:=Callable()) -> void:
 	_parking()
 	atlas=CoastalExpansion.new()
 	if stream:
-		progress.call("Küstenstraßen")
+		if progress.is_valid():
+			progress.call("Küstenstraßen")
 		await atlas.build(self,true)
-		progress.call("Stadtgeometrie")
+		if progress.is_valid():
+			progress.call("Stadtgeometrie")
 		await _flush(true)
 		await _flush_trees(true)
 	else:
@@ -301,7 +307,8 @@ func _district(origin: Vector3, rings: int, downtown: bool, stream:=false, progr
 	for i in range(-rings,rings):
 		for j in range(-rings,rings):
 			if stream and progress.is_valid():
-				progress.call("Innenstadt · Block %d/%d" % [(i+rings)*rings*2+j+rings+1, rings*rings*4])
+				if progress.is_valid():
+			progress.call("Innenstadt · Block %d/%d" % [(i+rings)*rings*2+j+rings+1, rings*rings*4])
 				await get_tree().process_frame
 			var c := origin + Vector3((float(i)+0.5)*GRID,0,(float(j)+0.5)*GRID)
 			_solid(c+Vector3.UP*0.09, Vector3(35,0.18,35), concrete)
