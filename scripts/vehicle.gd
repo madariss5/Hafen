@@ -540,10 +540,10 @@ func _prepare_uploaded_wheels()->void:
 		_split_combined_wheels(["Object_120","Object_122","Object_149","Object_151"])
 		return
 	if spec.id=="bmw_e39":
-		_split_axle_wheels(["bmw_m5e39_03_lod0_wheel_rim","bmw_m5e39_03_lod0_wheel_rim_001"])
+		_split_axle_wheels(["bmw_m5e39_03_lod0_wheel_rim_","bmw_m5e39_03_lod0_wheel_rim_001"])
 		return
 	if spec.id=="bmw_e46":
-		_split_axle_wheels(["bmw_e46m3_05_lod0_wheel_rim","bmw_e46m3_05_lod0_wheel_rim_001"])
+		_split_axle_wheels(["bmw_e46m3_05_lod0_wheel_rim_","bmw_e46m3_05_lod0_wheel_rim_001"])
 		return
 	var groups: Array[Node3D]=[]
 	var prefixes: Array[String]=[]
