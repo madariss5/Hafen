@@ -105,28 +105,40 @@ jobs:
           godot --headless --editor --path . --import 2>&1 | tee /tmp/mobile-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/mobile-import.log; then exit 1; fi
           godot --headless --path . --script res://scripts/game.gd --check-only
-          timeout 90 godot --headless --path . --script res://tools/surface_smoke.gd 2>&1 | tee /tmp/surface-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|SURFACE FAILED' /tmp/surface-smoke.log; then exit 1; fi
-          grep -q 'SURFACE ALL OK' /tmp/surface-smoke.log
-          timeout 90 godot --headless --path . --script res://tools/traffic_slope_smoke.gd 2>&1 | tee /tmp/traffic-slope.log
-          if grep -E 'SCRIPT ERROR|TRAFFIC SLOPE FAILED|Parse Error' /tmp/traffic-slope.log; then exit 1; fi
-          grep -q 'TRAFFIC SLOPE ALL OK' /tmp/traffic-slope.log
-          XDG_DATA_HOME=/tmp/hafen-stability-ci timeout 240 godot --headless --path . --script res://tools/stability_smoke.gd -- --safe-mode 2>&1 | tee /tmp/stability.log
-          if grep -E 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/stability.log; then exit 1; fi
-          grep -q 'STABILITY ALL OK' /tmp/stability.log
-          timeout 180 godot --headless --path . --script res://tools/real_fleet_smoke.gd 2>&1 | tee /tmp/real-fleet.log
-          grep -q 'REAL FLEET ALL OK' /tmp/real-fleet.log
-          timeout 150 godot --headless --path . --script res://tools/smoke.gd 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED' /tmp/godot-smoke.log; then exit 1; fi
-          grep -q 'HAFEN SMOKE OK' /tmp/godot-smoke.log
-          timeout 150 godot --headless --path . --script res://tools/camera_smoke.gd 2>&1 | tee /tmp/camera-smoke.log
-          grep -q 'CAMERA ORBIT ALL OK' /tmp/camera-smoke.log
-          XDG_DATA_HOME=/tmp/hafen-workshop-ci timeout 240 godot --headless --path . --script res://tools/workshop_smoke.gd 2>&1 | tee /tmp/workshop-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|WORKSHOP TEST FAILED' /tmp/workshop-smoke.log; then exit 1; fi
-          grep -q 'WORKSHOP ALL OK' /tmp/workshop-smoke.log
-          XDG_DATA_HOME=/tmp/hafen-atlas-ci timeout 240 godot --headless --path . --script res://tools/atlas_smoke.gd 2>&1 | tee /tmp/atlas-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|ATLAS TEST FAILED' /tmp/atlas-smoke.log; then exit 1; fi
-          grep -q 'ATLAS ALL OK' /tmp/atlas-smoke.log
+          failures=()
+          run_smoke() {
+            local name="$1" limit="$2" script="$3" success="$4" errors="$5" data_home="${6:-}"
+            local log="/tmp/${name}.log"
+            echo "===== BATCH SMOKE: ${name} ====="
+            if [ -n "$data_home" ]; then
+              if ! XDG_DATA_HOME="$data_home" timeout "$limit" godot --headless --path . --script "$script" 2>&1 | tee "$log"; then
+                failures+=("${name}: process failed or timed out")
+              fi
+            else
+              if ! timeout "$limit" godot --headless --path . --script "$script" 2>&1 | tee "$log"; then
+                failures+=("${name}: process failed or timed out")
+              fi
+            fi
+            if grep -Eq "$errors" "$log"; then
+              failures+=("${name}: error marker found")
+            fi
+            if ! grep -q "$success" "$log"; then
+              failures+=("${name}: success marker missing")
+            fi
+          }
+          run_smoke surface 90 res://tools/surface_smoke.gd 'SURFACE ALL OK' 'SCRIPT ERROR|Parse Error|SURFACE FAILED'
+          run_smoke traffic-slope 90 res://tools/traffic_slope_smoke.gd 'TRAFFIC SLOPE ALL OK' 'SCRIPT ERROR|TRAFFIC SLOPE FAILED|Parse Error'
+          run_smoke stability 240 res://tools/stability_smoke.gd 'STABILITY ALL OK' 'SCRIPT ERROR|STABILITY FAILED|Parse Error' /tmp/hafen-stability-ci
+          run_smoke real-fleet 180 res://tools/real_fleet_smoke.gd 'REAL FLEET ALL OK' 'SCRIPT ERROR|Parse Error|REAL FLEET FAILED'
+          run_smoke godot-smoke 150 res://tools/smoke.gd 'HAFEN SMOKE OK' 'SCRIPT ERROR|Parse Error|Failed to load script|SMOKE FAILED'
+          run_smoke camera-smoke 150 res://tools/camera_smoke.gd 'CAMERA ORBIT ALL OK' 'SCRIPT ERROR|Parse Error|CAMERA TEST FAILED'
+          run_smoke workshop-smoke 240 res://tools/workshop_smoke.gd 'WORKSHOP ALL OK' 'SCRIPT ERROR|Parse Error|WORKSHOP TEST FAILED' /tmp/hafen-workshop-ci
+          run_smoke atlas-smoke 240 res://tools/atlas_smoke.gd 'ATLAS ALL OK' 'SCRIPT ERROR|Parse Error|ATLAS TEST FAILED' /tmp/hafen-atlas-ci
+          if [ "${#failures[@]}" -gt 0 ]; then
+            echo "===== ALL BUILD-BLOCKING SMOKE FAILURES ====="
+            printf ' - %s\\n' "${failures[@]}"
+            exit 1
+          fi
           mkdir -p build
           godot --headless --path . --export-release Android "$PWD/build/unsigned.apk"
           test -s build/unsigned.apk
