@@ -324,7 +324,7 @@ func _load_model() -> void:
 	add_child(model)
 	_ensure_colormap(model, path.get_base_dir()+"/Textures/colormap.png")
 	var bounds := _aabb(model)
-	if bounds.size.x > bounds.size.z*1.15:
+	if bounds.size.x > bounds.size.z:
 		model.rotation.y = PI*0.5
 	bounds = _aabb(model)
 	var target := float(spec.get("length",4.5))
@@ -1440,6 +1440,9 @@ func _bind_lenses()->void:
 				continue
 			var key:=mat.resource_name.to_lower()
 			var node_key:=mi.name.to_lower()
+			var surface_key:=str(mi.mesh.surface_get_name(i)).to_lower()
+			var lamp_key:=(key+" "+surface_key+" "+node_key).to_lower()
+			var lamp_compact:=lamp_key.replace("_"," ").replace("-"," ")
 			# E30 uses explicitly named reflector/lens materials rather than generic
 			# brake/headlight names. Bind the original imported surfaces, preserving
 			# the authored meshes and splitting the shared lens by vehicle side.
@@ -1622,21 +1625,31 @@ func _bind_lenses()->void:
 					key+="brakelight"
 				elif key in ["brightwhitelight","headlightbackface"]:
 					key+="headlight"
-			if "brakelight" in key or "headlight" in key or "indicatorl" in key or "indicatorr" in key or "reverselight" in key:
+			# Resolve imported generic material names through the authored mesh and
+			# surface names as well. This binds the real headlamp lenses instead of
+			# creating replacement lights in front of the vehicle.
+			var named_front_lamp:bool=("headlight" in lamp_compact or "headlamp" in lamp_compact or "frontlight" in lamp_compact or "lowbeam" in lamp_compact or "highbeam" in lamp_compact)
+			var named_rear_lamp:bool=("brakelight" in lamp_compact or "taillight" in lamp_compact or "rearlight" in lamp_compact or "stoplight" in lamp_compact)
+			var named_reverse_lamp:bool=("reverselight" in lamp_compact or "backuplight" in lamp_compact or "reverse lamp" in lamp_compact)
+			var named_indicator:bool=("indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signal lamp" in lamp_compact)
+			var is_window_surface:bool=("windshield" in lamp_compact or "window" in lamp_compact or "interiorglass" in lamp_compact)
+			if named_front_lamp and is_window_surface and not ("headlight" in lamp_compact or "headlamp" in lamp_compact):
+				named_front_lamp=false
+			if named_rear_lamp or named_front_lamp or named_indicator or named_reverse_lamp:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
-				if "indicatorl" in key or "indicatorr" in key:
+				if "indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signal lamp" in lamp_compact:
 					lens.emission=Color("ff9c18")
 					lens.emission_energy_multiplier=0.0
-					if "indicatorl" in key:
+					if "indicatorl" in lamp_compact or ("turnsignal" in lamp_compact and "left" in lamp_compact) or ("signal lamp" in lamp_compact and "left" in lamp_compact):
 						indicator_left.append(lens)
 					else:
 						indicator_right.append(lens)
-				elif "reverselight" in key:
+				elif named_reverse_lamp:
 					lens.emission=Color("f7f6ec")
 					lens.emission_energy_multiplier=0.0
 					reverse_leds.append(lens)
-				elif "brakelight" in key:
+				elif named_rear_lamp or "brakelight" in lamp_compact:
 					lens.emission=Color("ff1606")
 					lens.emission_energy_multiplier=0.0
 					rear_leds.append(lens)
@@ -1779,7 +1792,6 @@ func _build_lights() -> void:
 				lamp.scale=Vector3(0.66,0.29,0.45)
 	if premium:
 		_bind_lenses()
-		_build_missing_real_lamps(rear,front)
 	if spec.get("refined",false):
 		# No floating marker boxes on the detailed cars. Bind their own lenses.
 		if blink_l:
@@ -1834,7 +1846,11 @@ func _build_generic_plate(rear:float)->void:
 	band.scale=Vector3(0.22,1.60,0.11)
 	add_child(plate)
 
-func _build_headlight_projectors(side:float,front:float)->void:
+	func _build_headlight_projectors(side:float,front:float)->void:
+	if spec.get("real",false) and head_positions.size()<2:
+		# Do not put fallback spotlights at the front edge: without detected
+		# original headlamp geometry they appear detached from the body.
+		return
 	head_l = SpotLight3D.new()
 	head_r = SpotLight3D.new()
 	for pair in [[head_l,side],[head_r,-side]]:
@@ -2171,12 +2187,13 @@ func _update_lights() -> void:
 	var lamp_color:Color=[Color("fff1dc"),Color("e7f2ff"),Color("cddfff")][int(tune.headlights)]
 	for lens in front_leds:
 		lens.emission=lamp_color
-	head_l.light_color=lamp_color
-	head_r.light_color=lamp_color
-	head_l.light_energy = energy
-	head_r.light_energy = energy
-	head_l.visible=lights_on
-	head_r.visible=lights_on
+	if is_instance_valid(head_l) and is_instance_valid(head_r):
+		head_l.light_color=lamp_color
+		head_r.light_color=lamp_color
+		head_l.light_energy = energy
+		head_r.light_energy = energy
+		head_l.visible=lights_on
+		head_r.visible=lights_on
 
 func _set_blink(mesh: MeshInstance3D, on: bool) -> void:
 	mesh.visible=on
