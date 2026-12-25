@@ -51,32 +51,17 @@ jobs:
             python3 -c 'import bpy; print("Blender Python",bpy.app.version_string)'
             python3 tools/real_cars.py /tmp/hafen-car-src "$PWD/assets/vehicles/real"
           fi
-          if [ -x /tmp/blender/blender ]; then
-            # Blender 4.3 can return exit code 1 during shutdown after a
-            # successful multi-model glTF export. Validate fresh outputs and
-            # reject actual script exceptions rather than aborting on shutdown.
-            rm -f assets/new_traffic/1999_bmw_m3_e36_coupe.glb assets/new_traffic/nissan_skyline_r32_gt-r.glb assets/new_traffic/nissan_skyline_r34_gt-r.glb
-            if /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/new_traffic_lod.py > /tmp/traffic-lod.log 2>&1; then
-              cat /tmp/traffic-lod.log
-            else
-              status=$?
-              cat /tmp/traffic-lod.log
-              # Blender 4.3 may exit 1 during shutdown after a successful export.
-              # Accept that only when each model has a completion marker and a
-              # freshly written GLB with a valid header and declared file size.
-              if grep -Eq 'Traceback|RuntimeError:|TRAFFIC MESH FAILED|Error: Cannot|Error: Python' /tmp/traffic-lod.log; then
-                exit "$status"
-              fi
-              for model in 1999_bmw_m3_e36_coupe nissan_skyline_r32_gt-r nissan_skyline_r34_gt-r; do
-                grep -Fq "TRAFFIC LOD $model:" /tmp/traffic-lod.log
-                test -s "assets/new_traffic/$model.glb"
-                python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert len(d)>1000 and d[:4]==b"glTF", p'
-              done
-              echo "Blender returned nonzero at shutdown; all three fresh GLBs passed header, size, and per-model export-marker validation."
-            fi
-          else
-            python3 tools/new_traffic_lod.py
-          fi
+          # Run the traffic LOD exporter through Blender's official Python module.
+          # This avoids Blender 4.3's GUI-binary shutdown exit-code bug while keeping
+          # Python exceptions fatal and the same Blender 4.3 mesh/glTF operators.
+          python3 -m pip install --only-binary=:all: "bpy==4.3.0" "numpy<2"
+          python3 -c 'import bpy; print("Traffic LOD Blender Python", bpy.app.version_string)'
+          rm -f assets/new_traffic/1999_bmw_m3_e36_coupe.glb assets/new_traffic/nissan_skyline_r32_gt-r.glb assets/new_traffic/nissan_skyline_r34_gt-r.glb
+          python3 tools/new_traffic_lod.py
+          for model in 1999_bmw_m3_e36_coupe nissan_skyline_r32_gt-r nissan_skyline_r34_gt-r; do
+            test -s "assets/new_traffic/$model.glb"
+            python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert len(d)>1000 and d[:4]==b"glTF", p'
+          done
           for model in bmw_m4 nissan_gtr audi_r8 mazda_rx7 bmw_m2; do
             test -s "assets/vehicles/real/$model.glb"
             test -s "assets/vehicles/real_traffic/$model.glb"
