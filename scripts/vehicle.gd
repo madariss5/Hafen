@@ -321,6 +321,23 @@ func _load_model() -> void:
 		var mesh_child := child as MeshInstance3D
 		if mesh_child.mesh == null or mesh_child.mesh.get_surface_count() == 0:
 			mesh_child.free()
+			continue
+		# Several marketplace GLBs bundle a large ground card with the car.
+		# It is not part of the vehicle, but including it in _aabb() shrinks the
+		# entire car to a fraction of its intended size (E36 and E46 GTR).
+		# Remove only meshes whose every surface is explicitly tagged as a
+		# ground/shadow helper; keep all authored body, glass and lamp geometry.
+		var helper_only := true
+		for surface_index in range(mesh_child.mesh.get_surface_count()):
+			var surface_material := mesh_child.get_active_material(surface_index)
+			var material_name := surface_material.resource_name.to_lower() if surface_material else ""
+			var surface_name := str(mesh_child.mesh.surface_get_name(surface_index)).to_lower()
+			if material_name not in ["scene", "floor", "carshadow", "groundplane", "shadowplane"] and surface_name not in ["scene", "floor", "carshadow", "groundplane", "shadowplane"]:
+				helper_only = false
+				break
+		if helper_only:
+			print("HAFEN_MODEL_HELPER_REMOVED ", spec.id, " node=", mesh_child.name)
+			mesh_child.free()
 	add_child(model)
 	_ensure_colormap(model, path.get_base_dir()+"/Textures/colormap.png")
 	var bounds := _aabb(model)
