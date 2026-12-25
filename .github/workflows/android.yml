@@ -52,7 +52,24 @@ jobs:
             python3 tools/real_cars.py /tmp/hafen-car-src "$PWD/assets/vehicles/real"
           fi
           if [ -x /tmp/blender/blender ]; then
-            /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/new_traffic_lod.py
+            # Blender 4.3 can return exit code 1 during shutdown after a
+            # successful multi-model glTF export. Validate fresh outputs and
+            # reject actual script exceptions rather than aborting on shutdown.
+            rm -f assets/new_traffic/1999_bmw_m3_e36_coupe.glb assets/new_traffic/nissan_skyline_r32_gt-r.glb assets/new_traffic/nissan_skyline_r34_gt-r.glb
+            if /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/new_traffic_lod.py > /tmp/traffic-lod.log 2>&1; then
+              cat /tmp/traffic-lod.log
+            else
+              status=$?
+              cat /tmp/traffic-lod.log
+              if grep -Eq 'Traceback|Error:|RuntimeError|TRAFFIC MESH FAILED' /tmp/traffic-lod.log; then
+                exit "$status"
+              fi
+              for model in 1999_bmw_m3_e36_coupe nissan_skyline_r32_gt-r nissan_skyline_r34_gt-r; do
+                test -s "assets/new_traffic/$model.glb"
+                python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert d[:4]==b"glTF" and len(d)>1000, p'
+              done
+              echo "Blender returned nonzero only during shutdown; all three freshly exported GLBs passed validation."
+            fi
           else
             python3 tools/new_traffic_lod.py
           fi
