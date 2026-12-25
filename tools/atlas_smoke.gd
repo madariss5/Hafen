@@ -112,7 +112,7 @@ func go()->void:
 			car.tune.kit=level
 			car.apply_tune()
 			if not car.parts_root or car.parts_root.get_child_count()<8:
-				fail("fitted kit "+id)
+				fail("fitted kit "+str(car.spec.id))
 				return
 			for part in car.parts_root.get_children():
 				var box:AABB=part.get_aabb()
@@ -129,7 +129,7 @@ func go()->void:
 		car.tune.antiroll=2
 		car.apply_tune()
 		if car.custom_wheels.size()!=4 or not is_instance_valid(car.parts_root) or car.wheel_nodes[0].damping_relaxation<6.9:
-			fail("new options "+id)
+			fail("new options "+str(car.spec.id))
 			return
 		print("ATLAS CAR AUDIO AND TUNING OK ",car.spec.id)
 		game.garage_panel.reset_requested.emit()
