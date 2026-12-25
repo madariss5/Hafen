@@ -1104,8 +1104,10 @@ func _apply_real_paint()->void:
 				continue
 			var key:=src.resource_name.to_lower()
 			var surface_key:String=str(mi.mesh.surface_get_name(i)).to_lower()
-			var mesh_key:=mi.name.to_lower()
+			var mesh_key:String=mi.name.to_lower()
 			var material_key:String=key+" "+surface_key+" "+mesh_key
+			if spec.id=="nissan_r34":
+				print("R34_PAINT_SCAN node=",mi.name," surface=",surface_key," material=",key," color=",src.albedo_color)
 			var is_paint:bool="paint 1" in material_key or "paint_1" in material_key
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				var normalized:String=material_key.replace("_","").replace(" ","").replace("-","")
