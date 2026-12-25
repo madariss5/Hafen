@@ -38,6 +38,7 @@ jobs:
           python3 tools/real_car_sources.py /tmp/hafen-car-src
           if [ -x /tmp/blender/blender ]; then
             echo 'Using cached Blender 4.3.2'
+            /tmp/blender/blender -b -t 6 --python-exit-code 1 --python tools/real_cars.py -- /tmp/hafen-car-src "$PWD/assets/vehicles/real"
           elif curl -fL --retry 2 --connect-timeout 15 https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz \
              || curl -fL --retry 2 --connect-timeout 15 https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o /tmp/blender.tar.xz; then
             if [ ! -x /tmp/blender/blender ]; then
