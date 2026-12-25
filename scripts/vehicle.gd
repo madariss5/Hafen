@@ -1445,7 +1445,7 @@ func _bind_lenses()->void:
 			var node_key:=mi.name.to_lower()
 			var surface_key:=str(mi.mesh.surface_get_name(i)).to_lower()
 			var lamp_key:=(key+" "+surface_key+" "+node_key).to_lower()
-			var lamp_compact:=lamp_key.replace("_"," ").replace("-"," ")
+			var lamp_compact:=lamp_key.replace("_","").replace(" ","").replace("-","")
 			# E30 uses explicitly named reflector/lens materials rather than generic
 			# brake/headlight names. Bind the original imported surfaces, preserving
 			# the authored meshes and splitting the shared lens by vehicle side.
@@ -1633,18 +1633,18 @@ func _bind_lenses()->void:
 			# creating replacement lights in front of the vehicle.
 			var named_front_lamp:bool=("headlight" in lamp_compact or "headlamp" in lamp_compact or "frontlight" in lamp_compact or "lowbeam" in lamp_compact or "highbeam" in lamp_compact)
 			var named_rear_lamp:bool=("brakelight" in lamp_compact or "taillight" in lamp_compact or "rearlight" in lamp_compact or "stoplight" in lamp_compact)
-			var named_reverse_lamp:bool=("reverselight" in lamp_compact or "backuplight" in lamp_compact or "reverse lamp" in lamp_compact)
-			var named_indicator:bool=("indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signal lamp" in lamp_compact)
+			var named_reverse_lamp:bool=("reverselight" in lamp_compact or "backuplight" in lamp_compact or "reverselamp" in lamp_compact)
+			var named_indicator:bool=("indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signallamp" in lamp_compact)
 			var is_window_surface:bool=("windshield" in lamp_compact or "window" in lamp_compact or "interiorglass" in lamp_compact)
 			if named_front_lamp and is_window_surface and not ("headlight" in lamp_compact or "headlamp" in lamp_compact):
 				named_front_lamp=false
 			if named_rear_lamp or named_front_lamp or named_indicator or named_reverse_lamp:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
-				if "indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signal lamp" in lamp_compact:
+				if "indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signallamp" in lamp_compact:
 					lens.emission=Color("ff9c18")
 					lens.emission_energy_multiplier=0.0
-					if "indicatorl" in lamp_compact or ("turnsignal" in lamp_compact and "left" in lamp_compact) or ("signal lamp" in lamp_compact and "left" in lamp_compact):
+					if "indicatorl" in lamp_compact or ("turnsignal" in lamp_compact and "left" in lamp_compact) or ("signallamp" in lamp_compact and "left" in lamp_compact):
 						indicator_left.append(lens)
 					else:
 						indicator_right.append(lens)
