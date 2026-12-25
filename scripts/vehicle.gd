@@ -1597,6 +1597,17 @@ func _bind_lenses()->void:
 					indicator_left.append(left_gtr_turn)
 					indicator_right.append(right_gtr_turn)
 					continue
+				# Some GTR GLB exports store each side indicator as its own
+				# surface rather than one mesh spanning both corners. In that
+				# case classify the original surface by its transformed center.
+				var turn_center:=to_local(mi.global_transform * _node_bounds(mi).get_center())
+				if turn_center.x>=0.0:
+					mi.set_surface_override_material(i,left_gtr_turn)
+					indicator_left.append(left_gtr_turn)
+				else:
+					mi.set_surface_override_material(i,right_gtr_turn)
+					indicator_right.append(right_gtr_turn)
+				continue
 			var r32_turn:bool=spec.id=="nissan_r32" and "orangeglass" in lamp_compact
 			# The imported orange-glass mesh also contains non-lamp geometry. Only
 			# animate triangles at the front corners; keep all remaining glass intact.
