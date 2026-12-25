@@ -1062,8 +1062,6 @@ func _style_real_model()->void:
 				mesh.set_surface_override_material(i,shared_static_materials[src])
 				continue
 			var mat:=src.duplicate() as StandardMaterial3D
-			if is_paint and spec.id=="nissan_r34":
-				mat.resource_name="Paint 1"
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			var key:=mat.resource_name.to_lower()
 			if "paint 1" in key or "paint_1" in key:
@@ -1121,6 +1119,8 @@ func _apply_real_paint()->void:
 			var mat:=src.duplicate() as StandardMaterial3D
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if is_paint:
+				if spec.id=="nissan_r34":
+					mat.resource_name="Paint 1"
 				if str(spec.path).begins_with("res://assets/new_cars/") and not tune.painted and int(tune.finish)==0 and int(tune.vinyl)==0:
 					mi.set_surface_override_material(i,src)
 					continue
