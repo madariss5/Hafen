@@ -1677,6 +1677,18 @@ func _bind_lenses()->void:
 				lamp_key=(key+" "+surface_key+" "+node_key).to_lower()
 				lamp_compact=lamp_key.replace("_","").replace(" ","").replace("-","")
 			if spec.id=="nissan_r34":
+				# Bind the two original small side-indicator lens surfaces from the R34 GLB.
+				if key in ["material.013","material.015"]:
+					var r34_turn:=mat.duplicate() as StandardMaterial3D
+					r34_turn.emission_enabled=true
+					r34_turn.emission=Color("ff9c18")
+					r34_turn.emission_energy_multiplier=0.0
+					mi.set_surface_override_material(i,r34_turn)
+					if key=="material.013":
+						indicator_left.append(r34_turn)
+					else:
+						indicator_right.append(r34_turn)
+					continue
 				if key=="material.009":
 					key+="brakelight"
 				elif key=="material.008":
