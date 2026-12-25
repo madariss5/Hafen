@@ -1582,31 +1582,22 @@ func _bind_lenses()->void:
 					indicator_left.append(left_turn)
 					indicator_right.append(right_turn)
 					continue
-			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in lamp_compact or "sideturn2" in lamp_compact)
-			# The GTR's authored side-turn material can span both front corners.
-			# Give each side its own material, just as for the E36 M3, so the
-			# inactive indicator update cannot overwrite the active one.
-			if gtr_turn:
-				var left_gtr_turn:=mat.duplicate() as StandardMaterial3D
-				var right_gtr_turn:=mat.duplicate() as StandardMaterial3D
-				for turn_mat in [left_gtr_turn,right_gtr_turn]:
-					turn_mat.emission_enabled=true
-					turn_mat.emission=Color("ff9c18")
-					turn_mat.emission_energy_multiplier=0.0
-				if _split_lamp_surface_by_side(mi,i,left_gtr_turn,right_gtr_turn):
-					indicator_left.append(left_gtr_turn)
-					indicator_right.append(right_gtr_turn)
-					continue
-				# Some GTR GLB exports store each side indicator as its own
-				# surface rather than one mesh spanning both corners. In that
-				# case classify the original surface by its transformed center.
-				var turn_center:=to_local(mi.global_transform * _node_bounds(mi).get_center())
-				if turn_center.x>=0.0:
-					mi.set_surface_override_material(i,left_gtr_turn)
-					indicator_left.append(left_gtr_turn)
+			var gtr_turn_left:bool=spec.id=="bmw_e46_gtr" and "sideturn1" in lamp_compact
+			var gtr_turn_right:bool=spec.id=="bmw_e46_gtr" and "sideturn2" in lamp_compact
+			# The GTR GLB exports sideturn1 and sideturn2 as separately named
+			# authored indicator surfaces. Bind each surface to exactly one
+			# side; splitting each surface into both sides can yield empty groups
+			# when its triangles occupy only one corner.
+			if gtr_turn_left or gtr_turn_right:
+				var gtr_turn_mat:=mat.duplicate() as StandardMaterial3D
+				gtr_turn_mat.emission_enabled=true
+				gtr_turn_mat.emission=Color("ff9c18")
+				gtr_turn_mat.emission_energy_multiplier=0.0
+				mi.set_surface_override_material(i,gtr_turn_mat)
+				if gtr_turn_left:
+					indicator_left.append(gtr_turn_mat)
 				else:
-					mi.set_surface_override_material(i,right_gtr_turn)
-					indicator_right.append(right_gtr_turn)
+					indicator_right.append(gtr_turn_mat)
 				continue
 			var r32_turn:bool=spec.id=="nissan_r32" and "orangeglass" in lamp_compact
 			# The imported orange-glass mesh also contains non-lamp geometry. Only
