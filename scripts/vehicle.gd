@@ -1654,6 +1654,13 @@ func _bind_lenses()->void:
 					indicator_right.append(turn_lens)
 				mi.set_surface_override_material(i,turn_lens)
 				continue
+			# The E34 Stance GLB exports its two rear lamp lenses with generic
+			# material names (material_47 and .001). Their paired mirrored
+			# assemblies are the authored tail lamps, not body glass.
+			if spec.id=="bmw_e34_stance" and key in ["material_47",".001"]:
+				key+="brakelight"
+				lamp_key=(key+" "+surface_key+" "+node_key).to_lower()
+				lamp_compact=lamp_key.replace("_","").replace(" ","").replace("-","")
 			if spec.id=="nissan_r32":
 				if key in ["redglass","darkredglass","backlight"] or ("nissan_r32"==spec.id and ("redglass" in lamp_compact or "darkredglass" in lamp_compact or "backlight" in lamp_compact)):
 					key+="brakelight"
