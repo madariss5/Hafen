@@ -1397,6 +1397,34 @@ var sound_mix:Array[float]=[]
 var shift_sound:AudioStreamPlayer
 var last_audio_gear:=0
 static var skyline_wheel_resources:Dictionary={}
+static var amber_mask_cache:Dictionary={}
+
+func _amber_emission_mask(source:Texture2D)->Texture2D:
+	if source==null:
+		return null
+	var cache_key:=source.resource_path if not source.resource_path.is_empty() else str(source.get_instance_id())
+	if amber_mask_cache.has(cache_key):
+		return amber_mask_cache[cache_key] as Texture2D
+	var source_image:=source.get_image()
+	if source_image==null or source_image.is_empty():
+		return null
+	source_image.convert(Image.FORMAT_RGBA8)
+	var mask:=Image.create(source_image.get_width(),source_image.get_height(),false,Image.FORMAT_RGBA8)
+	mask.fill(Color(0,0,0,1))
+	var amber_pixels:=0
+	for y in range(source_image.get_height()):
+		for x in range(source_image.get_width()):
+			var pixel:=source_image.get_pixel(x,y)
+			# Keep only saturated amber/orange texels. Red tail-light regions and
+			# neutral clear-lens pixels remain black in the emission mask.
+			if pixel.a>0.12 and pixel.r>0.18 and pixel.g>pixel.r*0.14 and pixel.g<pixel.r*0.88 and pixel.b<pixel.g*0.68:
+				mask.set_pixel(x,y,Color.WHITE)
+				amber_pixels+=1
+	if amber_pixels<8:
+		return null
+	var result:=ImageTexture.create_from_image(mask)
+	amber_mask_cache[cache_key]=result
+	return result
 
 
 func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D,front_only:bool=false,record_front_positions:bool=false)->bool:
@@ -1723,7 +1751,11 @@ func _bind_lenses()->void:
 			# Resolve imported generic material names through the authored mesh and
 			# surface names as well. This binds the real headlamp lenses instead of
 			# creating replacement lights in front of the vehicle.
-			var named_front_lamp:bool=("headlight" in lamp_compact or "headlamp" in lamp_compact or "frontlight" in lamp_compact or "lowbeam" in lamp_compact or "highbeam" in lamp_compact)
+			# The outer clear cover is not the light source. In particular,
+			# the GTR exports a separate "headlightglass" surface around the
+			# actual emissive headlight insert.
+			var is_headlamp_cover:bool=("headlightglass" in lamp_compact or "headlampglass" in lamp_compact or "headlightcover" in lamp_compact)
+			var named_front_lamp:bool=("headlight" in lamp_compact or "headlamp" in lamp_compact or "frontlight" in lamp_compact or "lowbeam" in lamp_compact or "highbeam" in lamp_compact) and not is_headlamp_cover
 			var named_rear_lamp:bool=("brakelight" in lamp_compact or "taillight" in lamp_compact or "rearlight" in lamp_compact or "stoplight" in lamp_compact)
 			var named_reverse_lamp:bool=("reverselight" in lamp_compact or "backuplight" in lamp_compact or "reverselamp" in lamp_compact)
 			var named_indicator:bool=("indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signallamp" in lamp_compact)
@@ -1785,10 +1817,12 @@ func _bind_lenses()->void:
 				mi.set_surface_override_material(i,lens)
 	# Keep authored lens textures as the emission mask. This preserves amber/red/clear
 	# sections inside shared reflector materials instead of tinting the whole lamp orange.
-	for turn_lens in indicator_left+indicator_right+rear_turn_left+rear_turn_right:
+	for turn_lens in indicator_left+indicator_right:
 		if turn_lens.albedo_texture:
-			turn_lens.emission_texture=turn_lens.albedo_texture
-			turn_lens.emission=Color.WHITE
+			var amber_mask:=_amber_emission_mask(turn_lens.albedo_texture)
+			if amber_mask:
+				turn_lens.emission_texture=amber_mask
+				turn_lens.emission=Color("ff9c18")
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
 func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
