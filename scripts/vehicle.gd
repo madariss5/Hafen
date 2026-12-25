@@ -1066,7 +1066,10 @@ func _style_real_model()->void:
 			if not src:
 				continue
 			var source_key:=src.resource_name.to_lower()
-			var shareable:=not ("paint" in source_key or "glass" in source_key or "window" in source_key or "light" in source_key or src.emission_enabled)
+			# Keep imported new-car surfaces independent. Several GLBs reuse one
+			# generic material across headlamps and cabin glass; sharing that material
+			# makes the windows glow when the actual headlamp is switched on.
+			var shareable:=not str(spec.path).begins_with("res://assets/new_cars/") and not ("paint" in source_key or "glass" in source_key or "window" in source_key or "light" in source_key or src.emission_enabled)
 			if shareable and shared_static_materials.has(src):
 				mesh.set_surface_override_material(i,shared_static_materials[src])
 				continue
