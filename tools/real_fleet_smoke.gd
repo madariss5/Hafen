@@ -35,6 +35,10 @@ func go()->void:
 		if car.indicator_left.is_empty() or car.indicator_right.is_empty() or car.front_leds.is_empty() or car.rear_leds.is_empty():
 			fail("lamp meshes "+spec.id)
 			return
+		for signal_material in car.indicator_left+car.indicator_right:
+			if signal_material.emission.r <= signal_material.emission.g*1.25 or signal_material.emission.g <= signal_material.emission.b*2.0:
+				fail("indicator is not amber "+spec.id+" "+str(signal_material.emission))
+				return
 		if car.position.y < 0.015 or car.position.y>0.20:
 			fail("grounded height "+spec.id+" "+str(car.position.y))
 			return
