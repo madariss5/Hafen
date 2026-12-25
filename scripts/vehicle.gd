@@ -1664,6 +1664,11 @@ func _bind_lenses()->void:
 					key+="brakelight"
 				elif key=="material.008":
 					key+="headlight"
+				# Rebuild the normalized classifier after resolving the imported
+				# generic material IDs. Previously lamp_compact still contained only
+				# "material.008", so the authored R34 headlamp was never bound.
+				lamp_key=(key+" "+surface_key+" "+node_key).to_lower()
+				lamp_compact=lamp_key.replace("_","").replace(" ","").replace("-","")
 			if spec.id=="toyota_supra":
 				if key in ["brightredlight","trunkstoplight"]:
 					key+="brakelight"
