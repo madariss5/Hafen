@@ -56,6 +56,29 @@ func go()->void:
 		car.tune.paint="265378"
 		car.tune.painted=true
 		car.apply_tune()
+		if car.spec.get("real",false):
+			var expected_length:=float(car.spec.get("length",4.5))
+			if absf(car.body_bounds.size.z-expected_length)>0.15:
+				fail("real car body scale "+str(car.spec.id)+" length="+str(car.body_bounds.size.z)+" expected="+str(expected_length))
+				return
+			if car.front_leds.is_empty():
+				fail("original headlamp surface not bound "+str(car.spec.id))
+				return
+			if car.head_l!=null and (not car.body_bounds.grow(0.20).has_point(car.head_l.position) or not car.body_bounds.grow(0.20).has_point(car.head_r.position)):
+				fail("headlight projector detached from body "+str(car.spec.id))
+				return
+			for lens in car.front_leds:
+				var uses:=0
+				for mesh_node in car.model.find_children("*","MeshInstance3D",true,false):
+					var mesh_instance:=mesh_node as MeshInstance3D
+					if not mesh_instance.mesh:
+						continue
+					for surface_index in range(mesh_instance.mesh.get_surface_count()):
+						if mesh_instance.get_active_material(surface_index)==lens:
+							uses+=1
+				if uses>1:
+					fail("headlamp material shared with other surfaces "+str(car.spec.id))
+					return
 		if car.custom_wheels.size()!=4 or car.brake_frames.size()!=4 or not is_instance_valid(car.parts_root) or car.parts_root.get_child_count()<12:
 			fail("part geometry "+str(car.spec.id))
 			return
