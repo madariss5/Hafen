@@ -1453,6 +1453,11 @@ func _bind_lenses()->void:
 			var surface_key:=str(mi.mesh.surface_get_name(i)).to_lower()
 			var lamp_key:=(key+" "+surface_key+" "+node_key).to_lower()
 			var lamp_compact:=lamp_key.replace("_","").replace(" ","").replace("-","")
+			# Never animate a windshield, side window, rear glass or cabin glazing,
+			# even if an imported GLB reuses a generic lamp-like material name.
+			var is_window_surface:bool=("window" in lamp_compact or "windshield" in lamp_compact or "interiorglass" in lamp_compact)
+			if is_window_surface:
+				continue
 			# E30 uses explicitly named reflector/lens materials rather than generic
 			# brake/headlight names. Bind the original imported surfaces, preserving
 			# the authored meshes and splitting the shared lens by vehicle side.
@@ -1642,9 +1647,11 @@ func _bind_lenses()->void:
 			var named_rear_lamp:bool=("brakelight" in lamp_compact or "taillight" in lamp_compact or "rearlight" in lamp_compact or "stoplight" in lamp_compact)
 			var named_reverse_lamp:bool=("reverselight" in lamp_compact or "backuplight" in lamp_compact or "reverselamp" in lamp_compact)
 			var named_indicator:bool=("indicatorl" in lamp_compact or "indicatorr" in lamp_compact or "turnsignal" in lamp_compact or "signallamp" in lamp_compact)
-			var is_window_surface:bool=("windshield" in lamp_compact or "window" in lamp_compact or "interiorglass" in lamp_compact)
-			if named_front_lamp and is_window_surface and not ("headlight" in lamp_compact or "headlamp" in lamp_compact):
+			if is_window_surface:
 				named_front_lamp=false
+				named_rear_lamp=false
+				named_indicator=false
+				named_reverse_lamp=false
 			if named_rear_lamp or named_front_lamp or named_indicator or named_reverse_lamp:
 				var lens:=mat.duplicate() as StandardMaterial3D
 				lens.emission_enabled=true
