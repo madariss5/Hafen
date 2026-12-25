@@ -1852,7 +1852,9 @@ func _build_lights() -> void:
 			front_blink_r=_lamp(Vector3(-side,lens_y,front+0.013),Color("b66b13"))
 			for lamp in [front_blink_l,front_blink_r]:
 				lamp.scale=Vector3(0.66,0.29,0.45)
-	if premium:
+	# Every imported real vehicle must bind its authored lamp surfaces;
+	# premium controls cockpit/features, not whether real lights function.
+	if premium or spec.get("real",false):
 		_bind_lenses()
 	if spec.get("refined",false):
 		# No floating marker boxes on the detailed cars. Bind their own lenses.
