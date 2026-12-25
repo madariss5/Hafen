@@ -57,7 +57,7 @@ func go()->void:
 		car.tune.painted=true
 		car.apply_tune()
 		if car.spec.get("real",false):
-			var expected_length:=float(car.spec.get("length",4.5))
+			var expected_length:=float(car.spec.get("length",4.5))*float(car.spec.get("scale",1.0))
 			if absf(car.body_bounds.size.z-expected_length)>0.15:
 				fail("real car body scale "+str(car.spec.id)+" length="+str(car.body_bounds.size.z)+" expected="+str(expected_length))
 				return
@@ -74,10 +74,16 @@ func go()->void:
 					if not mesh_instance.mesh:
 						continue
 					for surface_index in range(mesh_instance.mesh.get_surface_count()):
-						if mesh_instance.get_active_material(surface_index)==lens:
+						var surface_name:=str(mesh_instance.mesh.surface_get_name(surface_index)).to_lower()
+						var mesh_name:=mesh_instance.name.to_lower()
+						var material:=mesh_instance.get_active_material(surface_index)
+						if material==lens:
 							uses+=1
-				if uses>1:
-					fail("headlamp material shared with other surfaces "+str(car.spec.id))
+							if "window" in (surface_name+" "+mesh_name) or "windshield" in (surface_name+" "+mesh_name) or "interiorglass" in (surface_name+" "+mesh_name):
+								fail("window surface bound as headlamp "+str(car.spec.id)+" "+mesh_name+" "+surface_name)
+								return
+				if uses!=1:
+					fail("headlamp material not isolated to one original surface "+str(car.spec.id)+" uses="+str(uses))
 					return
 		if car.custom_wheels.size()!=4 or car.brake_frames.size()!=4 or not is_instance_valid(car.parts_root) or car.parts_root.get_child_count()<12:
 			fail("part geometry "+str(car.spec.id))
