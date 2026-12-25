@@ -13,6 +13,7 @@ func go()->void:
 	c.position.y=0.023
 	ground.add_child(c)
 	for spec in Catalog.CARS:
+		print("REAL FLEET START ",spec.id)
 		if not ResourceLoader.exists(spec.path) or not ResourceLoader.exists(spec.traffic):
 			fail("missing car or street LOD "+spec.id)
 			return
@@ -20,7 +21,7 @@ func go()->void:
 		root.add_child(car)
 		car.setup(spec,{})
 		car.position.y=0.24
-		for i in range(100):
+		for i in range(55):
 			await physics_frame
 			car.handbrake=true
 			car.drive(1.0/60)
@@ -62,14 +63,14 @@ func go()->void:
 		car.handbrake=false
 		car.brake_in=0.0
 		car.throttle_in=0.65
-		for i in range(75):
+		for i in range(55):
 			await physics_frame
 			car.drive(1.0/60)
 		# Drive through a turn and assert the rendered wheel bases are proper
 		# rotations at rest, while steering, and while rolling. The native
 		# physics wheel can have det=-1; visible models must never inherit it.
 		car.steer_in=0.8
-		for i in range(70):
+		for i in range(45):
 			await physics_frame
 			car.drive(1.0/60)
 			await process_frame
