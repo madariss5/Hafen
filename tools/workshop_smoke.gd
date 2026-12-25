@@ -78,9 +78,9 @@ func go()->void:
 				if not m:
 					continue
 				var key:=m.resource_name.to_lower()
-				var surface_key:=n.mesh.surface_get_name(i).to_lower()
+				var surface_key:String=str(n.mesh.surface_get_name(i)).to_lower()
 				var mesh_key:=n.name.to_lower()
-				var normalized:=(key+" "+surface_key+" "+mesh_key).replace("_","").replace(" ","").replace("-","")
+				var normalized:String=(key+" "+surface_key+" "+mesh_key).replace("_","").replace(" ","").replace("-","")
 				var is_paint:bool=normalized.contains("body") or normalized.contains("paint")
 				if is_paint and m.next_pass!=null:
 					had_paint=true
