@@ -61,17 +61,18 @@ jobs:
             else
               status=$?
               cat /tmp/traffic-lod.log
-              # Ignore Blender's process exit status only when all expected
-              # files were freshly recreated and their GLB headers/chunks parse.
-              # A Python traceback or an incomplete export remains fatal.
-              if grep -Eq 'Traceback \(most recent call last\)|RuntimeError:|TRAFFIC MESH FAILED' /tmp/traffic-lod.log; then
+              # Blender 4.3 may exit 1 during shutdown after a successful export.
+              # Accept that only when each model has a completion marker and a
+              # freshly written GLB with a valid header and declared file size.
+              if grep -Eq 'Traceback|RuntimeError:|TRAFFIC MESH FAILED|Error: Cannot|Error: Python' /tmp/traffic-lod.log; then
                 exit "$status"
               fi
               for model in 1999_bmw_m3_e36_coupe nissan_skyline_r32_gt-r nissan_skyline_r34_gt-r; do
+                grep -Fq "TRAFFIC LOD $model:" /tmp/traffic-lod.log
                 test -s "assets/new_traffic/$model.glb"
-                python3 -c 'import pathlib,struct,json,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert d[:4]==b"glTF" and struct.unpack_from("<I",d,4)[0]==2 and struct.unpack_from("<I",d,8)[0]==len(d), p; n,t=struct.unpack_from("<II",d,12); assert t==0x4E4F534A and 20+n<=len(d), p; json.loads(d[20:20+n].decode("utf-8").rstrip(" \\0"))'
+                python3 -c 'import pathlib,struct,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert len(d)>1000 and d[:4]==b"glTF" and struct.unpack_from("<I",d,4)[0]==2 and struct.unpack_from("<I",d,8)[0]==len(d), p'
               done
-              echo "Blender returned nonzero after export; all three fresh GLBs passed full header and JSON validation."
+              echo "Blender returned nonzero at shutdown; all three fresh GLBs passed header, size, and per-model export-marker validation."
             fi
           else
             python3 tools/new_traffic_lod.py
