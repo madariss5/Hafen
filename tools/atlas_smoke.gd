@@ -100,7 +100,7 @@ func go()->void:
 		for j in range(6):
 			var wave:AudioStreamWAV=car.layers[j].stream
 			if not wave or wave.mix_rate!=48000 or wave.get_length()<1.0 or wave.loop_mode!=AudioStreamWAV.LOOP_FORWARD:
-				fail("loop "+id+" "+str(j))
+				fail("loop "+str(car.spec.id)+" "+str(j))
 				return
 		game.garage_panel._set_section("Karosserie")
 		var selector:OptionButton=game.garage_panel.options.kit
@@ -117,7 +117,7 @@ func go()->void:
 			for part in car.parts_root.get_children():
 				var box:AABB=part.get_aabb()
 				if not box.is_finite() or box.position.y<0.042 or box.end.y>0.65 or box.size.z>3.3:
-					fail("part dimensions "+id+" "+part.name+" "+str(box))
+					fail("part dimensions "+str(car.spec.id)+" "+part.name+" "+str(box))
 					return
 		car.tune.wheel_style=9
 		car.tune.canards=2
