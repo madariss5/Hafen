@@ -31,5 +31,5 @@ def process(job):
     with wave.open(str(ROOT/f'{bank}_{i}.wav'),'wb') as w:
         w.setparams((1,2,rate,0,'NONE','not compressed'));w.writeframes(out.tobytes())
     print('ENGINE',bank,i,len(out),rate,flush=True)
-with concurrent.futures.ThreadPoolExecutor(6) as pool:
+with concurrent.futures.ThreadPoolExecutor(2) as pool:
     list(pool.map(process,[(bank,prefix,i,n) for bank,(prefix,ns) in banks.items() for i,n in enumerate(ns)]))
