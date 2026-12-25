@@ -1397,43 +1397,7 @@ var sound_mix:Array[float]=[]
 var shift_sound:AudioStreamPlayer
 var last_audio_gear:=0
 static var skyline_wheel_resources:Dictionary={}
-static var amber_mask_cache:Dictionary={}
 
-func _amber_emission_mask(source:Texture2D)->Texture2D:
-	return _emission_color_mask(source,true)
-
-func _red_emission_mask(source:Texture2D)->Texture2D:
-	return _emission_color_mask(source,false)
-
-func _emission_color_mask(source:Texture2D,amber:bool)->Texture2D:
-	if source==null:
-		return null
-	var cache_key: String = (source.resource_path if not source.resource_path.is_empty() else str(source.get_instance_id()))+("_amber" if amber else "_red")
-	if amber_mask_cache.has(cache_key):
-		return amber_mask_cache[cache_key] as Texture2D
-	var source_image:=source.get_image()
-	if source_image==null or source_image.is_empty():
-		return null
-	source_image.convert(Image.FORMAT_RGBA8)
-	var mask:=Image.create(source_image.get_width(),source_image.get_height(),false,Image.FORMAT_RGBA8)
-	mask.fill(Color(0,0,0,1))
-	var selected_pixels:=0
-	for y in range(source_image.get_height()):
-		for x in range(source_image.get_width()):
-			var pixel:=source_image.get_pixel(x,y)
-			var selected:=false
-			if amber:
-				selected=pixel.a>0.12 and pixel.r>0.18 and pixel.g>pixel.r*0.14 and pixel.g<pixel.r*0.88 and pixel.b<pixel.g*0.68
-			else:
-				selected=pixel.a>0.12 and pixel.r>0.18 and pixel.g<pixel.r*0.14 and pixel.b<pixel.r*0.24
-			if selected:
-				mask.set_pixel(x,y,Color.WHITE)
-				selected_pixels+=1
-	if selected_pixels<8:
-		return null
-	var result:=ImageTexture.create_from_image(mask)
-	amber_mask_cache[cache_key]=result
-	return result
 
 func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D,front_only:bool=false,record_front_positions:bool=false)->bool:
 	var source:=mi.mesh
@@ -1759,9 +1723,8 @@ func _bind_lenses()->void:
 			# Resolve imported generic material names through the authored mesh and
 			# surface names as well. This binds the real headlamp lenses instead of
 			# creating replacement lights in front of the vehicle.
-			# The outer clear cover is not the light source. In particular,
-			# the GTR exports a separate "headlightglass" surface around the
-			# actual emissive headlight insert.
+			# Ignore the outer transparent cover; only the real inner lamp insert
+			# is allowed to receive headlight emission.
 			var is_headlamp_cover:bool=("headlightglass" in lamp_compact or "headlampglass" in lamp_compact or "headlightcover" in lamp_compact)
 			var named_front_lamp:bool=("headlight" in lamp_compact or "headlamp" in lamp_compact or "frontlight" in lamp_compact or "lowbeam" in lamp_compact or "highbeam" in lamp_compact) and not is_headlamp_cover
 			var named_rear_lamp:bool=("brakelight" in lamp_compact or "taillight" in lamp_compact or "rearlight" in lamp_compact or "stoplight" in lamp_compact)
@@ -1825,19 +1788,10 @@ func _bind_lenses()->void:
 				mi.set_surface_override_material(i,lens)
 	# Keep authored lens textures as the emission mask. This preserves amber/red/clear
 	# sections inside shared reflector materials instead of tinting the whole lamp orange.
-	for turn_lens in indicator_left+indicator_right:
+	for turn_lens in indicator_left+indicator_right+rear_turn_left+rear_turn_right:
 		if turn_lens.albedo_texture:
-			var amber_mask:=_amber_emission_mask(turn_lens.albedo_texture)
-			if amber_mask:
-				turn_lens.emission_texture=amber_mask
-				turn_lens.emission=Color("ff9c18")
-	for turn_lens in rear_turn_left+rear_turn_right:
-		if turn_lens.albedo_texture:
-			var amber_mask:=_amber_emission_mask(turn_lens.albedo_texture)
-			var red_mask:=_red_emission_mask(turn_lens.albedo_texture)
-			if amber_mask and red_mask:
-				turn_lens.set_meta("hafen_amber_mask",amber_mask)
-				turn_lens.set_meta("hafen_red_mask",red_mask)
+			turn_lens.emission_texture=turn_lens.albedo_texture
+			turn_lens.emission=Color.WHITE
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
 func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
@@ -2275,23 +2229,13 @@ func _update_lights() -> void:
 	for lens in indicator_right:
 		lens.emission_energy_multiplier=1.8 if right_on else 0.0
 	for lens in rear_turn_left:
-		var amber_mask:=lens.get_meta("hafen_amber_mask") as Texture2D
-		var red_mask:=lens.get_meta("hafen_red_mask") as Texture2D
-		if amber_mask and red_mask:
-			lens.emission_texture=amber_mask if left_on else red_mask
-			lens.emission=Color.WHITE
-		elif lens.emission_texture==null:
+		if lens.emission_texture==null:
 			lens.emission=Color("ff9c18") if left_on else Color("ff1606")
 		else:
 			lens.emission=Color.WHITE
 		lens.emission_energy_multiplier=2.2 if left_on else (3.2 if braking else (0.8 if lights_on else 0.0))
 	for lens in rear_turn_right:
-		var amber_mask:=lens.get_meta("hafen_amber_mask") as Texture2D
-		var red_mask:=lens.get_meta("hafen_red_mask") as Texture2D
-		if amber_mask and red_mask:
-			lens.emission_texture=amber_mask if right_on else red_mask
-			lens.emission=Color.WHITE
-		elif lens.emission_texture==null:
+		if lens.emission_texture==null:
 			lens.emission=Color("ff9c18") if right_on else Color("ff1606")
 		else:
 			lens.emission=Color.WHITE
