@@ -1788,10 +1788,16 @@ func _bind_lenses()->void:
 				mi.set_surface_override_material(i,lens)
 	# Keep authored lens textures as the emission mask. This preserves amber/red/clear
 	# sections inside shared reflector materials instead of tinting the whole lamp orange.
-	for turn_lens in indicator_left+indicator_right+rear_turn_left+rear_turn_right:
+	# Keep the authored albedo as a spatial emission mask, but never replace
+	# the amber signal tint with white. White here made every indicator glow white.
+	for turn_lens in indicator_left+indicator_right:
 		if turn_lens.albedo_texture:
 			turn_lens.emission_texture=turn_lens.albedo_texture
-			turn_lens.emission=Color.WHITE
+		turn_lens.emission=Color("ff9c18")
+	for turn_lens in rear_turn_left+rear_turn_right:
+		if turn_lens.albedo_texture:
+			turn_lens.emission_texture=turn_lens.albedo_texture
+		turn_lens.emission=Color("ff1606")
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
 func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
@@ -2229,16 +2235,10 @@ func _update_lights() -> void:
 	for lens in indicator_right:
 		lens.emission_energy_multiplier=1.8 if right_on else 0.0
 	for lens in rear_turn_left:
-		if lens.emission_texture==null:
-			lens.emission=Color("ff9c18") if left_on else Color("ff1606")
-		else:
-			lens.emission=Color.WHITE
+		lens.emission=Color("ff9c18") if left_on else Color("ff1606")
 		lens.emission_energy_multiplier=2.2 if left_on else (3.2 if braking else (0.8 if lights_on else 0.0))
 	for lens in rear_turn_right:
-		if lens.emission_texture==null:
-			lens.emission=Color("ff9c18") if right_on else Color("ff1606")
-		else:
-			lens.emission=Color.WHITE
+		lens.emission=Color("ff9c18") if right_on else Color("ff1606")
 		lens.emission_energy_multiplier=2.2 if right_on else (3.2 if braking else (0.8 if lights_on else 0.0))
 	var active:=left_on or right_on
 	if signal_dir!=0 and blink!=blink_was_on and signal_click:
