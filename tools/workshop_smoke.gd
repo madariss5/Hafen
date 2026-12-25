@@ -67,7 +67,10 @@ func go()->void:
 			if car.head_l!=null and (not car.body_bounds.grow(0.20).has_point(car.head_l.position) or not car.body_bounds.grow(0.20).has_point(car.head_r.position)):
 				fail("headlight projector detached from body "+str(car.spec.id))
 				return
-			for lens in car.front_leds:
+			var animated_lenses:Array=[]
+			for group in [car.front_leds,car.rear_leds,car.reverse_leds,car.indicator_left,car.indicator_right,car.rear_turn_left,car.rear_turn_right]:
+				animated_lenses.append_array(group)
+			for lens in animated_lenses:
 				var uses:=0
 				for mesh_node in car.model.find_children("*","MeshInstance3D",true,false):
 					var mesh_instance:=mesh_node as MeshInstance3D
@@ -76,14 +79,14 @@ func go()->void:
 					for surface_index in range(mesh_instance.mesh.get_surface_count()):
 						var surface_name:=str(mesh_instance.mesh.surface_get_name(surface_index)).to_lower()
 						var mesh_name:=mesh_instance.name.to_lower()
-						var material:=mesh_instance.get_active_material(surface_index)
-						if material==lens:
+						if mesh_instance.get_active_material(surface_index)==lens:
 							uses+=1
-							if "window" in (surface_name+" "+mesh_name) or "windshield" in (surface_name+" "+mesh_name) or "interiorglass" in (surface_name+" "+mesh_name):
-								fail("window surface bound as headlamp "+str(car.spec.id)+" "+mesh_name+" "+surface_name)
+							var authored_name:=surface_name+" "+mesh_name
+							if "window" in authored_name or "windshield" in authored_name or "interiorglass" in authored_name:
+								fail("glass surface bound as animated light "+str(car.spec.id)+" "+authored_name)
 								return
 				if uses!=1:
-					fail("headlamp material not isolated to one original surface "+str(car.spec.id)+" uses="+str(uses))
+					fail("animated light material not isolated to one original surface "+str(car.spec.id)+" uses="+str(uses))
 					return
 		if car.custom_wheels.size()!=4 or car.brake_frames.size()!=4 or not is_instance_valid(car.parts_root) or car.parts_root.get_child_count()<12:
 			fail("part geometry "+str(car.spec.id))
