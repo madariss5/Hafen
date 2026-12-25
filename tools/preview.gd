@@ -6,6 +6,17 @@ func _capture()->void:
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	root.msaa_3d=Viewport.MSAA_2X
+	# Game startup is asynchronous: the world, player car and HUD are created
+	# only after _setup_world() completes. Never capture or open the garage
+	# against a partially initialized scene.
+	var startup_frames:=0
+	while (game.car==null or game.hud==null or not game.hud.menu_open) and startup_frames<2400:
+		await process_frame
+		startup_frames+=1
+	if game.car==null or game.hud==null or not game.hud.menu_open:
+		push_error("PREVIEW FAILED: game startup incomplete")
+		quit(1)
+		return
 	await _shot("00_hafenwerk_hauptmenue")
 	game._open_garage()
 	for k in range(Catalog.CARS.size()):
