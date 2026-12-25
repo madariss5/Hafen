@@ -20,7 +20,7 @@ static func material(kind: String, tint: Color = Color.WHITE, triplanar: bool = 
 	if nor:
 		mat.normal_enabled = true
 		mat.normal_texture = nor
-		mat.normal_scale = 0.72
+		mat.normal_scale = 0.84
 	if rough:
 		mat.roughness_texture = rough
 		mat.roughness = 1.0
