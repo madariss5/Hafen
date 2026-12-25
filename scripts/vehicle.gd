@@ -1669,6 +1669,11 @@ func _bind_lenses()->void:
 					key+="brakelight"
 				elif key=="clearglass" or ("nissan_r32"==spec.id and "clearglass" in lamp_compact):
 					key+="headlight"
+				# Rebuild the classifier after adding semantic aliases. Without this,
+				# the R32's imported red_glass/backlight surfaces never reached the
+				# generic rear-lamp binder because lamp_compact stayed stale.
+				lamp_key=(key+" "+surface_key+" "+node_key).to_lower()
+				lamp_compact=lamp_key.replace("_","").replace(" ","").replace("-","")
 			if spec.id=="nissan_r34":
 				if key=="material.009":
 					key+="brakelight"
