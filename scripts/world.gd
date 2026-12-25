@@ -1223,10 +1223,13 @@ func _tree(p:Vector3)->void:
 		var branch_basis:=Basis(orientation).scaled_local(Vector3(1,axis.length(),1))
 		foliage_groups[[tile,-2]].append(Transform3D(branch_basis,(start+end)*0.5))
 	foliage_groups[[tile,-1]].append(Transform3D(Basis(Vector3.UP,rot).scaled_local(Vector3(1,trunk_h,1)),foot+Vector3.UP*trunk_h*0.5))
-	for n in range(7):
-		var angle:=rot+n*TAU/6.0
-		var offset:=Vector3(cos(angle)*height*0.18,height*0.68,sin(angle)*height*0.18) if n<6 else Vector3.UP*height*0.85
-		var b:=Basis(Vector3.UP,angle).scaled_local(Vector3(height*0.36,height*0.42,height*0.36))
+	for n in range(9):
+		var angle:=rot+n*TAU/8.0
+		var crown_radius:=height*(0.145 if n%2==0 else 0.19)
+		var crown_height:=height*(0.64 if n%2==0 else 0.70)
+		var offset:=Vector3(cos(angle)*crown_radius,crown_height,sin(angle)*crown_radius) if n<8 else Vector3.UP*height*0.86
+		var crown_width:=height*(0.30 if n%2==0 else 0.36)
+		var b:=Basis(Vector3.UP,angle).scaled_local(Vector3(crown_width,height*(0.36 if n%2==0 else 0.43),crown_width*0.91))
 		foliage_groups[[tile,kind]].append(Transform3D(b,foot+offset))
 
 func _flush_trees(stream:=false)->void:
