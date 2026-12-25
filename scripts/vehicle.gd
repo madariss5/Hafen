@@ -1582,7 +1582,7 @@ func _bind_lenses()->void:
 					indicator_left.append(left_turn)
 					indicator_right.append(right_turn)
 					continue
-			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in key or "sideturn2" in key)
+			var gtr_turn:bool=spec.id=="bmw_e46_gtr" and ("sideturn1" in lamp_compact or "sideturn2" in lamp_compact)
 			# The GTR's authored side-turn material can span both front corners.
 			# Give each side its own material, just as for the E36 M3, so the
 			# inactive indicator update cannot overwrite the active one.
@@ -1733,8 +1733,9 @@ func _bind_lenses()->void:
 					var lens_transform:=global_transform.affine_inverse()*mi.global_transform
 					for v in vertices:
 						var at:=lens_transform*v
-						if at.z<0:
-							continue
+						# This branch only runs for a surface already classified as an
+						# authored headlamp. Do not discard it by assuming every imported
+						# car has its front on positive local Z (the E34 Stance is reversed).
 						if at.x>0:
 							sum_l+=at
 							num_l+=1
