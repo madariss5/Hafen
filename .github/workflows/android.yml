@@ -230,3 +230,5 @@ jobs:
 # Re-run after paint-surface and recorded-bank validation fixes.
 
 # Re-run after explicit GDScript paint-surface typing.
+
+# Re-run after normalized surface-key typing.
