@@ -1534,7 +1534,7 @@ func _bind_lenses()->void:
 					continue
 			var e36_front_turn:bool=spec.id=="bmw_e36_coupe" and "glassheadlighttint" in key and ("headlights_left" in node_key or "headlights_right" in node_key)
 			var e36_m3_turn:bool=spec.id=="bmw_e36" and key=="light"
-			var stance_turn:bool=spec.id=="bmw_e34_stance" and key=="headlightsignallights"
+			var stance_turn:bool=spec.id=="bmw_e34_stance" and "headlightsignallights" in lamp_compact
 			# The M3 E36's authored "light" surface spans both front corners.
 			# Split its original triangles by vehicle side so each indicator has
 			# an independent material and the inactive side cannot overwrite it.
@@ -1575,7 +1575,7 @@ func _bind_lenses()->void:
 					indicator_left.append(left_gtr_turn)
 					indicator_right.append(right_gtr_turn)
 					continue
-			var r32_turn:bool=spec.id=="nissan_r32" and key=="orangeglass"
+			var r32_turn:bool=spec.id=="nissan_r32" and "orangeglass" in lamp_compact
 			# The R32's original orange-glass surface spans both front corners.
 			# Split its authored triangles by chassis side so left and right blink
 			# materials are independent instead of the right-off update overwriting
@@ -1626,9 +1626,9 @@ func _bind_lenses()->void:
 				mi.set_surface_override_material(i,turn_lens)
 				continue
 			if spec.id=="nissan_r32":
-				if key in ["redglass","darkredglass","backlight"]:
+				if key in ["redglass","darkredglass","backlight"] or ("nissan_r32"==spec.id and ("redglass" in lamp_compact or "darkredglass" in lamp_compact or "backlight" in lamp_compact)):
 					key+="brakelight"
-				elif key=="clearglass":
+				elif key=="clearglass" or ("nissan_r32"==spec.id and "clearglass" in lamp_compact):
 					key+="headlight"
 			if spec.id=="nissan_r34":
 				if key=="material.009":
