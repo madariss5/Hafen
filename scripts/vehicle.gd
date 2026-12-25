@@ -312,6 +312,15 @@ func _load_model() -> void:
 		push_error("Cannot instantiate car " + path)
 		return
 	model = packed.instantiate() as Node3D
+	if model == null:
+		push_error("Car scene root is not Node3D: " + path)
+		return
+	# Some imported GLBs contain empty mesh nodes. Remove those before they enter
+	# the renderer; they otherwise produce invalid dummy-renderer instances.
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_child := child as MeshInstance3D
+		if mesh_child.mesh == null:
+			mesh_child.free()
 	add_child(model)
 	_ensure_colormap(model, path.get_base_dir()+"/Textures/colormap.png")
 	var bounds := _aabb(model)
@@ -1206,8 +1215,12 @@ func _measure_aero()->void:
 		if not mi.mesh:
 			continue
 		var xf:=global_transform.affine_inverse()*mi.global_transform
-		for k in range(mi.mesh.get_surface_count()):
-			var pts:PackedVector3Array=mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+		var source_mesh:Mesh=mi.mesh
+		for k in range(source_mesh.get_surface_count()):
+			var arrays: Array = source_mesh.surface_get_arrays(k)
+			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:
+				continue
+			var pts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 			for vertex in pts:
 				var p:=xf*vertex
 				if p.z<rear_edge+0.55 and absf(p.x)<half*0.80 and p.y<body_bounds.size.y*0.79:
@@ -1418,7 +1431,10 @@ func _bind_lenses()->void:
 		var mi:=child as MeshInstance3D
 		if not mi.mesh:
 			continue
-		for i in range(mi.mesh.get_surface_count()):
+		var source_mesh:Mesh=mi.mesh
+		for i in range(source_mesh.get_surface_count()):
+			if mi.mesh == null or i >= mi.mesh.get_surface_count():
+				break
 			var mat:=mi.get_active_material(i) as StandardMaterial3D
 			if not mat:
 				continue
@@ -1632,7 +1648,10 @@ func _bind_lenses()->void:
 					lens.emission=Color("d9efff")
 					lens.emission_energy_multiplier=0.0
 					front_leds.append(lens)
-					var vertices:PackedVector3Array=mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+					var surface_arrays:Array=mi.mesh.surface_get_arrays(i) if mi.mesh != null and i < mi.mesh.get_surface_count() else []
+					if surface_arrays.is_empty() or surface_arrays[Mesh.ARRAY_VERTEX] == null:
+						continue
+					var vertices:PackedVector3Array=surface_arrays[Mesh.ARRAY_VERTEX]
 					var sum_l:=Vector3.ZERO
 					var sum_r:=Vector3.ZERO
 					var num_l:=0
