@@ -1453,6 +1453,8 @@ func _bind_lenses()->void:
 			var surface_key:=str(mi.mesh.surface_get_name(i)).to_lower()
 			var lamp_key:=(key+" "+surface_key+" "+node_key).to_lower()
 			var lamp_compact:=lamp_key.replace("_","").replace(" ","").replace("-","")
+			if spec.id=="nissan_r32":
+				print("R32_LAMP_SURFACE node=",mi.name," material=",mat.resource_name," surface=",mi.mesh.surface_get_name(i)," key=",lamp_compact," bounds=",mi.mesh.get_aabb())
 			# Never animate a windshield, side window, rear glass or cabin glazing,
 			# even if an imported GLB reuses a generic lamp-like material name.
 			var is_window_surface:bool=("window" in lamp_compact or "windshield" in lamp_compact or "interiorglass" in lamp_compact)
