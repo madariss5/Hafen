@@ -228,3 +228,5 @@ jobs:
 # Re-run after aligning the E34 smoke check with its body material names
 
 # Re-run after paint-surface and recorded-bank validation fixes.
+
+# Re-run after explicit GDScript paint-surface typing.
