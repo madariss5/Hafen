@@ -1382,11 +1382,13 @@ var last_audio_gear:=0
 static var skyline_wheel_resources:Dictionary={}
 
 
-func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D)->bool:
+func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D,front_only:bool=false,record_front_positions:bool=false)->bool:
 	var source:=mi.mesh
 	var rebuilt:=ArrayMesh.new()
 	var left_surface:=-1
 	var right_surface:=-1
+	var side_sum:=[Vector3.ZERO,Vector3.ZERO]
+	var side_count:=[0,0]
 	for surface in range(source.get_surface_count()):
 		var arrays:=source.surface_get_arrays(surface)
 		if surface!=surface_index:
@@ -1402,38 +1404,55 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 			indices.resize(vertices.size())
 			for k in range(vertices.size()):
 				indices[k]=k
+		var kept_by_side:Array=[PackedInt32Array(),PackedInt32Array()]
+		var remainder:=PackedInt32Array()
+		for k in range(0,indices.size()-2,3):
+			var a:=to_local(mi.to_global(vertices[indices[k]]))
+			var b:=to_local(mi.to_global(vertices[indices[k+1]]))
+			var c:=to_local(mi.to_global(vertices[indices[k+2]]))
+			var center:Vector3=(a+b+c)/3.0
+			var in_front_corner:=center.z>=body_bounds.end.z-body_bounds.size.z*0.18 and absf(center.x)>=body_bounds.size.x*0.16
+			if front_only and not in_front_corner:
+				remainder.append(indices[k])
+				remainder.append(indices[k+1])
+				remainder.append(indices[k+2])
+				continue
+			var side:=0 if center.x>=0.0 else 1
+			kept_by_side[side].append(indices[k])
+			kept_by_side[side].append(indices[k+1])
+			kept_by_side[side].append(indices[k+2])
+			if record_front_positions:
+				side_sum[side]+=center
+				side_count[side]+=1
+		if front_only and not remainder.is_empty():
+			var rest_arrays:=arrays.duplicate()
+			rest_arrays[Mesh.ARRAY_INDEX]=remainder
+			var rest_index:=rebuilt.get_surface_count()
+			rebuilt.add_surface_from_arrays(source.surface_get_primitive_type(surface),rest_arrays)
+			var rest_material:=mi.get_active_material(surface)
+			if rest_material:
+				rebuilt.surface_set_material(rest_index,rest_material)
 		for side in range(2):
-			var kept:=PackedInt32Array()
-			for k in range(0,indices.size()-2,3):
-				var a:=to_local(mi.to_global(vertices[indices[k]]))
-				var b:=to_local(mi.to_global(vertices[indices[k+1]]))
-				var c:=to_local(mi.to_global(vertices[indices[k+2]]))
-				var center:Vector3=(a+b+c)/3.0
-				if (center.x>=0.0)==(side==0):
-					kept.append(indices[k])
-					kept.append(indices[k+1])
-					kept.append(indices[k+2])
-			if kept.is_empty():
+			if kept_by_side[side].is_empty():
 				continue
 			var side_arrays:=arrays.duplicate()
-			side_arrays[Mesh.ARRAY_INDEX]=kept
-			var temp:=ArrayMesh.new()
-			temp.add_surface_from_arrays(source.surface_get_primitive_type(surface),side_arrays)
-			var st:=SurfaceTool.new()
-			st.create_from(temp,0)
-			st.deindex()
-			st.index()
-			st.set_material(left_mat if side==0 else right_mat)
+			side_arrays[Mesh.ARRAY_INDEX]=kept_by_side[side]
+			var new_index:=rebuilt.get_surface_count()
+			rebuilt.add_surface_from_arrays(source.surface_get_primitive_type(surface),side_arrays)
+			rebuilt.surface_set_material(new_index,left_mat if side==0 else right_mat)
 			if side==0:
-				left_surface=rebuilt.get_surface_count()
+				left_surface=new_index
 			else:
-				right_surface=rebuilt.get_surface_count()
-			st.commit(rebuilt)
+				right_surface=new_index
 	if left_surface<0 or right_surface<0:
 		return false
 	mi.mesh=rebuilt
 	mi.set_surface_override_material(left_surface,left_mat)
 	mi.set_surface_override_material(right_surface,right_mat)
+	if record_front_positions:
+		for side in range(2):
+			if side_count[side]>0:
+				head_positions.append(side_sum[side]/float(side_count[side]))
 	return true
 
 func _bind_lenses()->void:
@@ -1453,8 +1472,6 @@ func _bind_lenses()->void:
 			var surface_key:=str(mi.mesh.surface_get_name(i)).to_lower()
 			var lamp_key:=(key+" "+surface_key+" "+node_key).to_lower()
 			var lamp_compact:=lamp_key.replace("_","").replace(" ","").replace("-","")
-			if spec.id=="nissan_r32":
-				print("R32_LAMP_SURFACE node=",mi.name," material=",mat.resource_name," surface=",mi.mesh.surface_get_name(i)," key=",lamp_compact," bounds=",mi.mesh.get_aabb())
 			# Never animate a windshield, side window, rear glass or cabin glazing,
 			# even if an imported GLB reuses a generic lamp-like material name.
 			var is_window_surface:bool=("window" in lamp_compact or "windshield" in lamp_compact or "interiorglass" in lamp_compact)
@@ -1578,10 +1595,8 @@ func _bind_lenses()->void:
 					indicator_right.append(right_gtr_turn)
 					continue
 			var r32_turn:bool=spec.id=="nissan_r32" and "orangeglass" in lamp_compact
-			# The R32's original orange-glass surface spans both front corners.
-			# Split its authored triangles by chassis side so left and right blink
-			# materials are independent instead of the right-off update overwriting
-			# the left-on update through one shared material.
+			# The imported orange-glass mesh also contains non-lamp geometry. Only
+			# animate triangles at the front corners; keep all remaining glass intact.
 			if r32_turn:
 				var left_r32_turn:=mat.duplicate() as StandardMaterial3D
 				var right_r32_turn:=mat.duplicate() as StandardMaterial3D
@@ -1589,9 +1604,21 @@ func _bind_lenses()->void:
 					turn_mat.emission_enabled=true
 					turn_mat.emission=Color("ff9c18")
 					turn_mat.emission_energy_multiplier=0.0
-				if _split_lamp_surface_by_side(mi,i,left_r32_turn,right_r32_turn):
+				if _split_lamp_surface_by_side(mi,i,left_r32_turn,right_r32_turn,true):
 					indicator_left.append(left_r32_turn)
 					indicator_right.append(right_r32_turn)
+					continue
+			var r32_front_lamp:bool=spec.id=="nissan_r32" and "clearglass" in lamp_compact
+			if r32_front_lamp:
+				var left_r32_head:=mat.duplicate() as StandardMaterial3D
+				var right_r32_head:=mat.duplicate() as StandardMaterial3D
+				for head_mat in [left_r32_head,right_r32_head]:
+					head_mat.emission_enabled=true
+					head_mat.emission=Color("d9efff")
+					head_mat.emission_energy_multiplier=0.0
+				if _split_lamp_surface_by_side(mi,i,left_r32_head,right_r32_head,true,true):
+					front_leds.append(left_r32_head)
+					front_leds.append(right_r32_head)
 					continue
 			var supra_turn:bool=spec.id=="toyota_supra" and key in ["orangelight","orange"]
 			# The Supra's orange lens material is shared across both front corners.
