@@ -319,7 +319,7 @@ func _load_model() -> void:
 	# the renderer; they otherwise produce invalid dummy-renderer instances.
 	for child in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_child := child as MeshInstance3D
-		if mesh_child.mesh == null:
+		if mesh_child.mesh == null or mesh_child.mesh.get_surface_count() == 0:
 			mesh_child.free()
 	add_child(model)
 	_ensure_colormap(model, path.get_base_dir()+"/Textures/colormap.png")
@@ -338,6 +338,7 @@ func _load_model() -> void:
 	bounds = _aabb(model)
 	model.position = Vector3(-bounds.get_center().x,-bounds.position.y,-bounds.get_center().z)
 	body_bounds = _aabb(model)
+	print("HAFEN_MODEL_BOUNDS ",spec.id," bounds=",body_bounds," target_length=",target," source_path=",path)
 	if premium:
 		# Four separate detailed wheel groups, with the original geometry.
 		for child in model.find_children("*","AnimationPlayer",true,false):
@@ -1054,7 +1055,7 @@ func _style_real_model()->void:
 	var shared_static_materials:Dictionary={}
 	for n in parts:
 		var mesh:=n as MeshInstance3D
-		if not mesh.mesh:
+		if not mesh.mesh or mesh.mesh.get_surface_count() == 0:
 			continue
 		# Only the player model receives this close-up LOD bias.
 		mesh.lod_bias=2.0 if OS.has_feature("android") else 8.0
@@ -1108,9 +1109,12 @@ func _apply_real_paint()->void:
 	var paint_materials:Dictionary={}
 	for n in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
-		if not mi.mesh:
+		if not mi.mesh or mi.mesh.get_surface_count() == 0:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
+			var surface_arrays: Array = mi.mesh.surface_get_arrays(i)
+			if surface_arrays.is_empty() or surface_arrays[Mesh.ARRAY_VERTEX] == null or (surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+				continue
 			var src:=mi.get_active_material(i) as StandardMaterial3D
 			if not src:
 				continue
@@ -1215,7 +1219,7 @@ func _measure_aero()->void:
 	rear_deck_y=0.52
 	for n in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
-		if not mi.mesh:
+		if not mi.mesh or mi.mesh.get_surface_count() == 0:
 			continue
 		var xf:=global_transform.affine_inverse()*mi.global_transform
 		var source_mesh:Mesh=mi.mesh
@@ -1432,9 +1436,12 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 func _bind_lenses()->void:
 	for child in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=child as MeshInstance3D
-		if not mi.mesh:
+		if not mi.mesh or mi.mesh.get_surface_count() == 0:
 			continue
 		var source_mesh:Mesh=mi.mesh
+		if spec.id in ["bmw_e34_stance","nissan_r32","nissan_r34"]:
+			for debug_surface in range(source_mesh.get_surface_count()):
+				print("HAFEN_LENS_SOURCE ",spec.id," node=",mi.name," surface=",source_mesh.surface_get_name(debug_surface)," material=",str(mi.get_active_material(debug_surface).resource_name if mi.get_active_material(debug_surface) else "<none>"))
 		for i in range(source_mesh.get_surface_count()):
 			if mi.mesh == null or i >= mi.mesh.get_surface_count():
 				break
