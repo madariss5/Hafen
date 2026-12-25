@@ -1442,9 +1442,6 @@ func _bind_lenses()->void:
 		if not mi.mesh or mi.mesh.get_surface_count() == 0:
 			continue
 		var source_mesh:Mesh=mi.mesh
-		if spec.id in ["bmw_e34_stance","nissan_r32","nissan_r34"]:
-			for debug_surface in range(source_mesh.get_surface_count()):
-				print("HAFEN_LENS_SOURCE ",spec.id," node=",mi.name," surface=",source_mesh.surface_get_name(debug_surface)," material=",str(mi.get_active_material(debug_surface).resource_name if mi.get_active_material(debug_surface) else "<none>"))
 		for i in range(source_mesh.get_surface_count()):
 			if mi.mesh == null or i >= mi.mesh.get_surface_count():
 				break
@@ -1735,57 +1732,6 @@ func _lamp_prism(size:Vector2,depth:float,mat:StandardMaterial3D)->ArrayMesh:
 		_lamp_triangle(st,a,back_b,back_a)
 	st.generate_normals()
 	return st.commit()
-
-func _add_custom_lamp_panel(pos:Vector3,size:Vector2,color:Color)->StandardMaterial3D:
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=color
-	mat.metallic=0.12
-	mat.roughness=0.24
-	mat.emission_enabled=true
-	mat.emission=color
-	mat.emission_energy_multiplier=0.0
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	var panel:=MeshInstance3D.new()
-	panel.mesh=_lamp_prism(size,0.018,mat)
-	panel.material_override=mat
-	add_child(panel)
-	panel.position=pos
-	panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mat
-
-func _build_missing_real_lamps(rear:float,front:float)->void:
-	var side:=body_bounds.size.x*0.34
-	var y:=body_bounds.position.y+body_bounds.size.y*0.52
-	if spec.id=="bmw_e34_stance" and rear_leds.is_empty():
-		for sign_x in [1.0,-1.0]:
-			var red:=_add_custom_lamp_panel(Vector3(sign_x*side,y,rear-0.022),Vector2(0.20,0.14),Color("b31d22"))
-			var amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.15),y,rear-0.024),Vector2(0.075,0.14),Color("d88825"))
-			var white:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.235),y,rear-0.026),Vector2(0.055,0.14),Color("e4e9ec"))
-			rear_leds.append(red)
-			if sign_x>0.0:
-				indicator_left.append(amber)
-			else:
-				indicator_right.append(amber)
-			reverse_leds.append(white)
-	if spec.id=="nissan_r34":
-		if rear_leds.is_empty():
-			for sign_x in [1.0,-1.0]:
-				var red:=_add_custom_lamp_panel(Vector3(sign_x*side,y,rear-0.022),Vector2(0.19,0.12),Color("a91c22"))
-				rear_leds.append(red)
-		if reverse_leds.is_empty():
-			for sign_x in [1.0,-1.0]:
-				var white:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.19),y,rear-0.024),Vector2(0.055,0.10),Color("e4e9ec"))
-				reverse_leds.append(white)
-		if indicator_left.is_empty() or indicator_right.is_empty():
-			for sign_x in [1.0,-1.0]:
-				var rear_amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.08),y,rear-0.026),Vector2(0.075,0.10),Color("d88825"))
-				var front_amber:=_add_custom_lamp_panel(Vector3(sign_x*(side-0.08),y,front+0.022),Vector2(0.075,0.10),Color("d88825"))
-				if sign_x>0.0:
-					indicator_left.append(rear_amber)
-					indicator_left.append(front_amber)
-				else:
-					indicator_right.append(rear_amber)
-					indicator_right.append(front_amber)
 
 func _build_lights() -> void:
 	var rear := body_bounds.position.z
