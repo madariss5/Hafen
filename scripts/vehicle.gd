@@ -1640,7 +1640,7 @@ func _bind_lenses()->void:
 					indicator_left.append(left_supra_turn)
 					indicator_right.append(right_supra_turn)
 					continue
-			if e36_front_turn or e36_m3_turn or stance_turn or gtr_turn or r32_turn or supra_turn:
+			if e36_front_turn or e36_m3_turn or stance_turn or r32_turn or supra_turn:
 				var turn_lens:=mat.duplicate() as StandardMaterial3D
 				turn_lens.emission_enabled=true
 				turn_lens.emission=Color("ff9c18")
