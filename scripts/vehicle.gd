@@ -1411,7 +1411,10 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 			var b:=to_local(mi.to_global(vertices[indices[k+1]]))
 			var c:=to_local(mi.to_global(vertices[indices[k+2]]))
 			var center:Vector3=(a+b+c)/3.0
-			var in_front_corner:=center.z>=body_bounds.end.z-body_bounds.size.z*0.18 and absf(center.x)>=body_bounds.size.x*0.16
+			# The R32 GLB is authored with its nose on the negative local-Z end.
+			# The old positive-end test selected the rear indicator cluster and
+			# excluded the actual front clear-glass headlamp triangles.
+			var in_front_corner:=center.z<=body_bounds.position.z+body_bounds.size.z*0.18 and absf(center.x)>=body_bounds.size.x*0.16
 			if front_only and not in_front_corner:
 				remainder.append(indices[k])
 				remainder.append(indices[k+1])
