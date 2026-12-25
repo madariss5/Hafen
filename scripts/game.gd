@@ -398,10 +398,8 @@ func _camera(dt: float) -> void:
 		chase.current=true
 		chase.fov=39.0 if garage_open else 37.0
 		chase.far=45.0
-		# Two low-profile showroom models need a closer camera to fill the
-		# same presentation area; their in-world dimensions remain unchanged.
-		var framing:float=0.76 if car.spec.id in ["bmw_e46_gtr","bmw_e36"] else 1.0
-		var radius:float=(garage_zoom if garage_open else 6.9)*framing*clampf(car.body_bounds.size.z/4.7,0.90,1.10)
+		# The showroom uses the same measured world-space dimensions as road play.
+		var radius:float=(garage_zoom if garage_open else 6.9)*clampf(car.body_bounds.size.z/4.7,0.90,1.10)
 		chase.h_offset=0.36 if garage_open else -radius*0.19
 		var at:=car.global_position+Vector3.UP*car.body_bounds.size.y*0.49
 		orbit+=dt*0.12
