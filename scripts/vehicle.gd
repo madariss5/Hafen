@@ -1766,6 +1766,12 @@ func _bind_lenses()->void:
 					if num_r>0:
 						head_positions.append(sum_r/num_r)
 				mi.set_surface_override_material(i,lens)
+	# Keep authored lens textures as the emission mask. This preserves amber/red/clear
+	# sections inside shared reflector materials instead of tinting the whole lamp orange.
+	for turn_lens in indicator_left+indicator_right+rear_turn_left+rear_turn_right:
+		if turn_lens.albedo_texture:
+			turn_lens.emission_texture=turn_lens.albedo_texture
+			turn_lens.emission=Color.WHITE
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
 func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
@@ -2199,15 +2205,21 @@ func _update_lights() -> void:
 	if indicator_right.is_empty() and not spec.get("real",false) and not spec.get("refined",false):
 		_set_blink(blink_r,right_on)
 	for lens in indicator_left:
-		lens.emission_energy_multiplier=5.5 if left_on else 0.0
+		lens.emission_energy_multiplier=1.8 if left_on else 0.0
 	for lens in indicator_right:
-		lens.emission_energy_multiplier=5.5 if right_on else 0.0
+		lens.emission_energy_multiplier=1.8 if right_on else 0.0
 	for lens in rear_turn_left:
-		lens.emission=Color("ff9c18") if left_on else Color("ff1606")
-		lens.emission_energy_multiplier=6.0 if left_on else (7.0 if braking else (1.65 if lights_on else 0.0))
+		if lens.emission_texture==null:
+			lens.emission=Color("ff9c18") if left_on else Color("ff1606")
+		else:
+			lens.emission=Color.WHITE
+		lens.emission_energy_multiplier=2.2 if left_on else (3.2 if braking else (0.8 if lights_on else 0.0))
 	for lens in rear_turn_right:
-		lens.emission=Color("ff9c18") if right_on else Color("ff1606")
-		lens.emission_energy_multiplier=6.0 if right_on else (7.0 if braking else (1.65 if lights_on else 0.0))
+		if lens.emission_texture==null:
+			lens.emission=Color("ff9c18") if right_on else Color("ff1606")
+		else:
+			lens.emission=Color.WHITE
+		lens.emission_energy_multiplier=2.2 if right_on else (3.2 if braking else (0.8 if lights_on else 0.0))
 	var active:=left_on or right_on
 	if signal_dir!=0 and blink!=blink_was_on and signal_click:
 		signal_click.pitch_scale=1.10 if active else 0.86
