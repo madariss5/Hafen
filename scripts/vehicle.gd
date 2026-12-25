@@ -1849,7 +1849,7 @@ func _build_generic_plate(rear:float)->void:
 	band.scale=Vector3(0.22,1.60,0.11)
 	add_child(plate)
 
-	func _build_headlight_projectors(side:float,front:float)->void:
+func _build_headlight_projectors(side:float,front:float)->void:
 	if spec.get("real",false) and head_positions.size()<2:
 		# Do not put fallback spotlights at the front edge: without detected
 		# original headlamp geometry they appear detached from the body.
