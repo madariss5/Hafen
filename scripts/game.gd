@@ -118,7 +118,9 @@ func _setup_world() -> void:
 	env.ambient_light_color=Color("cadbec")
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = not safe_mode
-	env.glow_intensity = 0.23
+	env.glow_bloom = 0.035
+	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.10
 	env.ssr_enabled = false
 	env.fog_enabled = not safe_mode
 	env.fog_density = 0.00063
@@ -131,8 +133,8 @@ func _setup_world() -> void:
 	sun.directional_shadow_blend_splits=not safe_mode
 	sun.shadow_normal_bias=1.1
 	sun.shadow_opacity=0.87
-	sun.shadow_blur=1.0 if safe_mode else 1.28
-	sun.light_angular_distance=0.42
+	sun.shadow_blur=0.9 if safe_mode else 0.82
+	sun.light_angular_distance=0.34
 	add_child(sun)
 	world = HarborWorld.new()
 	add_child(world)
@@ -502,7 +504,7 @@ func _apply_day() -> void:
 	sun.light_color=Color("ffb07a").lerp(Color("fff3e5"),smoothstep(0.02,0.72,solar_elevation))
 	env.fog_sun_scatter=0.24*day
 	env.ambient_light_color=Color("8da5d2").lerp(Color("cadbec"),day)
-	env.ambient_light_energy=0.26+day*0.58
+	env.ambient_light_energy=0.30+day*0.64
 	world.lights(car.position,day<0.39)
 	var is_day:=day>0.30
 	var wanted_sky:Sky=twilight_sky if day>=0.15 and day<0.65 else (day_sky if is_day else night_sky)
