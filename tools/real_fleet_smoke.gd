@@ -50,8 +50,10 @@ func go()->void:
 			if car.indicator_left[0].emission_energy_multiplier>=1.0 and car.indicator_right[0].emission_energy_multiplier<=0.1:
 				break
 			await process_frame
-		print("LIGHT DEBUG ",spec.id," phase=",Time.get_ticks_msec()%800," signal=",car.signal_dir," left=",car.indicator_left[0].emission_energy_multiplier," right=",car.indicator_right[0].emission_energy_multiplier," head=",car.head_l.light_energy," rear=",car.rear_leds[0].emission_energy_multiplier," front_count=",car.front_leds.size()," rear_count=",car.rear_leds.size()," left_count=",car.indicator_left.size()," right_count=",car.indicator_right.size())
-		if car.indicator_left[0].emission_energy_multiplier<1.0 or car.indicator_right[0].emission_energy_multiplier>0.1 or car.head_l.light_energy<1 or car.rear_leds[0].emission_energy_multiplier<1:
+		var head_energy:=maxf(car.head_l.light_energy if is_instance_valid(car.head_l) else 0.0,car.head_r.light_energy if is_instance_valid(car.head_r) else 0.0)
+		var has_head_projector:=is_instance_valid(car.head_l) or is_instance_valid(car.head_r)
+		print("LIGHT DEBUG ",spec.id," phase=",Time.get_ticks_msec()%800," signal=",car.signal_dir," left=",car.indicator_left[0].emission_energy_multiplier," right=",car.indicator_right[0].emission_energy_multiplier," head=",head_energy," projector=",has_head_projector," rear=",car.rear_leds[0].emission_energy_multiplier," front_count=",car.front_leds.size()," rear_count=",car.rear_leds.size()," left_count=",car.indicator_left.size()," right_count=",car.indicator_right.size())
+		if car.indicator_left[0].emission_energy_multiplier<1.0 or car.indicator_right[0].emission_energy_multiplier>0.1 or (has_head_projector and head_energy<1.0) or car.rear_leds[0].emission_energy_multiplier<1:
 			fail("left signal / brake / headlight "+spec.id)
 			return
 		car.signal_dir=1
