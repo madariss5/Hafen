@@ -1113,7 +1113,10 @@ func _apply_real_paint()->void:
 			continue
 		for i in range(mi.mesh.get_surface_count()):
 			var surface_arrays: Array = mi.mesh.surface_get_arrays(i)
-			if surface_arrays.is_empty() or surface_arrays[Mesh.ARRAY_VERTEX] == null or (surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+			if surface_arrays.is_empty() or surface_arrays[Mesh.ARRAY_VERTEX] == null:
+				continue
+			var surface_vertices:PackedVector3Array=surface_arrays[Mesh.ARRAY_VERTEX]
+			if surface_vertices.is_empty():
 				continue
 			var src:=mi.get_active_material(i) as StandardMaterial3D
 			if not src:
