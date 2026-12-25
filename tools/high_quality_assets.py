@@ -10,14 +10,17 @@ CAR_URL = ("https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/"
 CAR_BLOB = "c0f38c989a78cc4ba63253b5338705e0afb0142f"
 
 def get(url):
-    for attempt in range(3):
+    # Shared raw-GitHub/CDN backends can temporarily reject bursts with 503
+    # max-connection errors. Retry with a longer backoff instead of failing
+    # the whole Android build on a transient upstream limit.
+    for attempt in range(7):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent":"Hafenkurve-asset-builder/1.0"}), timeout=120) as response:
                 return response.read()
         except Exception:
-            if attempt == 2:
+            if attempt == 6:
                 raise
-            time.sleep(2**attempt)
+            time.sleep(min(30, 2 ** (attempt + 1)))
 
 def pad(data, value=b" "):
     return data + value * ((-len(data)) % 4)
