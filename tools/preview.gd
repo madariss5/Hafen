@@ -29,9 +29,9 @@ func _capture()->void:
 		car.tune.fenders=1
 		car.tune.spoiler=1 if k==0 else 2
 		car.tune.exhaust_tip=2
-		car.tune.wheel_style=[4,2,3,5,8][k]
+		car.tune.wheel_style=[4,2,3,5,8][k%5]
 		car.tune.rim_diameter=2
-		car.tune.rim=[2,1,0,3,4][k]
+		car.tune.rim=[2,1,0,3,4][k%5]
 		car.tune.caliper=2
 		car.tune.ride=1
 		car.tune.paint=["286777","b12430","909da6","d3c3a2","374e72"][k]
@@ -42,6 +42,23 @@ func _capture()->void:
 		game.garage_angle=0.96
 		game.garage_panel._set_section("Karosserie")
 		await _shot("01_"+str(car.spec.id)+"_body")
+		# Capture real authored lamps from both ends with headlights and one
+		# indicator active; these previews are used for visual QA, not just APK QA.
+		car.lights_on=true
+		car.signal_dir=-1
+		car.last_light_state=-1
+		game.garage_angle=0.0
+		while Time.get_ticks_msec()%800>=400:
+			await process_frame
+		await _shot("04_"+str(car.spec.id)+"_front_lights")
+		game.garage_angle=PI
+		while Time.get_ticks_msec()%800>=400:
+			await process_frame
+		await _shot("05_"+str(car.spec.id)+"_rear_lights")
+		car.signal_dir=0
+		car.lights_on=false
+		car.last_light_state=-1
+		game.garage_angle=0.96
 		if k==0:
 			game.garage_panel._set_section("Räder")
 			game.garage_angle=PI*0.5
@@ -49,7 +66,7 @@ func _capture()->void:
 			game.garage_panel._set_section("Motor")
 			game.garage_angle=0.86
 			await _shot("03_bmw_motor")
-		game._select_car(1)
+		await game._select_car(1)
 	game._close_garage(false)
 	game._reset_car()
 	await _shot("04_freie_fahrt")
