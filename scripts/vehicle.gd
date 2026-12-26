@@ -1436,7 +1436,7 @@ var last_audio_gear:=0
 static var skyline_wheel_resources:Dictionary={}
 
 
-func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D,front_only:bool=false,record_front_positions:bool=false)->bool:
+func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:StandardMaterial3D,right_mat:StandardMaterial3D,front_only:bool=false,record_front_positions:bool=false,front_positive:bool=false)->bool:
 	var source:=mi.mesh
 	var rebuilt:=ArrayMesh.new()
 	var left_surface:=-1
@@ -1468,7 +1468,8 @@ func _split_lamp_surface_by_side(mi:MeshInstance3D,surface_index:int,left_mat:St
 			# The R32 GLB is authored with its nose on the negative local-Z end.
 			# The old positive-end test selected the rear indicator cluster and
 			# excluded the actual front clear-glass headlamp triangles.
-			var in_front_corner:=center.z<=body_bounds.position.z+body_bounds.size.z*0.18 and absf(center.x)>=body_bounds.size.x*0.16
+			var front_limit:=body_bounds.position.z+body_bounds.size.z*(0.82 if front_positive else 0.18)
+			var in_front_corner:=(center.z>=front_limit if front_positive else center.z<=front_limit) and absf(center.x)>=body_bounds.size.x*0.16
 			if front_only and not in_front_corner:
 				remainder.append(indices[k])
 				remainder.append(indices[k+1])
@@ -1663,7 +1664,7 @@ func _bind_lenses()->void:
 					turn_mat.emission_enabled=true
 					turn_mat.emission=Color("ff9c18")
 					turn_mat.emission_energy_multiplier=0.0
-				if _split_lamp_surface_by_side(mi,i,left_r32_turn,right_r32_turn,true):
+				if _split_lamp_surface_by_side(mi,i,left_r32_turn,right_r32_turn,true,false,true):
 					indicator_left.append(left_r32_turn)
 					indicator_right.append(right_r32_turn)
 					continue
@@ -1675,7 +1676,7 @@ func _bind_lenses()->void:
 					head_mat.emission_enabled=true
 					head_mat.emission=Color("d9efff")
 					head_mat.emission_energy_multiplier=0.0
-				if _split_lamp_surface_by_side(mi,i,left_r32_head,right_r32_head,true,true):
+				if _split_lamp_surface_by_side(mi,i,left_r32_head,right_r32_head,true,true,true):
 					front_leds.append(left_r32_head)
 					front_leds.append(right_r32_head)
 					continue
