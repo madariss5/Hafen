@@ -49,15 +49,20 @@ func _capture()->void:
 		car.last_light_state=-1
 		game.garage_angle=0.0
 		while Time.get_ticks_msec()%800>=400:
+			car._update_lights()
 			await process_frame
+		car._update_lights()
 		await _shot("04_"+str(car.spec.id)+"_front_lights")
 		game.garage_angle=PI
 		while Time.get_ticks_msec()%800>=400:
+			car._update_lights()
 			await process_frame
+		car._update_lights()
 		await _shot("05_"+str(car.spec.id)+"_rear_lights")
 		car.signal_dir=0
 		car.lights_on=false
 		car.last_light_state=-1
+		car._update_lights()
 		game.garage_angle=0.96
 		if k==0:
 			game.garage_panel._set_section("Räder")
