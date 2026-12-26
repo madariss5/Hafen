@@ -1822,6 +1822,49 @@ func _bind_lenses()->void:
 		if turn_lens.albedo_texture:
 			turn_lens.emission_texture=turn_lens.albedo_texture
 		turn_lens.emission=Color("ff1606")
+	# Audit the exact imported surface assigned to each light role. The fleet
+	# smoke test can then distinguish a working material toggle from a correctly
+	# isolated lamp segment; counts alone are not proof of correct geometry.
+	for child in model.find_children("*","MeshInstance3D",true,false):
+		var audit_mesh:=child as MeshInstance3D
+		if not audit_mesh.mesh:
+			continue
+		for surface_index in range(audit_mesh.mesh.get_surface_count()):
+			var active:=audit_mesh.get_active_material(surface_index) as StandardMaterial3D
+			if not active:
+				continue
+			var roles:Array[String]=[]
+			if front_leds.has(active):
+				roles.append("headlamp")
+			if rear_leds.has(active):
+				roles.append("brake_tail")
+			if reverse_leds.has(active):
+				roles.append("reverse")
+			if indicator_left.has(active):
+				roles.append("indicator_left")
+			if indicator_right.has(active):
+				roles.append("indicator_right")
+			if rear_turn_left.has(active):
+				roles.append("rear_turn_left")
+			if rear_turn_right.has(active):
+				roles.append("rear_turn_right")
+			if roles.is_empty():
+				continue
+			var arrays:Array=audit_mesh.mesh.surface_get_arrays(surface_index)
+			if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null:
+				continue
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var local_xform:=global_transform.affine_inverse()*audit_mesh.global_transform
+			var surface_bounds:=AABB()
+			var has_vertex:=false
+			for vertex in vertices:
+				var point:Vector3=local_xform*vertex
+				if not has_vertex:
+					surface_bounds=AABB(point,Vector3.ZERO)
+					has_vertex=true
+				else:
+					surface_bounds=surface_bounds.expand(point)
+			print("LAMP AUDIT car=",spec.id," node=",audit_mesh.name," surface=",audit_mesh.mesh.surface_get_name(surface_index)," material=",active.resource_name," roles=",roles," bounds=",surface_bounds," vertices=",vertices.size())
 	print("Lens groups ",rear_leds.size()," / ",front_leds.size())
 
 func _lamp_triangle(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
