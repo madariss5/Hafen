@@ -331,7 +331,7 @@ func _load_model() -> void:
 		for surface_index in range(mesh_child.mesh.get_surface_count()):
 			var surface_material := mesh_child.get_active_material(surface_index)
 			var material_name := surface_material.resource_name.to_lower() if surface_material else ""
-			var surface_name := str(mesh_child.mesh.surface_get_name(surface_index)).to_lower()
+			var surface_name := _surface_name(mesh_child.mesh,surface_index).to_lower()
 			if material_name not in ["scene", "floor", "carshadow", "groundplane", "shadowplane"] and surface_name not in ["scene", "floor", "carshadow", "groundplane", "shadowplane"]:
 				helper_only = false
 				break
@@ -1065,6 +1065,13 @@ func leave_showcase(pose:Transform3D)->void:
 	freeze=false
 	reset_wheel_visuals()
 
+func _surface_name(source_mesh:Mesh,surface_index:int)->String:
+	# PrimitiveMesh types (for example TorusMesh) do not expose imported
+	# surface names. Only ArrayMesh stores authored surface names.
+	if source_mesh is ArrayMesh and surface_index>=0 and surface_index<source_mesh.get_surface_count():
+		return (source_mesh as ArrayMesh).surface_get_name(surface_index)
+	return ""
+
 func _style_real_model()->void:
 	var parts:=model.find_children("*","MeshInstance3D",true,false)
 	for rig in wheel_rigs:
@@ -1084,7 +1091,7 @@ func _style_real_model()->void:
 			if not src:
 				continue
 			var source_key:=src.resource_name.to_lower()
-			var surface_key:=str(mesh.mesh.surface_get_name(i)).to_lower()
+			var surface_key:=_surface_name(mesh.mesh,i).to_lower()
 			var node_key:=str(mesh.name).to_lower()
 			var material_context: String=(source_key+" "+surface_key+" "+node_key).replace("_","").replace("-","").replace(" ","")
 			var is_glass:bool=("glass" in material_context or "window" in material_context or "windshield" in material_context or "windscreen" in material_context)
@@ -1159,7 +1166,7 @@ func _apply_real_paint()->void:
 			if not src:
 				continue
 			var key:=src.resource_name.to_lower()
-			var surface_key:String=str(mi.mesh.surface_get_name(i)).to_lower()
+			var surface_key:String=_surface_name(mi.mesh,i).to_lower()
 			var mesh_key:String=mi.name.to_lower()
 			var material_key:String=key+" "+surface_key+" "+mesh_key
 			var is_paint:bool="paint 1" in material_key or "paint_1" in material_key or (spec.id=="nissan_r34" and key=="material.001")
