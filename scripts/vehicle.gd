@@ -1084,6 +1084,15 @@ func _style_real_model()->void:
 			if not src:
 				continue
 			var source_key:=src.resource_name.to_lower()
+			var surface_key:=str(mesh.mesh.surface_get_name(i)).to_lower()
+			var node_key:=str(mesh.name).to_lower()
+			var material_context: String=(source_key+" "+surface_key+" "+node_key).replace("_","").replace("-","").replace(" ","")
+			var is_glass:bool=("glass" in material_context or "window" in material_context or "windshield" in material_context or "windscreen" in material_context)
+			var is_rubber:bool=("tire" in material_context or "tyre" in material_context or "rubber" in material_context)
+			var is_chrome:bool=("chrome" in material_context or "polishedmetal" in material_context or "brightmetal" in material_context)
+			var is_lamp:bool=("headlight" in material_context or "taillight" in material_context or "brakelight" in material_context or "indicator" in material_context or "turnsignal" in material_context or "lampglass" in material_context)
+			var is_trim:bool=("trim" in material_context or "plastic" in material_context or "carbon" in material_context or "decal" in material_context or "badge" in material_context or "interior" in material_context)
+			var is_body_paint:bool=("paint1" in material_context or "paint" in material_context or "body" in material_context) and not is_glass and not is_rubber and not is_chrome and not is_lamp and not is_trim
 			# Keep imported new-car surfaces independent. Several GLBs reuse one
 			# generic material across headlamps and cabin glass; sharing that material
 			# makes the windows glow when the actual headlamp is switched on.
@@ -1094,15 +1103,26 @@ func _style_real_model()->void:
 			var mat:=src.duplicate() as StandardMaterial3D
 			mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			var key:=mat.resource_name.to_lower()
-			if "paint 1" in key or "paint_1" in key:
-				mat.metallic=0.32
-				mat.roughness=0.20
+			if is_body_paint or "paint 1" in key or "paint_1" in key:
+				# Automotive basecoat + clearcoat response: preserve source textures,
+				# but prevent flat/chalky paint on GLBs with generic material names.
+				mat.metallic=clampf(mat.metallic,0.22,0.48)
+				mat.roughness=clampf(mat.roughness,0.17,0.29)
 				mat.clearcoat_enabled=true
-				mat.clearcoat=0.9
+				mat.clearcoat=0.90
 				mat.clearcoat_roughness=0.12
-			elif "tire rubber" in key or (spec.id=="nissan_gtr" and key=="material__6"):
+			elif is_glass:
+				mat.roughness=minf(mat.roughness,0.16)
+				mat.metallic=minf(mat.metallic,0.12)
+				mat.clearcoat_enabled=true
+				mat.clearcoat=0.92
+				mat.clearcoat_roughness=0.06
+			elif is_chrome:
+				mat.metallic=0.92
+				mat.roughness=clampf(mat.roughness,0.12,0.24)
+			elif is_rubber or "tire rubber" in key or (spec.id=="nissan_gtr" and key=="material__6"):
 				mat.metallic=0.0
-				mat.roughness=0.82
+				mat.roughness=maxf(mat.roughness,0.82)
 			if shareable:
 				shared_static_materials[src]=mat
 			mesh.set_surface_override_material(i,mat)
@@ -1146,7 +1166,11 @@ func _apply_real_paint()->void:
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				var normalized:String=material_key.replace("_","").replace(" ","").replace("-","")
 				is_paint=is_paint or normalized.contains("body") or normalized.contains("paint")
-			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"])
+			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"]) or "glass" in material_key or "windshield" in material_key
+			# A generic mesh node named "body" must never turn its glass surfaces
+			# into painted panels just because the node name is part of the key.
+			if is_window:
+				is_paint=false
 			if not is_paint and not is_window:
 				continue
 			if paint_materials.has(src):
