@@ -1173,7 +1173,13 @@ func _apply_real_paint()->void:
 			if str(spec.path).begins_with("res://assets/new_cars/"):
 				var normalized:String=material_key.replace("_","").replace(" ","").replace("-","")
 				is_paint=is_paint or normalized.contains("body") or normalized.contains("paint")
-			var is_window:bool="windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"]) or "glass" in material_key or "windshield" in material_key
+			var normalized_lamp_key:=material_key.to_lower().replace("_","").replace(" ","").replace("-","")
+			# Lamp lenses are authored glass too. Do not let the generic glass-tint
+			# pass replace a material already bound by _bind_lenses(); doing so
+			# disconnects the animated material arrays and makes the actual lamp
+			# segments stop responding to switches.
+			var is_lamp_surface:bool=("headlight" in normalized_lamp_key or "headlamp" in normalized_lamp_key or "taillight" in normalized_lamp_key or "rearlight" in normalized_lamp_key or "brakelight" in normalized_lamp_key or "stoplight" in normalized_lamp_key or "indicator" in normalized_lamp_key or "turnsignal" in normalized_lamp_key or "reverselight" in normalized_lamp_key or "backuplight" in normalized_lamp_key or "lightglass" in normalized_lamp_key or "texturedreflector" in normalized_lamp_key)
+			var is_window:bool=not is_lamp_surface and ("windows" in key or key=="window" or (spec.id=="mazda_rx7" and key in ["glass.001","glass.002"]) or "glass" in material_key or "windshield" in material_key)
 			# A generic mesh node named "body" must never turn its glass surfaces
 			# into painted panels just because the node name is part of the key.
 			if is_window:
