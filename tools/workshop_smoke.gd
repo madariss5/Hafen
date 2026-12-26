@@ -68,10 +68,17 @@ func go()->void:
 				fail("headlight projector detached from body "+str(car.spec.id))
 				return
 			var animated_lenses:Array=[]
-			for group in [car.front_leds,car.rear_leds,car.reverse_leds,car.indicator_left,car.indicator_right,car.rear_turn_left,car.rear_turn_right]:
-				animated_lenses.append_array(group)
-			for lens in animated_lenses:
+			var animated_roles:Array[String]=[]
+			var lens_groups:Array=[car.front_leds,car.rear_leds,car.reverse_leds,car.indicator_left,car.indicator_right,car.rear_turn_left,car.rear_turn_right]
+			var role_names:Array[String]=["headlamp","brake_tail","reverse","indicator_left","indicator_right","rear_turn_left","rear_turn_right"]
+			for group_index in range(lens_groups.size()):
+				for lens in lens_groups[group_index]:
+					animated_lenses.append(lens)
+					animated_roles.append(role_names[group_index])
+			for lens_index in range(animated_lenses.size()):
+				var lens=animated_lenses[lens_index]
 				var uses:=0
+				var found_surfaces:Array[String]=[]
 				for mesh_node in car.model.find_children("*","MeshInstance3D",true,false):
 					var mesh_instance:=mesh_node as MeshInstance3D
 					if not mesh_instance.mesh:
@@ -81,12 +88,13 @@ func go()->void:
 						var mesh_name:=mesh_instance.name.to_lower()
 						if mesh_instance.get_active_material(surface_index)==lens:
 							uses+=1
+							found_surfaces.append(mesh_name+"/"+surface_name)
 							var authored_name:=surface_name+" "+mesh_name
 							if "window" in authored_name or "windshield" in authored_name or "interiorglass" in authored_name:
 								fail("glass surface bound as animated light "+str(car.spec.id)+" "+authored_name)
 								return
 				if uses!=1:
-					fail("animated light material not isolated to one original surface "+str(car.spec.id)+" uses="+str(uses))
+					fail("animated light not isolated "+str(car.spec.id)+" role="+animated_roles[lens_index]+" material="+str(lens.resource_name)+" uses="+str(uses)+" surfaces="+str(found_surfaces))
 					return
 		if car.custom_wheels.size()!=4 or car.brake_frames.size()!=4 or not is_instance_valid(car.parts_root) or car.parts_root.get_child_count()<12:
 			fail("part geometry "+str(car.spec.id))
