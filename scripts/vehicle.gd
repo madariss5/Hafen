@@ -1151,6 +1151,15 @@ func _apply_real_tuning()->void:
 func _apply_real_paint()->void:
 	var paint:=Color.from_string(str(tune.paint),Color("c43b2b"))
 	var paint_materials:Dictionary={}
+	# Preserve the exact material instances controlled by the live light arrays.
+	# Generic imported lamp lenses can be named "clear_glass"; treating those as
+	# ordinary window glass here replaces the animated material and disconnects
+	# headlights/indicators after the first tuning change.
+	var animated_lens_materials:Dictionary={}
+	for lens_group in [front_leds,rear_leds,reverse_leds,indicator_left,indicator_right,rear_turn_left,rear_turn_right]:
+		for animated_lens in lens_group:
+			if is_instance_valid(animated_lens):
+				animated_lens_materials[animated_lens]=true
 	for n in model.find_children("*","MeshInstance3D",true,false):
 		var mi:=n as MeshInstance3D
 		if not mi.mesh or mi.mesh.get_surface_count() == 0:
@@ -1164,6 +1173,8 @@ func _apply_real_paint()->void:
 				continue
 			var src:=mi.get_active_material(i) as StandardMaterial3D
 			if not src:
+				continue
+			if animated_lens_materials.has(src):
 				continue
 			var key:=src.resource_name.to_lower()
 			var surface_key:String=_surface_name(mi.mesh,i).to_lower()
